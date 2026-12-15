@@ -1,17 +1,116 @@
-import { Minus, Plus, X } from 'lucide-react'
+import { Check, Copy, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
-
-const whatsappNumber = '22600000000'
 
 interface ProductModalProps {
   product: Product
   onClose: () => void
   onAdd: (product: Product, quantity: number) => void
+  onQuickOrder: (product: Product, quantity: number) => void
 }
 
-export default function ProductModal({ product, onClose, onAdd }: ProductModalProps) {
+export default function ProductModal({
+  product,
+  onClose,
+  onAdd,
+  onQuickOrder,
+}: ProductModalProps) {
   const [quantity, setQuantity] = useState(1)
+  const [availableStock, setAvailableStock] = useState(product.stock)
+  const [skuCopyState, setSkuCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
+
+  useEffect(() => {
+    setAvailableStock(product.stock)
+  }, [product.sku, product.stock])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+
+    let isMounted = true
+
+    const refreshStock = async () => {
+      const { data, error } = await client
+        .from('products')
+        .select('stock')
+        .eq('sku', product.sku)
+        .maybeSingle()
+
+      if (error) {
+        console.error(`Impossible d’actualiser le stock du produit ${product.sku}.`, error)
+        return
+      }
+
+      if (
+        isMounted &&
+        typeof data?.stock === 'number' &&
+        Number.isInteger(data.stock) &&
+        data.stock >= 0
+      ) {
+        setAvailableStock(data.stock)
+      }
+    }
+
+    const channel = client
+      .channel(`product-stock-${product.sku}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'products',
+          filter: `sku=eq.${product.sku}`,
+        },
+        (payload) => {
+          if (!isMounted) return
+          const nextStock = payload.new.stock
+          if (
+            typeof nextStock === 'number' &&
+            Number.isInteger(nextStock) &&
+            nextStock >= 0
+          ) {
+            setAvailableStock(nextStock)
+          }
+        },
+      )
+      .subscribe((status, error) => {
+        if (isMounted && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+          console.error(`La mise à jour en temps réel du stock ${product.sku} a échoué.`, error)
+        }
+      })
+
+    void refreshStock().catch((error: unknown) => {
+      if (isMounted) {
+        console.error(`Impossible d’actualiser le stock du produit ${product.sku}.`, error)
+      }
+    })
+    return () => {
+      isMounted = false
+      void client.removeChannel(channel).catch((error: unknown) => {
+        console.error(`Impossible de fermer l’abonnement au stock ${product.sku}.`, error)
+      })
+    }
+  }, [product.sku])
+
+  useEffect(() => {
+    if (availableStock > 0) {
+      setQuantity((current) => Math.min(current, availableStock))
+    }
+  }, [availableStock])
+
+  const copySku = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API indisponible')
+      }
+      await navigator.clipboard.writeText(product.sku)
+      setSkuCopyState('copied')
+    } catch (error) {
+      console.error(`Impossible de copier le SKU ${product.sku}.`, error)
+      setSkuCopyState('error')
+    }
+  }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -26,19 +125,17 @@ export default function ProductModal({ product, onClose, onAdd }: ProductModalPr
     }
   }, [onClose])
 
-  const orderMessage = [
-    'Bonjour ELECTRO-MEN, je souhaite commander :',
-    `${product.name}`,
-    `SKU : ${product.sku}`,
-    `Quantité : ${quantity}`,
-    `Prix unitaire : ${product.price.toLocaleString('fr-FR')} FCFA`,
-    `Total : ${(product.price * quantity).toLocaleString('fr-FR')} FCFA`,
-  ].join('\n')
-  const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(orderMessage)}`
+  const isInStock = availableStock > 0
+  const stockLabel =
+    availableStock === 0
+      ? 'Rupture'
+      : availableStock <= 3
+        ? `Stock limité (${availableStock})`
+        : `En stock (${availableStock})`
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-neutral-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -49,19 +146,38 @@ export default function ProductModal({ product, onClose, onAdd }: ProductModalPr
         aria-labelledby="product-dialog-title"
         className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-neutral-800/15 bg-white px-5 py-4 sm:px-7">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-800">
-              Fiche technique · {product.sku}
+              Fiche technique
             </p>
-            <h2 id="product-dialog-title" className="mt-1 pr-3 text-lg font-bold text-slate-900">
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={copySku}
+                aria-label={`Copier le SKU ${product.sku}`}
+                className="inline-flex items-center gap-2 rounded-md border border-gold bg-neutral-950 px-2.5 py-1 text-xs font-bold text-gold transition hover:bg-neutral-800"
+              >
+                <span>SKU</span>
+                <span className="font-mono">{product.sku}</span>
+                {skuCopyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+              <span className="text-xs text-neutral-800" aria-live="polite">
+                {skuCopyState === 'copied'
+                  ? 'Copié'
+                  : skuCopyState === 'error'
+                    ? 'Copie impossible'
+                    : ''}
+              </span>
+            </div>
+            <h2 id="product-dialog-title" className="mt-1 pr-3 text-lg font-bold text-neutral-950">
               {product.name}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-neutral-800 hover:bg-off-white hover:text-neutral-950"
             aria-label="Fermer la fiche technique"
           >
             <X size={20} />
@@ -70,44 +186,54 @@ export default function ProductModal({ product, onClose, onAdd }: ProductModalPr
 
         <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:p-7">
           <div>
-            <div className="overflow-hidden rounded-xl bg-slate-100">
+            <div className="overflow-hidden rounded-xl bg-off-white">
               <img src={product.image} alt="" className="aspect-[4/3] w-full object-cover" />
             </div>
             <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-slate-500">{product.brand}</span>
+              <span className="text-sm font-medium text-neutral-800">{product.brand}</span>
               <span className="rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-xs font-semibold text-neutral-950">
                 {product.category}
               </span>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-slate-600">{product.description}</p>
-            <p className="mt-5 text-2xl font-bold text-slate-900">
+            <p className="mt-3 text-sm leading-relaxed text-neutral-800">{product.description}</p>
+            <p className="mt-5 text-2xl font-bold text-neutral-950">
               {product.price.toLocaleString('fr-FR')}{' '}
-              <span className="text-sm font-semibold text-slate-500">FCFA</span>
+              <span className="text-sm font-semibold text-neutral-800">FCFA</span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {product.stock > 0 ? `${product.stock} disponible(s)` : 'Actuellement indisponible'}
+            <p
+              className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                availableStock === 0
+                  ? 'bg-neutral-950 text-white'
+                  : availableStock <= 3
+                    ? 'bg-gold/20 text-neutral-950'
+                    : 'bg-neutral-950/5 text-neutral-950'
+              }`}
+              aria-live="polite"
+            >
+              <span className="size-1.5 rounded-full bg-gold" />
+              {stockLabel}
             </p>
           </div>
 
           <div>
-            <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-700">
+            <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-800">
               Caractéristiques techniques
             </h3>
-            <div className="overflow-hidden rounded-lg border border-neutral-200">
+            <div className="overflow-hidden rounded-lg border border-neutral-800/15">
               <table className="w-full table-fixed border-collapse text-sm">
                 <tbody>
                   {product.specs.map((spec, index) => (
                     <tr
                       key={spec.key}
-                      className={index % 2 === 0 ? 'bg-slate-50' : 'bg-white'}
+                      className={index % 2 === 0 ? 'bg-off-white' : 'bg-white'}
                     >
                       <th
                         scope="row"
-                        className="w-[40%] break-words border-b border-r border-neutral-200 px-3 py-3 text-left align-top font-semibold text-neutral-800"
+                        className="w-[40%] break-words border-b border-r border-neutral-800/15 px-3 py-3 text-left align-top font-semibold text-neutral-800"
                       >
                         {spec.key}
                       </th>
-                      <td className="break-words border-b border-neutral-200 px-3 py-3 align-top text-neutral-800">
+                      <td className="break-words border-b border-neutral-800/15 px-3 py-3 align-top text-neutral-800">
                         {spec.value}
                       </td>
                     </tr>
@@ -116,12 +242,12 @@ export default function ProductModal({ product, onClose, onAdd }: ProductModalPr
               </table>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <div className="inline-flex h-10 items-center rounded-lg border border-neutral-200">
+              <div className="inline-flex h-10 items-center rounded-lg border border-neutral-800/15">
                 <button
                   type="button"
-                  disabled={quantity <= 1}
+                  disabled={!isInStock || quantity <= 1}
                   onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                  className="flex size-10 items-center justify-center text-neutral-700 hover:text-neutral-950 disabled:text-neutral-300"
+                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-gold disabled:text-neutral-800/40"
                   aria-label="Diminuer la quantité"
                 >
                   <Minus size={16} />
@@ -129,9 +255,9 @@ export default function ProductModal({ product, onClose, onAdd }: ProductModalPr
                 <span className="min-w-8 text-center text-sm font-semibold">{quantity}</span>
                 <button
                   type="button"
-                  disabled={quantity >= product.stock}
-                  onClick={() => setQuantity((current) => Math.min(product.stock, current + 1))}
-                  className="flex size-10 items-center justify-center text-neutral-700 hover:text-neutral-950 disabled:text-neutral-300"
+                  disabled={!isInStock || quantity >= availableStock}
+                  onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
+                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-gold disabled:text-neutral-800/40"
                   aria-label="Augmenter la quantité"
                 >
                   <Plus size={16} />
@@ -139,24 +265,24 @@ export default function ProductModal({ product, onClose, onAdd }: ProductModalPr
               </div>
               <button
                 type="button"
-                disabled={product.stock === 0}
+                disabled={!isInStock}
                 onClick={() => {
-                  onAdd(product, quantity)
+                  onAdd({ ...product, stock: availableStock }, quantity)
                   onClose()
                 }}
-                className="h-10 flex-1 rounded-lg bg-gold px-4 text-sm font-semibold text-neutral-950 transition hover:bg-yellow-600 disabled:cursor-not-allowed disabled:bg-neutral-200 disabled:text-neutral-500"
+                className="h-10 flex-1 rounded-lg bg-gold px-4 text-sm font-semibold text-neutral-950 transition hover:bg-yellow-600 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50"
               >
                 Ajouter au panier
               </button>
+              <button
+                type="button"
+                disabled={!isInStock}
+                onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
+                className="h-10 w-full rounded-lg border border-gold px-4 text-sm font-semibold text-neutral-950 transition hover:bg-gold/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Commander rapidement
+              </button>
             </div>
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 flex h-10 items-center justify-center rounded-lg bg-gold px-4 text-sm font-semibold text-neutral-950 transition hover:bg-yellow-600"
-            >
-              Commander sur WhatsApp
-            </a>
           </div>
         </div>
       </section>

@@ -11,7 +11,7 @@ export default function Logo({ className = '' }: LogoProps) {
     <span className={`inline-flex shrink-0 items-center ${className}`}>
       {hasLogo ? (
         <img
-          src="/logo-electromen.png"
+          src="/electromen.jpeg"
           alt="ELECTRO-MEN"
           className="h-10 max-w-[190px] object-contain"
           onError={() => setHasLogo(false)}
@@ -21,7 +21,7 @@ export default function Logo({ className = '' }: LogoProps) {
           <span className="text-[17px] font-black tracking-[-0.06em] text-neutral-950">
             ELECTRO<span className="text-gold">-MEN</span>
           </span>
-          <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.19em] text-neutral-500">
+          <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.19em] text-neutral-800">
             Matériel technique
           </span>
         </span>
