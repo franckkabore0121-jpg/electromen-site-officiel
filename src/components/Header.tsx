@@ -50,13 +50,13 @@ export default function Header({
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="bg-slate-950 text-white">
-        <p className="mx-auto max-w-7xl px-4 py-2 text-center text-[11px] font-medium tracking-wide sm:px-6 sm:text-xs lg:px-8">
-          <span className="text-sky-300">Devis rapide</span>
-          <span className="px-2 text-white/50">·</span>
+      <div className="border-b border-slate-100 bg-slate-50">
+        <p className="mx-auto max-w-7xl px-4 py-2 text-center text-[11px] font-medium tracking-wide text-slate-600 sm:px-6 sm:text-xs lg:px-8">
+          <span className="font-semibold text-sky-700">Devis rapide</span>
+          <span className="px-2 text-slate-300">·</span>
           Stock temps réel
-          <span className="px-2 text-white/50">·</span>
-          <span className="text-sky-300">Commande directe WhatsApp</span>
+          <span className="px-2 text-slate-300">·</span>
+          <span className="font-semibold text-sky-700">Commande directe WhatsApp</span>
         </p>
       </div>
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">

@@ -156,7 +156,7 @@ export default function ProductModal({
                 type="button"
                 onClick={copySku}
                 aria-label={`Copier le SKU ${product.sku}`}
-                className="inline-flex items-center gap-2 rounded-md border border-sky-500 bg-neutral-950 px-2.5 py-1 text-xs font-bold text-sky-300 transition hover:bg-neutral-800"
+                className="inline-flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 transition hover:bg-sky-100"
               >
                 <span>SKU</span>
                 <span className="font-mono">{product.sku}</span>
@@ -203,10 +203,10 @@ export default function ProductModal({
             <p
               className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
                 availableStock === 0
-                  ? 'bg-neutral-950 text-white'
+                  ? 'bg-slate-100 text-slate-600'
                   : availableStock <= 3
-                    ? 'bg-sky-100 text-neutral-950'
-                    : 'bg-neutral-950/5 text-neutral-950'
+                    ? 'bg-sky-50 text-sky-800'
+                    : 'bg-slate-50 text-slate-700'
               }`}
               aria-live="polite"
             >

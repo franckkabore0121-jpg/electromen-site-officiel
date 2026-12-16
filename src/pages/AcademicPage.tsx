@@ -98,16 +98,16 @@ export default function AcademicPage({ resources, isLoading, onNavigate }: Acade
         )}
       </section>
 
-      <section className="mt-10 flex flex-col gap-4 rounded-2xl bg-slate-950 p-6 text-white sm:flex-row sm:items-center sm:justify-between sm:p-8">
+      <section className="mt-10 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-slate-950 sm:flex-row sm:items-center sm:justify-between sm:p-8">
         <div>
           <p className="text-lg font-semibold">Un sujet à approfondir ?</p>
-          <p className="mt-1 text-sm text-slate-300">Proposez une ressource ou un thème de formation.</p>
+          <p className="mt-1 text-sm text-slate-600">Proposez une ressource ou un thème de formation.</p>
         </div>
         <a
           href="https://wa.me/22650656417"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white transition hover:bg-sky-400"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700"
         >
           Échanger avec l’équipe
           <ArrowUpRight size={16} />

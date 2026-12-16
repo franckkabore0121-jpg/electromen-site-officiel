@@ -19,22 +19,22 @@ export default function InvestmentPage({ axes, isLoading, onNavigate }: Investme
         Retour à l’accueil
       </button>
 
-      <section className="relative overflow-hidden rounded-3xl bg-slate-950 px-6 py-10 text-white sm:px-10 sm:py-14">
-        <div className="pointer-events-none absolute -right-20 -top-24 size-96 rounded-full border border-white/10" />
-        <div className="pointer-events-none absolute -right-4 -top-8 size-64 rounded-full border border-sky-400/20" />
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white px-6 py-10 sm:px-10 sm:py-14">
+        <div className="pointer-events-none absolute -right-20 -top-24 size-96 rounded-full border border-sky-100" />
+        <div className="pointer-events-none absolute -right-4 -top-8 size-64 rounded-full border border-sky-200/70" />
         <div className="relative max-w-3xl">
-          <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">
+          <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-sky-700">
             <BriefcaseBusiness size={15} />
             Développement · partenariats · impact
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Espace Investissement</h1>
-          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300">
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-5xl">Espace Investissement</h1>
+          <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
             Découvrez les axes de développement d’ELECTRO-MEN et échangez avec l’équipe autour de
             projets liés aux équipements techniques, aux services et à la formation.
           </p>
           <a
             href="#contact-investisseur"
-            className="mt-7 inline-flex h-11 items-center gap-2 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white transition hover:bg-sky-400"
+            className="mt-7 inline-flex h-11 items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700"
           >
             Prendre contact
             <ArrowUpRight size={16} />
@@ -87,7 +87,7 @@ export default function InvestmentPage({ axes, isLoading, onNavigate }: Investme
 
       <section
         id="contact-investisseur"
-        className="mt-10 scroll-mt-36 rounded-2xl border border-sky-100 bg-sky-50/70 p-6 sm:p-8"
+        className="mt-10 scroll-mt-36 rounded-2xl border border-sky-100 bg-slate-50 p-6 sm:p-8"
       >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="max-w-xl">

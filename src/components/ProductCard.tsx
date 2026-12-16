@@ -11,7 +11,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
   const isLowStock = product.stock > 0 && product.stock <= 3
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-neutral-800/15 bg-white transition hover:border-sky-500/70 hover:shadow-lg hover:shadow-sky-950/10">
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-sky-300 hover:shadow-lg hover:shadow-sky-950/5">
       <button
         type="button"
         onClick={() => onDetails(product)}
@@ -40,10 +40,10 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
           <span
             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold ${
               product.stock === 0
-                ? 'bg-neutral-950 text-white'
+                ? 'bg-slate-100 text-slate-600'
                 : isLowStock
-                  ? 'bg-sky-100 text-neutral-950'
-                  : 'bg-neutral-950/5 text-neutral-950'
+                  ? 'bg-sky-50 text-sky-800'
+                  : 'bg-slate-50 text-slate-700'
             }`}
           >
             {product.stock === 0 ? (
