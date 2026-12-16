@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   BookOpenCheck,
   Boxes,
-  CheckCircle2,
+  ShoppingBag,
   SlidersHorizontal,
   Store,
   TrendingUp,
@@ -321,7 +321,6 @@ export default function App() {
   }
 
   const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0)
-  const inStockCount = catalog.products.filter((product) => product.stock > 0).length
 
   const submitOrder = async (customer: {
     customer_name: string
@@ -351,18 +350,9 @@ export default function App() {
       <Header
         currentPage={currentPage}
         onNavigate={navigateTo}
-        categories={catalog.categories}
-        brands={brands}
-        activeCategory={activeCategory}
-        activeBrand={activeBrand}
-        onlyInStock={onlyInStock}
-        priceSort={priceSort}
         search={search}
+        searchResultCount={filteredProducts.length}
         cartCount={cartCount}
-        onCategoryChange={setActiveCategory}
-        onBrandChange={setActiveBrand}
-        onAvailabilityChange={setOnlyInStock}
-        onPriceSortChange={setPriceSort}
         onSearchChange={setSearch}
         onCartClick={() => setIsCartOpen(true)}
       />
@@ -397,65 +387,50 @@ export default function App() {
       ) : (
       <>
       <main id="accueil" className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-        <section className="mb-8 flex flex-col gap-5 border-b border-neutral-800/15 pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <section className="mb-10 border-b border-slate-200 pb-7">
           <div>
-            <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-neutral-800">
-              <span className="h-px w-5 bg-sky-500" />
-              Matériel technique · Burkina Faso
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              Burkina Faso · Matériel technique
             </p>
-            <h1 className="text-3xl font-bold tracking-tight text-neutral-950 sm:text-4xl">
-              Équipez vos projets.
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
+              Technologie, sans détour.
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-neutral-800 sm:text-base">
-              Informatique, électronique et électrotechnique. Des références techniques, disponibles
-              en un seul endroit.
+            <p className="mt-2 text-sm text-slate-600">
+              Informatique · Électronique · Électrotechnique
             </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 text-sm text-neutral-800">
-            <CheckCircle2 size={17} className="text-sky-600" />
-            <span>
-              <strong className="font-semibold text-neutral-950">{inStockCount}</strong> références
-              disponibles
-            </span>
           </div>
         </section>
 
         <section className="mb-12" aria-label="Découvrir les espaces ELECTRO-MEN">
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-700">
-                Un écosystème technique
-              </p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-950">
-                Explorez nos espaces
-              </h2>
-            </div>
-            <p className="max-w-md text-sm leading-6 text-slate-600">
-              Du matériel spécialisé aux ressources de formation et aux projets de développement.
-            </p>
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold tracking-tight text-slate-950">Nos espaces</h2>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <SectionCard
+              page="accueil"
+              title="Catalogue"
+              description="Produits et références"
+              icon={ShoppingBag}
+              onNavigate={navigateTo}
+            />
             <SectionCard
               page="boutiques"
-              eyebrow="Rayons spécialisés"
-              title="Les Boutiques"
-              description="Parcourez les univers produits et accédez directement à chaque rayon."
+              title="Boutique"
+              description="Rayons spécialisés"
               icon={Store}
               onNavigate={navigateTo}
             />
             <SectionCard
               page="academique"
-              eyebrow="Savoir technique"
-              title="Espace Académique"
-              description="Fiches pratiques, guides d’étude et parcours pour apprendre à votre rythme."
+              title="Academy"
+              description="Ressources pédagogiques"
               icon={BookOpenCheck}
               onNavigate={navigateTo}
             />
             <SectionCard
               page="investissement"
-              eyebrow="Projets & partenariats"
-              title="Espace Investissement"
-              description="Découvrez les axes de développement et échangez avec notre équipe."
+              title="Investissement"
+              description="Projets et partenariats"
               icon={TrendingUp}
               onNavigate={navigateTo}
             />
@@ -465,16 +440,68 @@ export default function App() {
         <section aria-label="Catalogue produits">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Boxes size={18} className="text-sky-600" />
-              <h2 className="text-lg font-bold text-neutral-950">Catalogue</h2>
-              <span className="rounded-full bg-off-white px-2 py-0.5 text-xs font-semibold text-neutral-800">
-                {filteredProducts.length}
-              </span>
+              <Boxes size={18} className="text-slate-500" />
+              <h2 className="text-lg font-semibold text-slate-950">Catalogue</h2>
+              <span className="text-sm text-slate-500">{filteredProducts.length}</span>
             </div>
-            <p className="flex items-center gap-1.5 text-xs text-neutral-800">
+          </div>
+
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <label>
+              <span className="sr-only">Filtrer par catégorie</span>
+              <select
+                value={activeCategory}
+                onChange={(event) => setActiveCategory(event.target.value)}
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+              >
+                <option value="Toutes">Toutes catégories</option>
+                {catalog.categories.map((category) => (
+                  <option key={category.slug} value={category.name}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="sr-only">Filtrer par marque</span>
+              <select
+                value={activeBrand}
+                onChange={(event) => setActiveBrand(event.target.value)}
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+              >
+                <option value="Toutes">Toutes les marques</option>
+                {brands.map((brand) => (
+                  <option key={brand} value={brand}>
+                    {brand}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="sr-only">Trier les produits</span>
+              <select
+                value={priceSort}
+                onChange={(event) => setPriceSort(event.target.value as PriceSort)}
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+              >
+                <option value="featured">Tri par défaut</option>
+                <option value="price-ascending">Prix croissant</option>
+                <option value="price-descending">Prix décroissant</option>
+              </select>
+            </label>
+            <label className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={onlyInStock}
+                onChange={(event) => setOnlyInStock(event.target.checked)}
+                className="accent-slate-900"
+              />
+              En stock
+            </label>
+            <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500">
               <SlidersHorizontal size={14} />
-              Tarifs affichés en FCFA
-            </p>
+              Prix en FCFA
+            </span>
           </div>
 
           {isLoading ? (
@@ -489,15 +516,14 @@ export default function App() {
                   key={product.sku}
                   product={product}
                   onDetails={setSelectedProduct}
-                  onAdd={addToCart}
                 />
               ))}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-neutral-800/20 bg-white px-6 py-16 text-center">
-              <p className="font-semibold text-neutral-800">Aucun produit trouvé</p>
-              <p className="mt-1 text-sm text-neutral-800">
-                Essayez un autre nom, une référence ou une marque.
+              <p className="font-semibold text-slate-800">Aucun produit trouvé</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Modifiez votre recherche ou vos filtres.
               </p>
               <button
                 type="button"

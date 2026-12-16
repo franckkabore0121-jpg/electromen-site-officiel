@@ -45,7 +45,6 @@ function isInvestmentAxis(value: unknown): value is InvestmentAxis {
 function readRows<T>(
   data: unknown,
   isRow: (value: unknown) => value is T,
-  fallback: T[],
   tableName: string,
 ): T[] {
   if (!Array.isArray(data)) {
@@ -55,7 +54,7 @@ function readRows<T>(
   if (rows.length !== data.length) {
     throw new Error(`Certaines lignes de la table ${tableName} sont invalides.`)
   }
-  return rows.length > 0 ? rows : fallback
+  return rows
 }
 
 export async function fetchPublicStores(): Promise<Store[]> {
@@ -67,7 +66,7 @@ export async function fetchPublicStores(): Promise<Store[]> {
     .eq('is_published', true)
     .order('sort_order')
   if (error) throw new Error(`Impossible de charger les boutiques : ${error.message}`)
-  return readRows(data, isStore, fallbackStores, 'stores')
+  return readRows(data, isStore, 'stores')
 }
 
 export async function fetchAcademicResources(): Promise<AcademicResource[]> {
@@ -79,7 +78,7 @@ export async function fetchAcademicResources(): Promise<AcademicResource[]> {
     .eq('is_published', true)
     .order('sort_order')
   if (error) throw new Error(`Impossible de charger les ressources académiques : ${error.message}`)
-  return readRows(data, isAcademicResource, fallbackAcademicResources, 'academic_resources')
+  return readRows(data, isAcademicResource, 'academic_resources')
 }
 
 export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
@@ -91,5 +90,5 @@ export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
     .eq('is_published', true)
     .order('sort_order')
   if (error) throw new Error(`Impossible de charger les axes d’investissement : ${error.message}`)
-  return readRows(data, isInvestmentAxis, fallbackInvestmentAxes, 'investment_axes')
+  return readRows(data, isInvestmentAxis, 'investment_axes')
 }

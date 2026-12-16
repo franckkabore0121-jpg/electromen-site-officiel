@@ -30,45 +30,28 @@ export default function BoutiquesPage({
         Retour au catalogue
       </button>
 
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white px-6 py-10 sm:px-10 sm:py-14">
-        <div className="pointer-events-none absolute -right-16 -top-20 size-72 rounded-full border border-sky-100" />
-        <div className="pointer-events-none absolute -right-4 -top-8 size-48 rounded-full border border-sky-100" />
-        <div className="relative max-w-2xl">
-          <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-sky-700">
-            <span className="size-1.5 rounded-full bg-sky-500" />
-            Univers de spécialité
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+            ELECTRO-MEN / Espaces
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-            Les boutiques
+          <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
+            Boutique
           </h1>
-          <p className="mt-4 max-w-xl text-base leading-7 text-slate-600">
-            Des sélections pensées par métier pour trouver plus vite le matériel adapté à votre
-            installation, votre atelier ou votre prochain projet.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-slate-600">
-            <span className="inline-flex items-center gap-2">
-              <Boxes size={16} className="text-sky-600" />
-              {products.length} références au catalogue
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-sky-500" />
-              {stores.length} univers spécialisés
-            </span>
-          </div>
         </div>
+        <p className="inline-flex items-center gap-2 text-sm text-slate-500">
+          <Boxes size={16} />
+          {products.length} produits · {stores.length} rayons
+        </p>
       </section>
 
       <section className="mt-12" aria-labelledby="boutiques-title">
         <div className="mb-5 flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-              Explorer par besoin
-            </p>
             <h2 id="boutiques-title" className="mt-1 text-xl font-semibold text-slate-950">
-              Choisissez votre univers
+              Rayons
             </h2>
           </div>
-          <span className="hidden text-sm text-slate-500 sm:inline">Sélectionnez un rayon pour filtrer le catalogue</span>
         </div>
 
         {isLoading ? (
@@ -77,6 +60,10 @@ export default function BoutiquesPage({
               <div key={store.id} className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-slate-50" />
             ))}
           </div>
+        ) : stores.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500">
+            Aucun rayon n’est disponible pour le moment.
+          </p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {stores.map((store, index) => {
@@ -103,7 +90,7 @@ export default function BoutiquesPage({
                   <h3 className="mt-6 text-lg font-semibold tracking-tight text-slate-950">
                     {store.title}
                   </h3>
-                  <p className="mt-2 flex-1 text-sm leading-6 text-slate-600">{store.description}</p>
+                  <p className="mt-2 flex-1 text-sm text-slate-500">{store.product_category}</p>
                   <button
                     type="button"
                     disabled={!hasCategory}
@@ -123,10 +110,9 @@ export default function BoutiquesPage({
         )}
       </section>
 
-      <section className="mt-10 flex flex-col gap-4 rounded-2xl bg-slate-50 p-6 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+      <section className="mt-10 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-semibold text-slate-950">Vous ne trouvez pas votre référence ?</p>
-          <p className="mt-1 text-sm text-slate-600">Notre équipe peut vous aider à identifier le bon équipement.</p>
+          <p className="font-semibold text-slate-950">Besoin d’une référence spécifique ?</p>
         </div>
         <a
           href="https://wa.me/22650656417"
@@ -134,7 +120,7 @@ export default function BoutiquesPage({
           rel="noreferrer"
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700"
         >
-          Contacter l’équipe
+          WhatsApp
           <ArrowUpRight size={16} />
         </a>
       </section>

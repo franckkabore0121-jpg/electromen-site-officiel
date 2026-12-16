@@ -12,20 +12,15 @@ export default function Logo({ className = '' }: LogoProps) {
       {hasLogo ? (
         <img
           src="/electromen.jpeg"
-          alt="ELECTRO-MEN"
-          className="h-10 max-w-[190px] object-contain"
+          alt=""
+          aria-hidden="true"
+          className="h-10 w-14 object-contain"
           onError={() => setHasLogo(false)}
         />
-      ) : (
-        <span className="flex flex-col leading-none" aria-label="ELECTRO-MEN">
-          <span className="text-[17px] font-black tracking-[-0.06em] text-neutral-950">
-            ELECTRO<span className="text-sky-600">-MEN</span>
-          </span>
-          <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.19em] text-neutral-800">
-            Matériel technique
-          </span>
-        </span>
-      )}
+      ) : null}
+      <span className="ml-2 whitespace-nowrap text-[15px] font-bold tracking-[0.08em] text-slate-950 sm:text-base">
+        ELECTRO-MEN
+      </span>
     </span>
   )
 }

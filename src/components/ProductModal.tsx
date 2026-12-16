@@ -149,7 +149,7 @@ export default function ProductModal({
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-neutral-800/15 bg-white px-5 py-4 sm:px-7">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-800">
-              Fiche technique
+              Détails du produit
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <button
@@ -178,7 +178,7 @@ export default function ProductModal({
             type="button"
             onClick={onClose}
             className="flex size-9 shrink-0 items-center justify-center rounded-lg text-neutral-800 hover:bg-off-white hover:text-neutral-950"
-            aria-label="Fermer la fiche technique"
+            aria-label="Fermer les détails du produit"
           >
             <X size={20} />
           </button>
