@@ -11,7 +11,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
   const isLowStock = product.stock > 0 && product.stock <= 3
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-neutral-800/15 bg-white transition hover:border-gold/70 hover:shadow-lg hover:shadow-neutral-800/10">
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-neutral-800/15 bg-white transition hover:border-sky-500/70 hover:shadow-lg hover:shadow-sky-950/10">
       <button
         type="button"
         onClick={() => onDetails(product)}
@@ -34,7 +34,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
 
       <div className="flex flex-1 flex-col p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="rounded border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-neutral-950">
+          <span className="rounded border border-sky-500/40 bg-sky-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-neutral-950">
             {product.sku}
           </span>
           <span
@@ -42,16 +42,16 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
               product.stock === 0
                 ? 'bg-neutral-950 text-white'
                 : isLowStock
-                  ? 'bg-gold/20 text-neutral-950'
+                  ? 'bg-sky-100 text-neutral-950'
                   : 'bg-neutral-950/5 text-neutral-950'
             }`}
           >
             {product.stock === 0 ? (
               <Package size={13} />
             ) : isLowStock ? (
-              <span className="size-1.5 rounded-full bg-gold" />
+              <span className="size-1.5 rounded-full bg-sky-500" />
             ) : (
-              <Check size={13} className="text-gold" />
+              <Check size={13} className="text-sky-600" />
             )}
             {product.stock === 0
               ? 'Rupture'
@@ -86,7 +86,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
             <button
               type="button"
               onClick={() => onDetails(product)}
-              className="inline-flex h-10 items-center justify-center rounded-lg border border-neutral-800/15 px-2 text-xs font-semibold text-neutral-800 transition hover:border-gold hover:bg-gold/10 hover:text-neutral-950 sm:text-sm"
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-neutral-800/15 px-2 text-xs font-semibold text-neutral-800 transition hover:border-sky-500 hover:bg-sky-50 hover:text-neutral-950 sm:text-sm"
             >
               Fiche technique
             </button>
@@ -94,7 +94,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
               type="button"
               onClick={() => onAdd(product)}
               disabled={product.stock === 0}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-gold px-2 text-xs font-semibold text-neutral-950 transition hover:bg-yellow-600 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50 sm:text-sm"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-2 text-xs font-semibold text-white transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50 sm:text-sm"
             >
               <Plus size={16} />
               Ajouter

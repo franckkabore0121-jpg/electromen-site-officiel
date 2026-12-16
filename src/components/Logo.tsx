@@ -19,7 +19,7 @@ export default function Logo({ className = '' }: LogoProps) {
       ) : (
         <span className="flex flex-col leading-none" aria-label="ELECTRO-MEN">
           <span className="text-[17px] font-black tracking-[-0.06em] text-neutral-950">
-            ELECTRO<span className="text-gold">-MEN</span>
+            ELECTRO<span className="text-sky-600">-MEN</span>
           </span>
           <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.19em] text-neutral-800">
             Matériel technique

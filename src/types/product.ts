@@ -28,12 +28,6 @@ export interface Product {
   is_active?: boolean
 }
 
-export interface ProductRecord extends Product {
-  id: string
-  category_id: string
-  is_active: boolean
-}
-
 export interface OrderItem {
   sku: string
   quantity: number
@@ -56,34 +50,6 @@ export interface Order {
   created_at?: string
 }
 
-export interface OrderRecord extends Order {
-  id: string
-  created_at: string
-}
-
-export interface AuditLog {
-  id?: string
-  admin_email: string
-  action: string
-  entity: string
-  entity_id: string | null
-  details: Record<string, unknown>
-  created_at?: string
-}
-
-export interface AuditLogRecord extends AuditLog {
-  id: string
-  created_at: string
-}
-
-export interface AdminAccessRecord {
-  email: string
-  role: 'super_admin'
-  is_active: boolean
-  user_id: string | null
-  created_at: string
-}
-
 export interface OrderInput {
   customer_name: string
   customer_phone: string
@@ -91,20 +57,6 @@ export interface OrderInput {
   delivery_mode: DeliveryMode
   items: OrderItem[]
   total_fcfa: number
-}
-
-export interface ProductWrite {
-  id?: string
-  sku: string
-  name: string
-  brand: string
-  category_id: string
-  price_fcfa: number
-  stock: number
-  short_description: string
-  image_url: string
-  specs: ProductSpec[]
-  is_active: boolean
 }
 
 export interface CartItem {

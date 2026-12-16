@@ -1,0 +1,95 @@
+import { fallbackAcademicResources, fallbackInvestmentAxes, fallbackStores } from '../data/publicSpaces'
+import { supabase } from './supabase'
+import type { AcademicResource, InvestmentAxis, Store } from '../types/publicSpaces'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isStore(value: unknown): value is Store {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.description === 'string' &&
+    typeof value.product_category === 'string' &&
+    typeof value.sort_order === 'number'
+  )
+}
+
+function isAcademicResource(value: unknown): value is AcademicResource {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.summary === 'string' &&
+    typeof value.subject === 'string' &&
+    typeof value.format === 'string' &&
+    typeof value.level === 'string' &&
+    typeof value.duration === 'string' &&
+    typeof value.sort_order === 'number'
+  )
+}
+
+function isInvestmentAxis(value: unknown): value is InvestmentAxis {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.description === 'string' &&
+    typeof value.signal === 'string' &&
+    typeof value.sort_order === 'number'
+  )
+}
+
+function readRows<T>(
+  data: unknown,
+  isRow: (value: unknown) => value is T,
+  fallback: T[],
+  tableName: string,
+): T[] {
+  if (!Array.isArray(data)) {
+    throw new Error(`Le contenu public de la table ${tableName} est invalide.`)
+  }
+  const rows = data.filter(isRow)
+  if (rows.length !== data.length) {
+    throw new Error(`Certaines lignes de la table ${tableName} sont invalides.`)
+  }
+  return rows.length > 0 ? rows : fallback
+}
+
+export async function fetchPublicStores(): Promise<Store[]> {
+  if (!supabase) return fallbackStores
+
+  const { data, error } = await supabase
+    .from('stores')
+    .select('id, title, description, product_category, sort_order')
+    .eq('is_published', true)
+    .order('sort_order')
+  if (error) throw new Error(`Impossible de charger les boutiques : ${error.message}`)
+  return readRows(data, isStore, fallbackStores, 'stores')
+}
+
+export async function fetchAcademicResources(): Promise<AcademicResource[]> {
+  if (!supabase) return fallbackAcademicResources
+
+  const { data, error } = await supabase
+    .from('academic_resources')
+    .select('id, title, summary, subject, format, level, duration, sort_order')
+    .eq('is_published', true)
+    .order('sort_order')
+  if (error) throw new Error(`Impossible de charger les ressources académiques : ${error.message}`)
+  return readRows(data, isAcademicResource, fallbackAcademicResources, 'academic_resources')
+}
+
+export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
+  if (!supabase) return fallbackInvestmentAxes
+
+  const { data, error } = await supabase
+    .from('investment_axes')
+    .select('id, title, description, signal, sort_order')
+    .eq('is_published', true)
+    .order('sort_order')
+  if (error) throw new Error(`Impossible de charger les axes d’investissement : ${error.message}`)
+  return readRows(data, isInvestmentAxis, fallbackInvestmentAxes, 'investment_axes')
+}

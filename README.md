@@ -30,6 +30,13 @@ Supabase Auth. Sur une base existante, appliquez également
 administrateurs est réservée au propriétaire; un accès délégué doit être actif
 et porter le rôle `super_admin`.
 
+Pour alimenter les espaces publics, appliquez aussi
+`supabase/migrations/20261216_public_spaces.sql`. Les tables `stores`,
+`academic_resources` et `investment_axes` sont lisibles publiquement uniquement
+pour leurs lignes publiées; elles ne modifient pas la configuration
+d’authentification. Si elles sont vides ou indisponibles, l’interface utilise
+des contenus éditoriaux de repli.
+
 Le script de chargement des produits de démonstration a besoin de
 `SUPABASE_SERVICE_ROLE_KEY` dans l’environnement serveur uniquement (jamais dans
 `.env` ni dans le navigateur) :
@@ -40,10 +47,7 @@ node scripts/setup-supabase.mjs
 
 L’application lit les produits actifs avec la clé anon et utilise son catalogue
 local si Supabase n’est pas configuré ou inaccessible. Le panier est conservé
-localement sur l’appareil. Les tentatives de connexion administrateur sont
-verrouillées temporairement après cinq échecs; configurez également les limites
-de connexion Supabase Auth dans les paramètres du projet pour une protection
-côté serveur.
+localement sur l’appareil.
 
 ## Production
 
@@ -57,9 +61,7 @@ Le projet utilise Vite, React, TypeScript et Tailwind CSS v4 via
 
 ### Déploiement Vercel
 
-Le fichier `vercel.json` configure la compilation et le repli SPA de `/admin`.
-L’espace d’administration est accessible directement à `https://<domaine>/admin`
-et n’est pas lié depuis les pages publiques.
+Le fichier `vercel.json` configure la compilation et le dossier de sortie.
 
 Configurez dans les variables d’environnement Vercel :
 
