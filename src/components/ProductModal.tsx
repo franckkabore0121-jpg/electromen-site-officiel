@@ -1,7 +1,8 @@
-import { Check, Copy, Minus, Plus, X } from 'lucide-react'
+import { Check, Copy, Minus, Plus, Share2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
+import { shareProduct } from '../lib/whatsapp'
 
 interface ProductModalProps {
   product: Product
@@ -19,6 +20,7 @@ export default function ProductModal({
   const [quantity, setQuantity] = useState(1)
   const [availableStock, setAvailableStock] = useState(product.stock)
   const [skuCopyState, setSkuCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
+  const [shareFeedback, setShareFeedback] = useState('')
 
   useEffect(() => {
     setAvailableStock(product.stock)
@@ -112,6 +114,22 @@ export default function ProductModal({
     }
   }
 
+  const handleShare = async () => {
+    try {
+      const result = await shareProduct(product)
+      setShareFeedback(
+        result === 'copied'
+          ? 'Lien copié'
+          : result === 'shared'
+            ? 'Produit partagé'
+            : '',
+      )
+    } catch (error) {
+      console.error(`Impossible de partager le produit ${product.sku}.`, error)
+      setShareFeedback('Partage indisponible')
+    }
+  }
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -168,6 +186,17 @@ export default function ProductModal({
                   : skuCopyState === 'error'
                     ? 'Copie impossible'
                     : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleShare()}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-sky-400 hover:bg-sky-50"
+              >
+                <Share2 size={14} />
+                Partager
+              </button>
+              <span aria-live="polite" className="text-xs text-slate-500">
+                {shareFeedback}
               </span>
             </div>
             <h2 id="product-dialog-title" className="mt-1 pr-3 text-lg font-bold text-neutral-950">
@@ -272,7 +301,7 @@ export default function ProductModal({
                 }}
                 className="h-10 flex-1 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50"
               >
-                Ajouter au panier
+                Panier
               </button>
               <button
                 type="button"
@@ -280,7 +309,7 @@ export default function ProductModal({
                 onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
                 className="h-10 w-full rounded-lg border border-sky-500 px-4 text-sm font-semibold text-sky-700 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Commander rapidement
+                Commander
               </button>
             </div>
           </div>

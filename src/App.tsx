@@ -1,17 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  BookOpenCheck,
-  Boxes,
-  ShoppingBag,
-  SlidersHorizontal,
-  Store,
-  TrendingUp,
-} from 'lucide-react'
+import { Boxes, SlidersHorizontal } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import ProductCard from './components/ProductCard'
 import ProductModal from './components/ProductModal'
-import SectionCard from './components/SectionCard'
 import SiteFooter from './components/SiteFooter'
 import { categories, products } from './data/products'
 import {
@@ -109,6 +101,22 @@ export default function App() {
     window.addEventListener('hashchange', updatePage)
     return () => window.removeEventListener('hashchange', updatePage)
   }, [])
+
+  useEffect(() => {
+    if (isLoading) return
+    const sharedSku = new URLSearchParams(window.location.search).get('product')
+    if (!sharedSku) return
+
+    const product = catalog.products.find((item) => item.sku === sharedSku)
+    if (!product) return
+
+    setCurrentPage('accueil')
+    setSelectedProduct(product)
+    const url = new URL(window.location.href)
+    url.searchParams.delete('product')
+    url.hash = 'accueil'
+    window.history.replaceState(window.history.state, '', url)
+  }, [catalog.products, isLoading])
 
   const navigateTo = (page: StorefrontPage) => {
     if (window.location.hash !== `#${page}`) window.location.hash = page
@@ -386,62 +394,12 @@ export default function App() {
         />
       ) : (
       <>
-      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10 lg:px-8">
-        <section className="mb-10 border-b border-slate-200 pb-7">
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-              Burkina Faso · Matériel technique
-            </p>
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
-              Technologie, sans détour.
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Informatique · Électronique · Électrotechnique
-            </p>
-          </div>
-        </section>
-
-        <section className="mb-12" aria-label="Découvrir les espaces ELECTRO-MEN">
-          <div className="mb-4">
-            <h2 className="text-lg font-semibold tracking-tight text-slate-950">Nos espaces</h2>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <SectionCard
-              page="accueil"
-              title="Catalogue"
-              description="Produits et références"
-              icon={ShoppingBag}
-              onNavigate={navigateTo}
-            />
-            <SectionCard
-              page="boutiques"
-              title="Boutique"
-              description="Rayons spécialisés"
-              icon={Store}
-              onNavigate={navigateTo}
-            />
-            <SectionCard
-              page="academique"
-              title="Academy"
-              description="Ressources pédagogiques"
-              icon={BookOpenCheck}
-              onNavigate={navigateTo}
-            />
-            <SectionCard
-              page="investissement"
-              title="Investissement"
-              description="Projets et partenariats"
-              icon={TrendingUp}
-              onNavigate={navigateTo}
-            />
-          </div>
-        </section>
-
+      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8">
         <section aria-label="Catalogue produits">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Boxes size={18} className="text-slate-500" />
-              <h2 className="text-lg font-semibold text-slate-950">Catalogue</h2>
+              <h1 className="text-xl font-semibold text-slate-950">Catalogue</h1>
               <span className="text-sm text-slate-500">{filteredProducts.length}</span>
             </div>
           </div>
@@ -516,6 +474,7 @@ export default function App() {
                   key={product.sku}
                   product={product}
                   onDetails={setSelectedProduct}
+                  onAdd={addToCart}
                 />
               ))}
             </div>

@@ -1,15 +1,47 @@
 @import "tailwindcss";
 
 @theme {
-  --color-off-white: #f8fafc;
-  --color-neutral-800: #334155;
+  --color-off-white: #f7f6f3;
+  --color-sky-50: #f8f5ed;
+  --color-sky-100: #f0e8d5;
+  --color-sky-200: #e3d2ad;
+  --color-sky-300: #d4b977;
+  --color-sky-400: #c6a657;
+  --color-sky-500: #8a682b;
+  --color-sky-600: #765923;
+  --color-sky-700: #62491f;
+  --color-sky-800: #4c391b;
+  --color-sky-900: #382b18;
+  --color-sky-950: #241d12;
+  --color-slate-50: #f8f7f4;
+  --color-slate-100: #efeee9;
+  --color-slate-200: #dfded8;
+  --color-slate-300: #cccbc4;
+  --color-slate-400: #a6a59f;
+  --color-slate-500: #777670;
+  --color-slate-600: #5b5a55;
+  --color-slate-700: #403f3b;
+  --color-slate-800: #282826;
+  --color-slate-900: #171716;
+  --color-slate-950: #0b0b0a;
+  --color-neutral-50: #f8f7f4;
+  --color-neutral-100: #efeee9;
+  --color-neutral-200: #dfded8;
+  --color-neutral-300: #cccbc4;
+  --color-neutral-400: #a6a59f;
+  --color-neutral-500: #777670;
+  --color-neutral-600: #5b5a55;
+  --color-neutral-700: #403f3b;
+  --color-neutral-800: #282826;
+  --color-neutral-900: #171716;
+  --color-neutral-950: #0b0b0a;
 }
 
 :root {
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #0f172a;
-  background: #f8fafc;
+  color: #0b0b0a;
+  background: #f8f7f4;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -45,6 +77,6 @@ select {
 }
 
 ::selection {
-  color: #0f172a;
-  background: #bae6fd;
+  color: #0b0b0a;
+  background: #e3d2ad;
 }

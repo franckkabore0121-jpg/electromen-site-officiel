@@ -1,5 +1,4 @@
 import type { StorefrontPage } from '../types/publicSpaces'
-import Logo from './Logo'
 
 interface SiteFooterProps {
   onNavigate: (page: StorefrontPage) => void
@@ -14,24 +13,20 @@ const links: { page: StorefrontPage; label: string }[] = [
 
 export default function SiteFooter({ onNavigate }: SiteFooterProps) {
   return (
-    <footer className="border-t border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-        <div className="flex items-center gap-3">
-          <Logo />
-        </div>
-        <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Liens de pied de page">
+    <footer className="border-t border-slate-200 bg-slate-950">
+      <div className="mx-auto flex max-w-7xl justify-center px-4 py-5 sm:px-6 lg:px-8">
+        <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2" aria-label="Navigation de pied de page">
           {links.map(({ page, label }) => (
             <a
               key={page}
               href={`#${page}`}
               onClick={() => onNavigate(page)}
-              className="text-xs font-medium text-slate-600 transition hover:text-sky-700"
+              className="text-xs font-medium text-slate-300 transition hover:text-sky-300"
             >
               {label}
             </a>
           ))}
         </nav>
-        <span className="text-xs text-slate-500">Prix en FCFA</span>
       </div>
     </footer>
   )

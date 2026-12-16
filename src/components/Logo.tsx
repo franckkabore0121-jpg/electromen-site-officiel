@@ -19,7 +19,7 @@ export default function Logo({ className = '' }: LogoProps) {
         />
       ) : null}
       <span className="ml-2 whitespace-nowrap text-[15px] font-bold tracking-[0.08em] text-slate-950 sm:text-base">
-        ELECTRO-MEN
+        ELECTRO<span className="text-sky-600">-MEN</span>
       </span>
     </span>
   )
