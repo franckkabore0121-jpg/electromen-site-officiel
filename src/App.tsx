@@ -18,7 +18,7 @@ import {
   fetchInvestmentAxes,
   fetchPublicStores,
 } from './lib/publicSpaces'
-import { createOrder, fetchCategories, fetchProducts, supabase } from './lib/supabase'
+import { createOrder, fetchProducts, supabase } from './lib/supabase'
 import type { CartItem, Category, Product } from './types/product'
 import type {
   AcademicResource,
@@ -29,6 +29,7 @@ import type {
 
 const cartStorageKey = 'electromen-cart-v1'
 type PriceSort = 'featured' | 'price-ascending' | 'price-descending'
+type ProductFlag = 'all' | 'promo' | 'premium' | 'new' | 'flash-sale'
 
 function isCartItem(value: unknown): value is CartItem {
   if (!value || typeof value !== 'object') return false
@@ -38,10 +39,13 @@ function isCartItem(value: unknown): value is CartItem {
     Number.isInteger(candidate.quantity) &&
     (candidate.quantity ?? 0) > 0 &&
     Boolean(product) &&
-    typeof product?.sku === 'string' &&
+    typeof product?.id === 'string' &&
+    typeof product?.ref === 'string' &&
     typeof product.name === 'string' &&
-    typeof product.brand === 'string' &&
+    (product.brand === null || typeof product.brand === 'string') &&
     typeof product.category === 'string' &&
+    typeof product.categoryLabel === 'string' &&
+    typeof product.domain === 'string' &&
     typeof product.description === 'string' &&
     typeof product.price === 'number' &&
     product.price >= 0 &&
@@ -86,6 +90,8 @@ export default function App() {
   const [catalogRetryKey, setCatalogRetryKey] = useState(0)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('Toutes')
+  const [activeDomain, setActiveDomain] = useState('Tous')
+  const [activeFlag, setActiveFlag] = useState<ProductFlag>('all')
   const [activeBrand, setActiveBrand] = useState('Toutes')
   const [onlyInStock, setOnlyInStock] = useState(false)
   const [priceSort, setPriceSort] = useState<PriceSort>('featured')
@@ -108,10 +114,10 @@ export default function App() {
 
   useEffect(() => {
     if (isLoading) return
-    const sharedSku = new URLSearchParams(window.location.search).get('product')
-    if (!sharedSku) return
+    const sharedRef = new URLSearchParams(window.location.search).get('product')
+    if (!sharedRef) return
 
-    const product = catalog.products.find((item) => item.sku === sharedSku)
+    const product = catalog.products.find((item) => item.ref === sharedRef || item.id === sharedRef)
     if (!product) return
 
     setCurrentPage('accueil')
@@ -187,16 +193,22 @@ export default function App() {
       const requestId = ++latestRequest
 
       try {
-        const [remoteCategories, remoteProducts] = await Promise.all([
-          fetchCategories(),
-          fetchProducts(),
-        ])
+        const remoteProducts = await fetchProducts()
 
         if (!isMounted || requestId !== latestRequest) return
 
         setCatalog({
-          categories: remoteCategories ?? [],
           products: remoteProducts ?? [],
+          categories: [
+            ...new Map(
+              remoteProducts
+                .filter((product) => product.category && product.categoryLabel)
+                .map((product) => [
+                  product.category,
+                  { name: product.categoryLabel, slug: product.category },
+                ]),
+            ).values(),
+          ],
         })
         setCatalogError(null)
       } catch (error) {
@@ -251,21 +263,38 @@ export default function App() {
     const filtered = catalog.products.filter((product) => {
       const matchesCategory =
         activeCategory === 'Toutes' || product.category === activeCategory
+      const matchesDomain = activeDomain === 'Tous' || product.domain === activeDomain
+      const matchesFlag =
+        activeFlag === 'all' ||
+        (activeFlag === 'promo' && product.isPromo) ||
+        (activeFlag === 'premium' && product.isPremium) ||
+        (activeFlag === 'new' && (product.isNew || product.isNewArrival)) ||
+        (activeFlag === 'flash-sale' && product.isFlashSale)
       const matchesBrand = activeBrand === 'Toutes' || product.brand === activeBrand
-      const matchesAvailability = !onlyInStock || product.stock > 0
+      const matchesAvailability =
+        !onlyInStock || (product.inStock && product.stock > 0)
       const matchesSearch =
         !normalizedSearch ||
         [
           product.name,
-          product.sku,
-          product.brand,
+          product.ref,
+          product.brand ?? '',
           product.category,
+          product.categoryLabel,
+          product.domain,
           product.description,
           ...product.specs.flatMap((spec) => [spec.key, spec.value]),
         ].some((value) =>
           value.toLocaleLowerCase('fr').includes(normalizedSearch),
         )
-      return matchesCategory && matchesBrand && matchesAvailability && matchesSearch
+      return (
+        matchesCategory &&
+        matchesDomain &&
+        matchesFlag &&
+        matchesBrand &&
+        matchesAvailability &&
+        matchesSearch
+      )
     })
     if (priceSort === 'price-ascending') {
       return filtered.sort((left, right) => left.price - right.price)
@@ -274,23 +303,44 @@ export default function App() {
       return filtered.sort((left, right) => right.price - left.price)
     }
     return filtered
-  }, [activeBrand, activeCategory, catalog.products, onlyInStock, priceSort, search])
+  }, [
+    activeBrand,
+    activeCategory,
+    activeDomain,
+    activeFlag,
+    catalog.products,
+    onlyInStock,
+    priceSort,
+    search,
+  ])
 
   const brands = useMemo(
-    () => [...new Set(catalog.products.map((product) => product.brand))].sort((a, b) => a.localeCompare(b, 'fr')),
+    () =>
+      [...new Set(catalog.products.flatMap((product) => (product.brand ? [product.brand] : [])))].sort(
+        (a, b) => a.localeCompare(b, 'fr'),
+      ),
+    [catalog.products],
+  )
+  const domains = useMemo(
+    () =>
+      [
+        ...new Set(
+          catalog.products.flatMap((product) => (product.domain ? [product.domain] : [])),
+        ),
+      ].sort((a, b) => a.localeCompare(b, 'fr')),
     [catalog.products],
   )
 
   const addToCart = (product: Product, quantity = 1) => {
-    if (product.stock <= 0 || quantity <= 0) return
+    if (!product.inStock || product.stock <= 0 || quantity <= 0) return
     setCartItems((currentItems) => {
-      const existingItem = currentItems.find((item) => item.product.sku === product.sku)
+      const existingItem = currentItems.find((item) => item.product.id === product.id)
       const currentQuantity = existingItem?.quantity ?? 0
       const nextQuantity = Math.min(product.stock, currentQuantity + quantity)
 
       if (existingItem) {
         return currentItems.map((item) =>
-          item.product.sku === product.sku ? { ...item, quantity: nextQuantity } : item,
+          item.product.id === product.id ? { ...item, quantity: nextQuantity } : item,
         )
       }
 
@@ -304,18 +354,18 @@ export default function App() {
     setIsCartOpen(true)
   }
 
-  const updateCartQuantity = (sku: string, quantity: number) => {
-    const product = catalog.products.find((item) => item.sku === sku)
+  const updateCartQuantity = (productId: string, quantity: number) => {
+    const product = catalog.products.find((item) => item.id === productId)
     if (!product) return
 
     if (quantity <= 0) {
-      setCartItems((items) => items.filter((item) => item.product.sku !== sku))
+      setCartItems((items) => items.filter((item) => item.product.id !== productId))
       return
     }
 
     setCartItems((items) =>
       items.map((item) =>
-        item.product.sku === sku
+        item.product.id === productId
           ? { ...item, quantity: Math.min(quantity, product.stock) }
           : item,
       ),
@@ -331,13 +381,16 @@ export default function App() {
     delivery_mode: 'pickup' | 'delivery'
   }) => {
     if (cartItems.length === 0) throw new Error('Le panier est vide.')
+    if (cartItems.some(({ product }) => product.price <= 0)) {
+      throw new Error('Un prix doit être renseigné pour chaque produit avant de valider la commande.')
+    }
     const order = await createOrder({
       ...customer,
       customer_name: customer.customer_name.trim(),
       customer_phone: customer.customer_phone.trim(),
       city: customer.city.trim(),
       items: cartItems.map(({ product, quantity }) => ({
-        sku: product.sku,
+        sku: product.ref || product.id,
         quantity,
         price_fcfa: product.price,
       })),
@@ -367,7 +420,13 @@ export default function App() {
           isLoading={isPublicContentLoading || isLoading}
           onNavigate={navigateTo}
           onSelectCategory={(category) => {
-            setActiveCategory(category)
+            const matchingCategory = catalog.products.find(
+              (product) =>
+                product.categoryLabel === category || product.category === category,
+            )?.category
+            setActiveCategory(matchingCategory ?? category)
+            setActiveDomain('Tous')
+            setActiveFlag('all')
             setActiveBrand('Toutes')
             setOnlyInStock(false)
             setPriceSort('featured')
@@ -413,8 +472,23 @@ export default function App() {
               >
                 <option value="Toutes">Toutes catégories</option>
                 {catalog.categories.map((category) => (
-                  <option key={category.slug} value={category.name}>
+                  <option key={category.slug} value={category.slug}>
                     {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="sr-only">Filtrer par domaine</span>
+              <select
+                value={activeDomain}
+                onChange={(event) => setActiveDomain(event.target.value)}
+                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+              >
+                <option value="Tous">Tous les domaines</option>
+                {domains.map((domain) => (
+                  <option key={domain} value={domain}>
+                    {domain}
                   </option>
                 ))}
               </select>
@@ -432,6 +506,20 @@ export default function App() {
                     {brand}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label>
+              <span className="sr-only">Filtrer par promotion ou mise en avant</span>
+              <select
+                value={activeFlag}
+                onChange={(event) => setActiveFlag(event.target.value as ProductFlag)}
+                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+              >
+                <option value="all">Tous les produits</option>
+                <option value="promo">Promotions</option>
+                <option value="premium">Premium</option>
+                <option value="new">Nouveautés</option>
+                <option value="flash-sale">Ventes flash</option>
               </select>
             </label>
             <label>
@@ -483,7 +571,7 @@ export default function App() {
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {filteredProducts.map((product) => (
                 <ProductCard
-                  key={product.sku}
+                  key={product.id}
                   product={product}
                   onDetails={setSelectedProduct}
                   onAdd={addToCart}
@@ -505,6 +593,8 @@ export default function App() {
                     onClick={() => {
                       setSearch('')
                       setActiveCategory('Toutes')
+                      setActiveDomain('Tous')
+                      setActiveFlag('all')
                       setActiveBrand('Toutes')
                       setOnlyInStock(false)
                       setPriceSort('featured')
@@ -522,7 +612,7 @@ export default function App() {
 
       {selectedProduct && (
         <ProductModal
-          key={selectedProduct.sku}
+          key={selectedProduct.id}
           product={selectedProduct}
           onClose={() => setSelectedProduct(null)}
           onAdd={addToCart}
@@ -535,7 +625,7 @@ export default function App() {
           onClose={() => setIsCartOpen(false)}
           onCheckout={submitOrder}
           onQuantityChange={updateCartQuantity}
-          onRemove={(sku) => setCartItems((items) => items.filter((item) => item.product.sku !== sku))}
+          onRemove={(productId) => setCartItems((items) => items.filter((item) => item.product.id !== productId))}
         />
       )}
       </>

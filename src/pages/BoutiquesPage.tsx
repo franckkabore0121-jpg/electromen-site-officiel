@@ -68,10 +68,14 @@ export default function BoutiquesPage({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {stores.map((store, index) => {
               const productCount = products.filter(
-                (product) => product.category === store.product_category,
+                (product) =>
+                  product.category === store.product_category ||
+                  product.categoryLabel === store.product_category,
               ).length
               const hasCategory = categories.some(
-                (category) => category.name === store.product_category,
+                (category) =>
+                  category.name === store.product_category ||
+                  category.slug === store.product_category,
               )
 
               return (

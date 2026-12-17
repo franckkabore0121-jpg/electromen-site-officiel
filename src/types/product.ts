@@ -14,18 +14,46 @@ export interface Category {
 }
 
 export interface Product {
-  id?: string
-  sku: string
+  id: string
+  ref: string
   name: string
-  brand: string
+  brand: string | null
   category: string
-  description: string
+  categoryLabel: string
+  domain: string
+  subGroup: string | null
+  subGroupLabel: string | null
   price: number
-  stock: number
+  oldPrice: number | null
   image: string
+  hasRealPhoto: boolean
+  description: string
+  details: unknown[]
   specs: ProductSpec[]
-  category_id?: string
-  is_active?: boolean
+  stock: number
+  inStock: boolean
+  stockStatus: string
+  videoUrl: string | null
+  isPublished: boolean
+  isDraft: boolean
+  isFeaturedOnHome: boolean
+  isPremium: boolean
+  isPromo: boolean
+  isNew: boolean
+  isNewArrival: boolean
+  isFlashSale: boolean
+  createdAt: string
+  updatedAt: string
+  badge: string | null
+  badgeStyle: string | null
+  images: string[]
+  youtubeUrl: string | null
+  datasheetUrl: string | null
+  pdfUrl: string | null
+  homeOrder: number | null
+  flashSaleDiscountPercent: number | null
+  publishedOnMobile: boolean
+  publishedOnWebsite: boolean
 }
 
 export interface OrderItem {

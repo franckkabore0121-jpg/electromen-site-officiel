@@ -5,11 +5,15 @@ const whatsappNumber = '22650656417'
 export function createProductOrderUrl(product: Product): string {
   const message = [
     'Bonjour ELECTRO-MEN, je souhaite commander :',
-    `Référence : ${product.sku}`,
+    ...(product.ref ? [`Référence : ${product.ref}`] : []),
     `Produit : ${product.name}`,
     'Quantité : 1',
-    `Prix unitaire : ${product.price.toLocaleString('fr-FR')} FCFA`,
-    `Total : ${product.price.toLocaleString('fr-FR')} FCFA`,
+    ...(product.price > 0
+      ? [
+          `Prix unitaire : ${product.price.toLocaleString('fr-FR')} FCFA`,
+          `Total : ${product.price.toLocaleString('fr-FR')} FCFA`,
+        ]
+      : []),
   ].join('\n')
 
   return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`
@@ -17,7 +21,7 @@ export function createProductOrderUrl(product: Product): string {
 
 export function createProductShareUrl(product: Product): string {
   const url = new URL(window.location.pathname, window.location.origin)
-  url.searchParams.set('product', product.sku)
+  url.searchParams.set('product', product.ref || product.id)
   url.hash = 'accueil'
   return url.toString()
 }

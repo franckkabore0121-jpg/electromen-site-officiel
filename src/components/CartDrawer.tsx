@@ -15,8 +15,8 @@ interface CartDrawerProps {
   items: CartItem[]
   onClose: () => void
   onCheckout: (customer: OrderCustomer) => Promise<string>
-  onQuantityChange: (sku: string, quantity: number) => void
-  onRemove: (sku: string) => void
+  onQuantityChange: (productId: string, quantity: number) => void
+  onRemove: (productId: string) => void
 }
 
 export default function CartDrawer({
@@ -49,6 +49,7 @@ export default function CartDrawer({
   }, [onClose])
 
   const total = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0)
+  const hasMissingPrice = items.some(({ product }) => product.price <= 0)
   const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setCheckoutError('')
@@ -63,11 +64,16 @@ export default function CartDrawer({
         `Quartier / adresse de livraison (Ouagadougou) : ${customer.city.trim()}`,
         `Mode : ${customer.delivery_mode === 'pickup' ? 'Retrait' : 'Livraison'}`,
         'Récapitulatif de la commande :',
-        ...items.map(
-          ({ product, quantity }) =>
-            `${product.sku} | ${product.name} | Qté : ${quantity} | Sous-total : ${(product.price * quantity).toLocaleString('fr-FR')} FCFA`,
+        ...items.map(({ product, quantity }) =>
+          [
+            product.ref ? `${product.ref} | ` : '',
+            `${product.name} | Qté : ${quantity}`,
+            product.price > 0
+              ? ` | Sous-total : ${(product.price * quantity).toLocaleString('fr-FR')} FCFA`
+              : '',
+          ].join(''),
         ),
-        `TOTAL GÉNÉRAL : ${total.toLocaleString('fr-FR')} FCFA`,
+        ...(total > 0 ? [`TOTAL GÉNÉRAL : ${total.toLocaleString('fr-FR')} FCFA`] : []),
       ].join('\n')
       window.location.assign(`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`)
     } catch (error) {
@@ -135,28 +141,34 @@ export default function CartDrawer({
           <>
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
               {items.map(({ product, quantity }) => (
-                <article key={product.sku} className="flex gap-3 border-b border-gold-100 pb-4">
-                  <img
-                    src={product.image}
-                    alt=""
-                    className="size-[76px] shrink-0 rounded-lg bg-off-white object-cover"
-                  />
+                <article key={product.id} className="flex gap-3 border-b border-gold-100 pb-4">
+                  {product.hasRealPhoto && (product.image || product.images[0]) && (
+                    <img
+                      src={product.image || product.images[0]}
+                      alt=""
+                      className="size-[76px] shrink-0 rounded-lg bg-off-white object-cover"
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
-                    <p className="inline-flex rounded border border-gold-500/40 bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-gold-800">
-                      {product.sku}
-                    </p>
+                    {product.ref && (
+                      <p className="inline-flex rounded border border-gold-500/40 bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-gold-800">
+                        {product.ref}
+                      </p>
+                    )}
                     <h3 className="mt-0.5 line-clamp-2 text-sm font-semibold text-neutral-950">
                       {product.name}
                     </h3>
-                    <p className="mt-1 text-xs text-neutral-800">
-                      {product.price.toLocaleString('fr-FR')} FCFA / unité
-                    </p>
+                    {product.price > 0 && (
+                      <p className="mt-1 text-xs text-neutral-800">
+                        {product.price.toLocaleString('fr-FR')} FCFA / unité
+                      </p>
+                    )}
                     <div className="mt-2 flex items-center justify-between">
                       <div className="inline-flex h-8 items-center rounded-md border border-neutral-800/15">
                         <button
                           type="button"
                           disabled={quantity <= 1}
-                          onClick={() => onQuantityChange(product.sku, quantity - 1)}
+                          onClick={() => onQuantityChange(product.id, quantity - 1)}
                           aria-label={`Diminuer la quantité de ${product.name}`}
                           className="flex size-8 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
                         >
@@ -166,7 +178,7 @@ export default function CartDrawer({
                         <button
                           type="button"
                           disabled={quantity >= product.stock}
-                          onClick={() => onQuantityChange(product.sku, quantity + 1)}
+                          onClick={() => onQuantityChange(product.id, quantity + 1)}
                           aria-label={`Augmenter la quantité de ${product.name}`}
                           className="flex size-8 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
                         >
@@ -174,12 +186,14 @@ export default function CartDrawer({
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-neutral-950">
-                          {(product.price * quantity).toLocaleString('fr-FR')} FCFA
-                        </span>
+                        {product.price > 0 && (
+                          <span className="text-sm font-bold text-neutral-950">
+                            {(product.price * quantity).toLocaleString('fr-FR')} FCFA
+                          </span>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onRemove(product.sku)}
+                          onClick={() => onRemove(product.id)}
                           aria-label={`Supprimer ${product.name} du panier`}
                           className="flex size-8 items-center justify-center rounded-md text-neutral-800/60 hover:bg-off-white hover:text-neutral-950"
                         >
@@ -194,11 +208,20 @@ export default function CartDrawer({
 
             <form onSubmit={checkout} className="border-t border-gold-200 px-5 py-5">
               <div className="mb-4 flex items-center justify-between">
-                <span className="font-semibold text-neutral-800">Total général</span>
-                <span className="text-xl font-bold text-neutral-950">
-                  {total.toLocaleString('fr-FR')} FCFA
-                </span>
+                {!hasMissingPrice && total > 0 && (
+                  <>
+                    <span className="font-semibold text-neutral-800">Total général</span>
+                    <span className="text-xl font-bold text-neutral-950">
+                      {total.toLocaleString('fr-FR')} FCFA
+                    </span>
+                  </>
+                )}
               </div>
+              {hasMissingPrice && (
+                <p className="mb-3 text-sm text-neutral-700">
+                  Un prix doit être renseigné pour chaque produit avant de valider la commande.
+                </p>
+              )}
               <div className="grid gap-2">
                 <input required minLength={2} maxLength={120} value={customer.customer_name} onChange={(event) => setCustomer({ ...customer, customer_name: event.target.value })} placeholder="Nom complet" aria-label="Nom complet" autoComplete="name" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-gold-500" />
                 <input required minLength={6} maxLength={32} type="tel" inputMode="tel" autoComplete="tel" value={customer.customer_phone} onChange={(event) => setCustomer({ ...customer, customer_phone: event.target.value })} placeholder="Numéro de téléphone" aria-label="Numéro de téléphone" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-gold-500" />
@@ -209,12 +232,14 @@ export default function CartDrawer({
                 </select>
               </div>
               {checkoutError && <p role="alert" className="mt-3 text-sm text-neutral-950">{checkoutError}</p>}
-              <button type="submit" disabled={isSubmitting} className="mt-3 flex h-12 w-full items-center justify-center rounded-lg border border-gold-bright bg-gold-metallic px-4 text-sm font-bold text-obsidian transition hover:bg-gold-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60">
+              <button type="submit" disabled={isSubmitting || hasMissingPrice} className="mt-3 flex h-12 w-full items-center justify-center rounded-lg border border-gold-bright bg-gold-metallic px-4 text-sm font-bold text-obsidian transition hover:bg-gold-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
                 {isSubmitting ? 'Enregistrement…' : 'Enregistrer et commander sur WhatsApp'}
               </button>
-              <p className="mt-2 text-center text-xs text-neutral-800">
-                La commande est enregistrée avant l’ouverture de WhatsApp.
-              </p>
+              {!hasMissingPrice && (
+                <p className="mt-2 text-center text-xs text-neutral-800">
+                  La commande est enregistrée avant l’ouverture de WhatsApp.
+                </p>
+              )}
             </form>
           </>
         )}

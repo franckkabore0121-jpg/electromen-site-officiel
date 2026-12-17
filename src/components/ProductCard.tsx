@@ -24,56 +24,63 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
             : '',
       )
     } catch (error) {
-      console.error(`Impossible de partager le produit ${product.sku}.`, error)
+      console.error(`Impossible de partager le produit ${product.ref || product.id}.`, error)
       setActionFeedback('Partage indisponible')
     }
   }
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-gold-700/70 bg-obsidian text-white shadow-lg shadow-obsidian/10 transition duration-300 hover:-translate-y-0.5 hover:border-gold-bright hover:shadow-xl hover:shadow-gold-950/20 motion-reduce:transform-none">
-      <button
-        type="button"
-        onClick={() => onDetails(product)}
-        className="product-image-stage relative block aspect-[4/3] w-full overflow-hidden text-left"
-        aria-label={`Voir les détails de ${product.name}`}
-      >
-        {imageFailed ? (
-          <span className="flex size-full flex-col items-center justify-center gap-2 text-slate-400">
-            <ImageOff size={28} strokeWidth={1.5} />
-            <span className="text-xs">Image indisponible</span>
-          </span>
-        ) : (
-          <img
-            src={product.image}
-            alt={product.name}
-            loading="lazy"
-            onError={() => setImageFailed(true)}
-            className="size-full object-contain p-5 transition duration-500 group-hover:scale-[1.04] motion-reduce:transform-none sm:p-6"
-          />
-        )}
-        <span className="absolute left-3 top-3 rounded-full border border-gold-500/60 bg-obsidian/95 px-3 py-1 text-[11px] font-semibold text-gold-200 shadow-sm">
-          {product.category}
-        </span>
-      </button>
+      {product.hasRealPhoto && product.image && (
+        <button
+          type="button"
+          onClick={() => onDetails(product)}
+          className="product-image-stage relative block aspect-[4/3] w-full overflow-hidden text-left"
+          aria-label={`Voir les détails de ${product.name}`}
+        >
+          {imageFailed ? (
+            <span className="flex size-full flex-col items-center justify-center gap-2 text-slate-400">
+              <ImageOff size={28} strokeWidth={1.5} />
+              <span className="text-xs">Image indisponible</span>
+            </span>
+          ) : (
+            <img
+              src={product.image}
+              alt={product.name}
+              loading="lazy"
+              onError={() => setImageFailed(true)}
+              className="size-full object-contain p-5 transition duration-500 group-hover:scale-[1.04] motion-reduce:transform-none sm:p-6"
+            />
+          )}
+          {product.categoryLabel && (
+            <span className="absolute left-3 top-3 rounded-full border border-gold-500/60 bg-obsidian/95 px-3 py-1 text-[11px] font-semibold text-gold-200 shadow-sm">
+              {product.categoryLabel}
+            </span>
+          )}
+        </button>
+      )}
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <h2 className="line-clamp-2 min-h-11 text-sm font-semibold leading-5 text-white">
-          {product.name}
+          <button type="button" onClick={() => onDetails(product)} className="text-left">
+            {product.name}
+          </button>
         </h2>
-        <p className="mt-2 text-lg font-bold tracking-tight text-gold-300">
-          {product.price > 0 ? (
-            <>
-              {product.price.toLocaleString('fr-FR')}{' '}
-              <span className="text-xs font-semibold text-slate-400">FCFA</span>
-            </>
-          ) : (
-            <span className="text-sm">Prix sur demande</span>
-          )}
-        </p>
+        {product.price > 0 && (
+          <p className="mt-2 text-lg font-bold tracking-tight text-gold-300">
+            {product.price.toLocaleString('fr-FR')}{' '}
+            <span className="text-xs font-semibold text-slate-400">FCFA</span>
+            {product.oldPrice !== null && product.oldPrice > product.price && (
+              <span className="ml-2 text-sm font-medium text-slate-400 line-through">
+                {product.oldPrice.toLocaleString('fr-FR')} FCFA
+              </span>
+            )}
+          </p>
+        )}
         <div className="mt-4 grid grid-cols-[1fr_1.2fr] gap-2">
           <button
             type="button"
-            disabled={product.stock <= 0}
+            disabled={!product.inStock || product.stock <= 0}
             onClick={() => {
               onAdd(product)
               setActionFeedback('Ajouté au panier')
@@ -83,7 +90,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
             <ShoppingBag size={15} />
             Panier
           </button>
-          {product.stock > 0 ? (
+          {product.inStock && product.stock > 0 ? (
             <a
               href={createProductOrderUrl(product)}
               target="_blank"

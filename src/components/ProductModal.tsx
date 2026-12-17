@@ -11,6 +11,19 @@ interface ProductModalProps {
   onQuickOrder: (product: Product, quantity: number) => void
 }
 
+function validResourceUrl(...values: (string | null)[]): string | null {
+  for (const value of values) {
+    if (!value?.trim()) continue
+    try {
+      const url = new URL(value.trim(), window.location.origin)
+      if (url.protocol === 'http:' || url.protocol === 'https:') return url.href
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
 export default function ProductModal({
   product,
   onClose,
@@ -19,13 +32,15 @@ export default function ProductModal({
 }: ProductModalProps) {
   const [quantity, setQuantity] = useState(1)
   const [availableStock, setAvailableStock] = useState(product.stock)
-  const [skuCopyState, setSkuCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
+  const [isMarkedInStock, setIsMarkedInStock] = useState(product.inStock)
+  const [refCopyState, setRefCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const [shareFeedback, setShareFeedback] = useState('')
   const [imageFailed, setImageFailed] = useState(false)
 
   useEffect(() => {
     setAvailableStock(product.stock)
-  }, [product.sku, product.stock])
+    setIsMarkedInStock(product.inStock)
+  }, [product.id, product.inStock, product.stock])
 
   useEffect(() => {
     const client = supabase
@@ -36,12 +51,12 @@ export default function ProductModal({
     const refreshStock = async () => {
       const { data, error } = await client
         .from('products')
-        .select('stock')
-        .eq('sku', product.sku)
+        .select('stock, inStock')
+        .eq('id', product.id)
         .maybeSingle()
 
       if (error) {
-        console.error(`Impossible d’actualiser le stock du produit ${product.sku}.`, error)
+        console.error(`Impossible d’actualiser le stock du produit ${product.id}.`, error)
         return
       }
 
@@ -52,18 +67,19 @@ export default function ProductModal({
         data.stock >= 0
       ) {
         setAvailableStock(data.stock)
+        if (typeof data.inStock === 'boolean') setIsMarkedInStock(data.inStock)
       }
     }
 
     const channel = client
-      .channel(`product-stock-${product.sku}`)
+      .channel(`product-stock-${product.id}`)
       .on(
         'postgres_changes',
         {
           event: 'UPDATE',
           schema: 'public',
           table: 'products',
-          filter: `sku=eq.${product.sku}`,
+          filter: `id=eq.${product.id}`,
         },
         (payload) => {
           if (!isMounted) return
@@ -75,26 +91,29 @@ export default function ProductModal({
           ) {
             setAvailableStock(nextStock)
           }
+          if (typeof payload.new.inStock === 'boolean') {
+            setIsMarkedInStock(payload.new.inStock)
+          }
         },
       )
       .subscribe((status, error) => {
         if (isMounted && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
-          console.error(`La mise à jour en temps réel du stock ${product.sku} a échoué.`, error)
+          console.error(`La mise à jour en temps réel du stock ${product.id} a échoué.`, error)
         }
       })
 
     void refreshStock().catch((error: unknown) => {
       if (isMounted) {
-        console.error(`Impossible d’actualiser le stock du produit ${product.sku}.`, error)
+        console.error(`Impossible d’actualiser le stock du produit ${product.id}.`, error)
       }
     })
     return () => {
       isMounted = false
       void client.removeChannel(channel).catch((error: unknown) => {
-        console.error(`Impossible de fermer l’abonnement au stock ${product.sku}.`, error)
+        console.error(`Impossible de fermer l’abonnement au stock ${product.id}.`, error)
       })
     }
-  }, [product.sku])
+  }, [product.id])
 
   useEffect(() => {
     if (availableStock > 0) {
@@ -102,16 +121,18 @@ export default function ProductModal({
     }
   }, [availableStock])
 
-  const copySku = async () => {
+  const datasheetUrl = validResourceUrl(product.datasheetUrl, product.pdfUrl)
+  const productVideoUrl = validResourceUrl(product.videoUrl, product.youtubeUrl)
+  const copyRef = async () => {
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error('Clipboard API indisponible')
       }
-      await navigator.clipboard.writeText(product.sku)
-      setSkuCopyState('copied')
+      await navigator.clipboard.writeText(product.ref)
+      setRefCopyState('copied')
     } catch (error) {
-      console.error(`Impossible de copier le SKU ${product.sku}.`, error)
-      setSkuCopyState('error')
+      console.error(`Impossible de copier la référence ${product.id}.`, error)
+      setRefCopyState('error')
     }
   }
 
@@ -126,7 +147,7 @@ export default function ProductModal({
             : '',
       )
     } catch (error) {
-      console.error(`Impossible de partager le produit ${product.sku}.`, error)
+      console.error(`Impossible de partager le produit ${product.id}.`, error)
       setShareFeedback('Partage indisponible')
     }
   }
@@ -144,13 +165,13 @@ export default function ProductModal({
     }
   }, [onClose])
 
-  const isInStock = availableStock > 0
-  const stockLabel =
-    availableStock === 0
-      ? 'Rupture'
-      : availableStock <= 3
-        ? `Stock limité (${availableStock})`
-        : `En stock (${availableStock})`
+  const isInStock = isMarkedInStock && availableStock > 0
+  const stockStatusLabel =
+    product.stockStatus === 'in_stock'
+      ? 'En stock'
+      : product.stockStatus === 'out_of_stock'
+        ? 'Rupture'
+        : product.stockStatus
 
   return (
     <div
@@ -171,23 +192,27 @@ export default function ProductModal({
               Détails du produit
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={copySku}
-                aria-label={`Copier le SKU ${product.sku}`}
-                className="inline-flex items-center gap-2 rounded-md border border-gold-200 bg-gold-50 px-2.5 py-1 text-xs font-bold text-gold-800 transition hover:bg-gold-100"
-              >
-                <span>SKU</span>
-                <span className="font-mono">{product.sku}</span>
-                {skuCopyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
-              </button>
-              <span className="text-xs text-neutral-800" aria-live="polite">
-                {skuCopyState === 'copied'
-                  ? 'Copié'
-                  : skuCopyState === 'error'
-                    ? 'Copie impossible'
-                    : ''}
-              </span>
+              {product.ref && (
+                <>
+                  <button
+                    type="button"
+                    onClick={copyRef}
+                    aria-label={`Copier la référence ${product.ref}`}
+                    className="inline-flex items-center gap-2 rounded-md border border-gold-200 bg-gold-50 px-2.5 py-1 text-xs font-bold text-gold-800 transition hover:bg-gold-100"
+                  >
+                    <span>Réf.</span>
+                    <span className="font-mono">{product.ref}</span>
+                    {refCopyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
+                  </button>
+                  <span className="text-xs text-neutral-800" aria-live="polite">
+                    {refCopyState === 'copied'
+                      ? 'Copié'
+                      : refCopyState === 'error'
+                        ? 'Copie impossible'
+                        : ''}
+                  </span>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => void handleShare()}
@@ -216,73 +241,106 @@ export default function ProductModal({
 
         <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:p-7">
           <div>
-            <div className="product-image-stage overflow-hidden rounded-xl border border-gold-100">
-              {imageFailed ? (
-                <span className="flex aspect-[4/3] flex-col items-center justify-center gap-2 text-slate-400">
-                  <ImageOff size={28} strokeWidth={1.5} />
-                  <span className="text-xs">Image indisponible</span>
-                </span>
-              ) : (
-                <img
-                  src={product.image}
-                  alt=""
-                  onError={() => setImageFailed(true)}
-                  className="aspect-[4/3] w-full object-contain p-5 sm:p-7"
-                />
-              )}
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-neutral-800">{product.brand}</span>
-              <span className="rounded-full border border-gold-500/40 bg-gold-50 px-3 py-1 text-xs font-semibold text-gold-800">
-                {product.category}
-              </span>
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-neutral-800">{product.description}</p>
-            <p className="mt-5 text-2xl font-bold text-neutral-950">
-              {product.price.toLocaleString('fr-FR')}{' '}
-              <span className="text-sm font-semibold text-neutral-800">FCFA</span>
-            </p>
-            <p
-              className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                availableStock === 0
-                  ? 'bg-slate-100 text-slate-600'
-                  : availableStock <= 3
-                    ? 'bg-gold-50 text-gold-800'
-                    : 'bg-slate-50 text-slate-700'
-              }`}
-              aria-live="polite"
-            >
-              <span className="size-1.5 rounded-full bg-gold-500" />
-              {stockLabel}
-            </p>
+            {product.hasRealPhoto && product.image && (
+              <div className="product-image-stage overflow-hidden rounded-xl border border-gold-100">
+                {imageFailed ? (
+                  <span className="flex aspect-[4/3] flex-col items-center justify-center gap-2 text-slate-400">
+                    <ImageOff size={28} strokeWidth={1.5} />
+                    <span className="text-xs">Image indisponible</span>
+                  </span>
+                ) : (
+                  <img
+                    src={product.image}
+                    alt=""
+                    onError={() => setImageFailed(true)}
+                    className="aspect-[4/3] w-full object-contain p-5 sm:p-7"
+                  />
+                )}
+              </div>
+            )}
+            {(product.brand || product.categoryLabel) && (
+              <div className="mt-4 flex items-center justify-between gap-3">
+                {product.brand && (
+                  <span className="text-sm font-medium text-neutral-800">{product.brand}</span>
+                )}
+                {product.categoryLabel && (
+                  <span className="rounded-full border border-gold-500/40 bg-gold-50 px-3 py-1 text-xs font-semibold text-gold-800">
+                    {product.categoryLabel}
+                  </span>
+                )}
+              </div>
+            )}
+            {product.description && (
+              <p className="mt-3 text-sm leading-relaxed text-neutral-800">{product.description}</p>
+            )}
+            {product.price > 0 && (
+              <p className="mt-5 text-2xl font-bold text-neutral-950">
+                {product.price.toLocaleString('fr-FR')}{' '}
+                <span className="text-sm font-semibold text-neutral-800">FCFA</span>
+                {product.oldPrice !== null && product.oldPrice > product.price && (
+                  <span className="ml-2 text-base font-medium text-slate-400 line-through">
+                    {product.oldPrice.toLocaleString('fr-FR')} FCFA
+                  </span>
+                )}
+              </p>
+            )}
+            {product.stockStatus && (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                {stockStatusLabel}
+              </p>
+            )}
+            {datasheetUrl && (
+              <a
+                href={datasheetUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex rounded-lg border border-gold-500 px-4 py-2 text-sm font-semibold text-gold-800 transition hover:bg-gold-50"
+              >
+                Fiche technique (PDF)
+              </a>
+            )}
+            {productVideoUrl && (
+              <a
+                href={productVideoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 block text-sm font-semibold text-gold-800 underline"
+              >
+                Vidéo du produit
+              </a>
+            )}
           </div>
 
           <div>
-            <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-800">
-              Caractéristiques techniques
-            </h3>
-            <div className="overflow-hidden rounded-lg border border-gold-200">
-              <table className="w-full table-fixed border-collapse text-sm">
-                <tbody>
-                  {product.specs.map((spec, index) => (
-                    <tr
-                      key={spec.key}
-                      className={index % 2 === 0 ? 'bg-off-white' : 'bg-white'}
-                    >
-                      <th
-                        scope="row"
-                        className="w-[40%] break-words border-b border-r border-gold-100 px-3 py-3 text-left align-top font-semibold text-neutral-800"
-                      >
-                        {spec.key}
-                      </th>
-                      <td className="break-words border-b border-gold-100 px-3 py-3 align-top text-neutral-800">
-                        {spec.value}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {product.specs.length > 0 && (
+              <>
+                <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-800">
+                  Caractéristiques techniques
+                </h3>
+                <div className="overflow-hidden rounded-lg border border-gold-200">
+                  <table className="w-full table-fixed border-collapse text-sm">
+                    <tbody>
+                      {product.specs.map((spec, index) => (
+                        <tr
+                          key={`${spec.key}-${index}`}
+                          className={index % 2 === 0 ? 'bg-off-white' : 'bg-white'}
+                        >
+                          <th
+                            scope="row"
+                            className="w-[40%] break-words border-b border-r border-gold-100 px-3 py-3 text-left align-top font-semibold text-neutral-800"
+                          >
+                            {spec.key}
+                          </th>
+                          <td className="break-words border-b border-gold-100 px-3 py-3 align-top text-neutral-800">
+                            {spec.value}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <div className="inline-flex h-10 items-center rounded-lg border border-neutral-800/15">
                 <button

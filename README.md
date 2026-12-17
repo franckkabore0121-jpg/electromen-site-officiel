@@ -30,6 +30,9 @@ Supabase Auth. Sur une base existante, appliquez également
 administrateurs est réservée au propriétaire; un accès délégué doit être actif
 et porter le rôle `super_admin`.
 
+Pour que `public.products` expose les colonnes utilisées par le site, exécutez
+aussi `supabase/sync_products_schema.sql` dans le SQL Editor Supabase.
+
 Pour alimenter les espaces publics, appliquez aussi
 `supabase/migrations/20261216_public_spaces.sql`. Les tables `stores`,
 `academic_resources` et `investment_axes` sont lisibles publiquement uniquement
@@ -37,17 +40,17 @@ pour leurs lignes publiées; elles ne modifient pas la configuration
 d’authentification. Si elles sont vides ou indisponibles, l’interface utilise
 des contenus éditoriaux de repli.
 
-Le script de chargement des produits de démonstration a besoin de
-`SUPABASE_SERVICE_ROLE_KEY` dans l’environnement serveur uniquement (jamais dans
-`.env` ni dans le navigateur) :
+Le catalogue public lit uniquement les produits publiés de `public.products`.
+Les fiches techniques, prix, descriptions, caractéristiques et médias ne sont
+pas générés localement : un champ absent de Supabase reste masqué. Aucun produit
+de démonstration ou catalogue de repli n’est créé.
 
 ```sh
 node scripts/setup-supabase.mjs
 ```
 
-L’application lit les produits actifs avec la clé anon et utilise son catalogue
-local si Supabase n’est pas configuré ou inaccessible. Le panier est conservé
-localement sur l’appareil.
+Cette commande vérifie en lecture seule l’accès à `public.products`. Le panier,
+lui, est conservé localement sur l’appareil.
 
 ## Production
 

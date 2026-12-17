@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
 import type {
-  Category,
   Order,
   OrderInput,
   Product,
@@ -18,20 +17,7 @@ const hasSupabaseCredentials =
 export const supabase =
   hasSupabaseCredentials ? createClient(supabaseUrl, supabaseAnonKey) : null
 
-interface ProductRow {
-  id: string
-  sku: string
-  name: string
-  brand: string
-  category_id: string
-  price_fcfa: number
-  stock: number
-  short_description: string
-  image_url: string
-  specs: ProductSpec[] | null
-  is_active: boolean
-  category: { name: string } | { name: string }[] | null
-}
+type ProductRow = Record<string, unknown>
 
 function requireSupabase() {
   if (!supabase) {
@@ -40,51 +26,127 @@ function requireSupabase() {
   return supabase
 }
 
-function mapProduct(row: ProductRow): Product {
-  const category = Array.isArray(row.category) ? row.category[0] : row.category
-  return {
-    id: row.id,
-    sku: row.sku,
-    name: row.name,
-    brand: row.brand,
-    category: category?.name ?? '',
-    description: row.short_description,
-    price: Number(row.price_fcfa),
-    stock: row.stock,
-    image: row.image_url,
-    specs: Array.isArray(row.specs) ? row.specs : [],
-    category_id: row.category_id,
-    is_active: row.is_active,
-  }
+function stringValue(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback
 }
 
-export async function fetchCategories(): Promise<Category[]> {
-  if (!supabase) return []
+function nullableString(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const normalized = value.trim()
+  return normalized.length > 0 ? normalized : null
+}
 
-  const { data, error } = await supabase
-    .from('categories')
-    .select('id, name, slug, display_order, created_at')
-    .order('display_order')
-  if (error) throw new Error(`Impossible de charger les catégories : ${error.message}`)
-  if (!data?.length) return []
-  return (data ?? []) as unknown as Category[]
+function numberValue(value: unknown, fallback = 0): number {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function nullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function booleanValue(value: unknown, fallback = false): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.flatMap((item) =>
+        typeof item === 'string' && item.trim() ? [item.trim()] : [],
+      )
+    : []
+}
+
+function mapSpecs(value: unknown): ProductSpec[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') return []
+    const spec = item as Record<string, unknown>
+    return typeof spec.key === 'string' &&
+      spec.key.trim() &&
+      typeof spec.value === 'string' &&
+      spec.value.trim()
+      ? [{ key: spec.key.trim(), value: spec.value.trim() }]
+      : []
+  })
+}
+
+function mapProduct(row: ProductRow): Product {
+  const stock = Math.max(0, Math.trunc(numberValue(row.stock)))
+  const images = stringArray(row.images)
+  const category = stringValue(row.category)
+  const details = Array.isArray(row.details) ? row.details : []
+  const specs = mapSpecs(row.specs)
+
+  return {
+    id: stringValue(row.id),
+    ref: stringValue(row.ref),
+    name: stringValue(row.name),
+    brand: nullableString(row.brand),
+    category,
+    categoryLabel: stringValue(row.categoryLabel),
+    domain: stringValue(row.domain),
+    subGroup: nullableString(row.subGroup),
+    subGroupLabel: nullableString(row.subGroupLabel),
+    price: Math.max(0, numberValue(row.price)),
+    oldPrice: nullableNumber(row.oldPrice),
+    image: nullableString(row.image) ?? images[0] ?? '',
+    hasRealPhoto: booleanValue(row.hasRealPhoto),
+    description: stringValue(row.description),
+    details,
+    specs: specs.length > 0 ? specs : mapSpecs(details),
+    stock,
+    inStock: booleanValue(row.inStock),
+    stockStatus: stringValue(row.stockStatus),
+    videoUrl: nullableString(row.videoUrl),
+    isPublished: booleanValue(row.isPublished),
+    isDraft: booleanValue(row.isDraft),
+    isFeaturedOnHome: booleanValue(row.isFeaturedOnHome),
+    isPremium: booleanValue(row.isPremium),
+    isPromo: booleanValue(row.isPromo),
+    isNew: booleanValue(row.isNew),
+    isNewArrival: booleanValue(row.isNewArrival),
+    isFlashSale: booleanValue(row.isFlashSale),
+    createdAt: stringValue(row.createdAt),
+    updatedAt: stringValue(row.updatedAt),
+    badge: nullableString(row.badge),
+    badgeStyle: nullableString(row.badgeStyle),
+    images,
+    youtubeUrl: nullableString(row.youtubeUrl),
+    datasheetUrl: nullableString(row.datasheetUrl),
+    pdfUrl: nullableString(row.pdfUrl),
+    homeOrder:
+      row.homeOrder === null || row.homeOrder === undefined
+        ? null
+        : Math.trunc(numberValue(row.homeOrder)),
+    flashSaleDiscountPercent: nullableNumber(row.flashSaleDiscountPercent),
+    publishedOnMobile: booleanValue(row.publishedOnMobile),
+    publishedOnWebsite: booleanValue(row.publishedOnWebsite),
+  }
 }
 
 export async function fetchProducts(): Promise<Product[]> {
   if (!supabase) return []
 
-  const query = supabase
+  const { data, error } = await supabase
     .from('products')
-    .select(
-      'id, sku, name, brand, category_id, price_fcfa, stock, short_description, image_url, specs, is_active, category:categories(name)',
-    )
+    .select('*')
     .order('name')
-    .eq('is_active', true)
-
-  const { data, error } = await query
   if (error) throw new Error(`Impossible de charger les produits : ${error.message}`)
   if (!data?.length) return []
-  return ((data ?? []) as unknown as ProductRow[]).map(mapProduct)
+
+  return (data as unknown as ProductRow[])
+    .map(mapProduct)
+    .filter(
+      (product) =>
+        product.id.length > 0 &&
+        product.name.trim().length > 0 &&
+        product.isPublished &&
+        !product.isDraft &&
+        product.publishedOnWebsite,
+    )
 }
 
 export async function createOrder(input: OrderInput): Promise<Order> {
