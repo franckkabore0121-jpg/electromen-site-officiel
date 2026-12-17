@@ -410,7 +410,7 @@ export default function App() {
               <select
                 value={activeCategory}
                 onChange={(event) => setActiveCategory(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
               >
                 <option value="Toutes">Toutes catégories</option>
                 {catalog.categories.map((category) => (
@@ -425,7 +425,7 @@ export default function App() {
               <select
                 value={activeBrand}
                 onChange={(event) => setActiveBrand(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
               >
                 <option value="Toutes">Toutes les marques</option>
                 {brands.map((brand) => (
@@ -440,7 +440,7 @@ export default function App() {
               <select
                 value={priceSort}
                 onChange={(event) => setPriceSort(event.target.value as PriceSort)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
               >
                 <option value="featured">Tri par défaut</option>
                 <option value="price-ascending">Prix croissant</option>
@@ -464,7 +464,7 @@ export default function App() {
 
           {isLoading ? (
             <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-neutral-800/15 bg-white px-6 py-10 text-center">
-              <span className="size-8 animate-spin rounded-full border-2 border-neutral-800/15 border-t-sky-500" />
+              <span className="size-8 animate-spin rounded-full border-2 border-neutral-800/15 border-t-gold-500" />
               <p className="text-sm font-semibold text-neutral-800">Chargement du catalogue…</p>
             </div>
           ) : filteredProducts.length > 0 ? (
@@ -493,7 +493,7 @@ export default function App() {
                   setOnlyInStock(false)
                   setPriceSort('featured')
                 }}
-                className="mt-4 text-sm font-semibold text-sky-700 underline decoration-sky-500 decoration-2 underline-offset-4 hover:text-sky-800"
+                className="mt-4 text-sm font-semibold text-gold-700 underline decoration-gold-500 decoration-2 underline-offset-4 hover:text-gold-800"
               >
                 Réinitialiser les filtres
               </button>

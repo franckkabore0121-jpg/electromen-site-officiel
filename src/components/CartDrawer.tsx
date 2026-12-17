@@ -90,9 +90,9 @@ export default function CartDrawer({
         aria-labelledby="cart-title"
         className="ml-auto flex h-full w-full max-w-md flex-col bg-white shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-neutral-800/15 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-gold-200 px-5 py-4">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-gold-50 text-gold-700">
               <ShoppingBag size={20} />
             </span>
             <div>
@@ -126,7 +126,7 @@ export default function CartDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="mt-5 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-600"
+              className="mt-5 rounded-lg bg-gold-500 px-4 py-2.5 text-sm font-semibold text-obsidian transition hover:bg-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
             >
               Continuer les achats
             </button>
@@ -135,14 +135,14 @@ export default function CartDrawer({
           <>
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
               {items.map(({ product, quantity }) => (
-                <article key={product.sku} className="flex gap-3 border-b border-neutral-800/10 pb-4">
+                <article key={product.sku} className="flex gap-3 border-b border-gold-100 pb-4">
                   <img
                     src={product.image}
                     alt=""
                     className="size-[76px] shrink-0 rounded-lg bg-off-white object-cover"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="inline-flex rounded border border-sky-500/40 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                    <p className="inline-flex rounded border border-gold-500/40 bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-gold-800">
                       {product.sku}
                     </p>
                     <h3 className="mt-0.5 line-clamp-2 text-sm font-semibold text-neutral-950">
@@ -158,7 +158,7 @@ export default function CartDrawer({
                           disabled={quantity <= 1}
                           onClick={() => onQuantityChange(product.sku, quantity - 1)}
                           aria-label={`Diminuer la quantité de ${product.name}`}
-                          className="flex size-8 items-center justify-center text-neutral-800 hover:text-sky-600 disabled:text-neutral-800/40"
+                          className="flex size-8 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
                         >
                           <Minus size={14} />
                         </button>
@@ -168,7 +168,7 @@ export default function CartDrawer({
                           disabled={quantity >= product.stock}
                           onClick={() => onQuantityChange(product.sku, quantity + 1)}
                           aria-label={`Augmenter la quantité de ${product.name}`}
-                          className="flex size-8 items-center justify-center text-neutral-800 hover:text-sky-600 disabled:text-neutral-800/40"
+                          className="flex size-8 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
                         >
                           <Plus size={14} />
                         </button>
@@ -192,7 +192,7 @@ export default function CartDrawer({
               ))}
             </div>
 
-            <form onSubmit={checkout} className="border-t border-neutral-800/15 px-5 py-5">
+            <form onSubmit={checkout} className="border-t border-gold-200 px-5 py-5">
               <div className="mb-4 flex items-center justify-between">
                 <span className="font-semibold text-neutral-800">Total général</span>
                 <span className="text-xl font-bold text-neutral-950">
@@ -200,16 +200,16 @@ export default function CartDrawer({
                 </span>
               </div>
               <div className="grid gap-2">
-                <input required minLength={2} maxLength={120} value={customer.customer_name} onChange={(event) => setCustomer({ ...customer, customer_name: event.target.value })} placeholder="Nom complet" aria-label="Nom complet" autoComplete="name" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-sky-500" />
-                <input required minLength={6} maxLength={32} type="tel" inputMode="tel" autoComplete="tel" value={customer.customer_phone} onChange={(event) => setCustomer({ ...customer, customer_phone: event.target.value })} placeholder="Numéro de téléphone" aria-label="Numéro de téléphone" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-sky-500" />
-                <input required minLength={2} maxLength={120} value={customer.city} onChange={(event) => setCustomer({ ...customer, city: event.target.value })} placeholder="Quartier / adresse à Ouagadougou" aria-label="Quartier ou adresse de livraison à Ouagadougou" autoComplete="street-address" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-sky-500" />
-                <select value={customer.delivery_mode} onChange={(event) => setCustomer({ ...customer, delivery_mode: event.target.value as OrderCustomer['delivery_mode'] })} aria-label="Mode de réception" className="h-10 rounded-md border border-neutral-800/20 bg-white px-3 text-sm outline-none focus:border-sky-500">
+                <input required minLength={2} maxLength={120} value={customer.customer_name} onChange={(event) => setCustomer({ ...customer, customer_name: event.target.value })} placeholder="Nom complet" aria-label="Nom complet" autoComplete="name" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-gold-500" />
+                <input required minLength={6} maxLength={32} type="tel" inputMode="tel" autoComplete="tel" value={customer.customer_phone} onChange={(event) => setCustomer({ ...customer, customer_phone: event.target.value })} placeholder="Numéro de téléphone" aria-label="Numéro de téléphone" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-gold-500" />
+                <input required minLength={2} maxLength={120} value={customer.city} onChange={(event) => setCustomer({ ...customer, city: event.target.value })} placeholder="Quartier / adresse à Ouagadougou" aria-label="Quartier ou adresse de livraison à Ouagadougou" autoComplete="street-address" className="h-10 rounded-md border border-neutral-800/20 px-3 text-sm outline-none focus:border-gold-500" />
+                <select value={customer.delivery_mode} onChange={(event) => setCustomer({ ...customer, delivery_mode: event.target.value as OrderCustomer['delivery_mode'] })} aria-label="Mode de réception" className="h-10 rounded-md border border-neutral-800/20 bg-white px-3 text-sm outline-none focus:border-gold-500">
                   <option value="pickup">Retrait</option>
                   <option value="delivery">Livraison</option>
                 </select>
               </div>
               {checkoutError && <p role="alert" className="mt-3 text-sm text-neutral-950">{checkoutError}</p>}
-              <button type="submit" disabled={isSubmitting} className="mt-3 flex h-12 w-full items-center justify-center rounded-lg bg-sky-500 px-4 text-sm font-bold text-white transition hover:bg-sky-600 disabled:cursor-wait disabled:opacity-60">
+              <button type="submit" disabled={isSubmitting} className="mt-3 flex h-12 w-full items-center justify-center rounded-lg border border-gold-bright bg-gold-metallic px-4 text-sm font-bold text-obsidian transition hover:bg-gold-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60">
                 {isSubmitting ? 'Enregistrement…' : 'Enregistrer et commander sur WhatsApp'}
               </button>
               <p className="mt-2 text-center text-xs text-neutral-800">

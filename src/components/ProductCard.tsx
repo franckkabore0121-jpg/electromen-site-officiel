@@ -29,25 +29,25 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
   }
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition hover:border-slate-300 hover:shadow-lg hover:shadow-slate-950/5">
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-gold-200 bg-white shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-gold-400 hover:shadow-xl hover:shadow-gold-950/10 motion-reduce:transform-none">
       <button
         type="button"
         onClick={() => onDetails(product)}
-        className="relative block aspect-[4/3] w-full overflow-hidden bg-slate-100 text-left"
+        className="relative block aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-ivory to-white text-left"
         aria-label={`Voir les détails de ${product.name}`}
       >
         <img
           src={product.image}
           alt={product.name}
           loading="lazy"
-          className="size-full object-cover transition duration-500 group-hover:scale-[1.03]"
+          className="size-full object-contain p-5 transition duration-500 group-hover:scale-[1.04] motion-reduce:transform-none sm:p-6"
         />
-        <span className="absolute left-3 top-3 rounded-md border border-white/70 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm">
+        <span className="absolute left-3 top-3 rounded-full border border-gold-200 bg-white/95 px-3 py-1 text-[11px] font-semibold text-gold-800 shadow-sm">
           {product.category}
         </span>
       </button>
 
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
         <h2 className="line-clamp-2 min-h-11 text-sm font-semibold leading-5 text-slate-950">
           {product.name}
         </h2>
@@ -61,7 +61,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
             <span className="text-sm">Prix sur demande</span>
           )}
         </p>
-        <div className="mt-4 grid grid-cols-[1fr_1.2fr_40px] gap-2">
+        <div className="mt-4 grid grid-cols-[1fr_1.2fr] gap-2">
           <button
             type="button"
             disabled={product.stock <= 0}
@@ -69,7 +69,7 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
               onAdd(product)
               setActionFeedback('Ajouté au panier')
             }}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-2 text-xs font-semibold text-slate-800 transition hover:border-sky-500 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-gold-300 px-2 text-xs font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
           >
             <ShoppingBag size={15} />
             Panier
@@ -79,13 +79,14 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
               href={createProductOrderUrl(product)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-slate-950 px-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 sm:text-sm"
+              aria-label={`Commander ${product.name} sur WhatsApp`}
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-gold-bright bg-gold-metallic px-2 text-xs font-semibold text-obsidian transition hover:border-gold-600 hover:bg-gold-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 sm:text-sm"
             >
               <MessageCircle size={15} />
               Commander
             </a>
           ) : (
-            <span className="inline-flex h-10 items-center justify-center rounded-lg bg-slate-100 px-2 text-xs font-medium text-slate-500 sm:text-sm">
+            <span className="inline-flex h-11 items-center justify-center rounded-lg bg-slate-100 px-2 text-xs font-medium text-slate-500 sm:text-sm">
               Indisponible
             </span>
           )}
@@ -93,12 +94,13 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
             type="button"
             onClick={() => void handleShare()}
             aria-label={`Partager ${product.name}`}
-            className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 text-slate-600 transition hover:border-sky-500 hover:bg-sky-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+            className="col-span-2 inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent text-xs font-medium text-slate-600 transition hover:border-gold-200 hover:bg-gold-50 hover:text-gold-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
           >
-            <Share2 size={16} />
+            <Share2 size={14} />
+            Partager
           </button>
         </div>
-        <p aria-live="polite" className="mt-1 h-4 text-xs text-slate-500">
+        <p aria-live="polite" className="mt-1 h-4 text-xs text-gold-700">
           {actionFeedback}
         </p>
       </div>

@@ -174,7 +174,7 @@ export default function ProductModal({
                 type="button"
                 onClick={copySku}
                 aria-label={`Copier le SKU ${product.sku}`}
-                className="inline-flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 transition hover:bg-sky-100"
+                className="inline-flex items-center gap-2 rounded-md border border-gold-200 bg-gold-50 px-2.5 py-1 text-xs font-bold text-gold-800 transition hover:bg-gold-100"
               >
                 <span>SKU</span>
                 <span className="font-mono">{product.sku}</span>
@@ -190,7 +190,7 @@ export default function ProductModal({
               <button
                 type="button"
                 onClick={() => void handleShare()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-sky-400 hover:bg-sky-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-gold-400 hover:bg-gold-50"
               >
                 <Share2 size={14} />
                 Partager
@@ -220,7 +220,7 @@ export default function ProductModal({
             </div>
             <div className="mt-4 flex items-center justify-between gap-3">
               <span className="text-sm font-medium text-neutral-800">{product.brand}</span>
-              <span className="rounded-full border border-sky-500/40 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">
+              <span className="rounded-full border border-gold-500/40 bg-gold-50 px-3 py-1 text-xs font-semibold text-gold-800">
                 {product.category}
               </span>
             </div>
@@ -234,12 +234,12 @@ export default function ProductModal({
                 availableStock === 0
                   ? 'bg-slate-100 text-slate-600'
                   : availableStock <= 3
-                    ? 'bg-sky-50 text-sky-800'
+                    ? 'bg-gold-50 text-gold-800'
                     : 'bg-slate-50 text-slate-700'
               }`}
               aria-live="polite"
             >
-              <span className="size-1.5 rounded-full bg-sky-500" />
+              <span className="size-1.5 rounded-full bg-gold-500" />
               {stockLabel}
             </p>
           </div>
@@ -276,7 +276,7 @@ export default function ProductModal({
                   type="button"
                   disabled={!isInStock || quantity <= 1}
                   onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-sky-600 disabled:text-neutral-800/40"
+                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
                   aria-label="Diminuer la quantité"
                 >
                   <Minus size={16} />
@@ -286,7 +286,7 @@ export default function ProductModal({
                   type="button"
                   disabled={!isInStock || quantity >= availableStock}
                   onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
-                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-sky-600 disabled:text-neutral-800/40"
+                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
                   aria-label="Augmenter la quantité"
                 >
                   <Plus size={16} />
@@ -299,7 +299,7 @@ export default function ProductModal({
                   onAdd({ ...product, stock: availableStock }, quantity)
                   onClose()
                 }}
-                className="h-10 flex-1 rounded-lg bg-sky-500 px-4 text-sm font-semibold text-white transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50"
+                className="h-10 flex-1 rounded-lg bg-gold-500 px-4 text-sm font-semibold text-obsidian transition hover:bg-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50"
               >
                 Panier
               </button>
@@ -307,7 +307,7 @@ export default function ProductModal({
                 type="button"
                 disabled={!isInStock}
                 onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
-                className="h-10 w-full rounded-lg border border-sky-500 px-4 text-sm font-semibold text-sky-700 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 w-full rounded-lg border border-gold-500 px-4 text-sm font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Commander
               </button>

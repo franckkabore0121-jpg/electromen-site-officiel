@@ -24,13 +24,13 @@ export default function BoutiquesPage({
       <button
         type="button"
         onClick={() => onNavigate('accueil')}
-        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-600 transition hover:text-sky-700"
+        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-600 transition hover:text-gold-700"
       >
         <ArrowLeft size={16} />
         Retour au catalogue
       </button>
 
-      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-gold-200 pb-6">
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
             ELECTRO-MEN / Espaces
@@ -56,8 +56,8 @@ export default function BoutiquesPage({
 
         {isLoading ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {stores.map((store) => (
-              <div key={store.id} className="h-56 animate-pulse rounded-2xl border border-slate-200 bg-slate-50" />
+            {Array.from({ length: 3 }, (_, index) => (
+              <div key={index} aria-hidden="true" className="h-56 animate-pulse rounded-2xl border border-gold-100 bg-slate-50" />
             ))}
           </div>
         ) : stores.length === 0 ? (
@@ -77,10 +77,10 @@ export default function BoutiquesPage({
               return (
                 <article
                   key={store.id}
-                  className="group flex min-h-64 flex-col rounded-2xl border border-slate-200 bg-white p-5 transition duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-950/5 sm:p-6"
+                  className="group flex min-h-64 flex-col rounded-2xl border border-gold-200 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-gold-400 hover:shadow-xl hover:shadow-gold-950/10 sm:p-6"
                 >
                   <div className="flex items-start justify-between">
-                    <span className="flex size-11 items-center justify-center rounded-xl bg-sky-50 text-sm font-semibold text-sky-700">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-gold-50 text-sm font-semibold text-gold-700">
                       0{index + 1}
                     </span>
                     <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600">
@@ -98,7 +98,7 @@ export default function BoutiquesPage({
                       onSelectCategory(store.product_category)
                       onNavigate('accueil')
                     }}
-                    className="mt-6 inline-flex items-center gap-2 self-start text-sm font-semibold text-sky-700 transition hover:gap-3 hover:text-sky-800 disabled:cursor-not-allowed disabled:text-slate-400"
+                    className="mt-6 inline-flex items-center gap-2 self-start text-sm font-semibold text-gold-700 transition hover:gap-3 hover:text-gold-800 disabled:cursor-not-allowed disabled:text-slate-400"
                   >
                     Voir les produits
                     {hasCategory ? <ArrowUpRight size={16} /> : <ChevronRight size={16} />}
@@ -110,7 +110,7 @@ export default function BoutiquesPage({
         )}
       </section>
 
-      <section className="mt-10 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="mt-10 flex flex-col gap-4 rounded-xl border border-gold-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold text-slate-950">Besoin d’une référence spécifique ?</p>
         </div>
@@ -118,7 +118,7 @@ export default function BoutiquesPage({
           href="https://wa.me/22650656417"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-gold-600 px-4 text-sm font-semibold text-white transition hover:bg-gold-700"
         >
           WhatsApp
           <ArrowUpRight size={16} />

@@ -21,7 +21,7 @@ export default function SectionCard({
     <a
       href={`#${page}`}
       onClick={() => onNavigate(page)}
-      className="group flex min-h-36 flex-col rounded-xl border border-slate-200 bg-white p-5 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+      className="group flex min-h-36 flex-col rounded-xl border border-slate-200 bg-white p-5 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 focus-visible:ring-offset-2"
     >
       <span className="flex items-center justify-between">
         <Icon size={19} strokeWidth={1.8} className="text-slate-500" />
