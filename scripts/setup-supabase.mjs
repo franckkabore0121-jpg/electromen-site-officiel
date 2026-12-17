@@ -11,8 +11,8 @@ function requiredEnv(name) {
 async function verifyProductsTable() {
   process.loadEnvFile(new URL('../.env', import.meta.url))
 
-  const supabaseUrl = requiredEnv('VITE_SUPABASE_URL')
-  const anonKey = requiredEnv('VITE_SUPABASE_ANON_KEY')
+  const supabaseUrl = requiredEnv('VITE_SITE_SUPABASE_URL')
+  const anonKey = requiredEnv('VITE_SITE_SUPABASE_ANON_KEY')
   const client = createClient(supabaseUrl, anonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })

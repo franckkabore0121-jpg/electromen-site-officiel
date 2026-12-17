@@ -17,9 +17,11 @@ WhatsApp au `+22650656417`.
 
 ## Supabase
 
-Configurez uniquement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` dans `.env`
-(ignoré par Git). N’ajoutez jamais de clé `service_role`, `DATABASE_URL` ou autre
-secret dans `.env` ni dans le code du navigateur.
+Configurez uniquement `VITE_SITE_SUPABASE_URL` et
+`VITE_SITE_SUPABASE_ANON_KEY` dans `.env` (ignoré par Git). Ces variables
+définissent explicitement le projet Supabase du site. N’ajoutez jamais de clé
+`service_role`, `DATABASE_URL` ou autre secret dans `.env` ni dans le code du
+navigateur.
 
 Collez `supabase/complete_schema.sql` en entier dans le SQL Editor Supabase et
 exécutez-le pour créer ou compléter les tables, contraintes, fonctions et
@@ -68,7 +70,7 @@ Le fichier `vercel.json` configure la compilation et le dossier de sortie.
 
 Configurez dans les variables d’environnement Vercel :
 
-- `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` pour l’application web.
+- `VITE_SITE_SUPABASE_URL` et `VITE_SITE_SUPABASE_ANON_KEY` pour l’application web.
 - `NEON_DATABASE_URL` et `NEON_SYNC_SECRET` comme variables **serveur uniquement**.
   Utilisez un secret aléatoire d’au moins 32 caractères; ne préfixez aucune
   variable Neon par `VITE_`.

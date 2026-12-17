@@ -6,8 +6,8 @@ import type {
   ProductSpec,
 } from '../types/product'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? ''
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? ''
+const supabaseUrl = import.meta.env.VITE_SITE_SUPABASE_URL?.trim() ?? ''
+const supabaseAnonKey = import.meta.env.VITE_SITE_SUPABASE_ANON_KEY?.trim() ?? ''
 const hasSupabaseCredentials =
   supabaseUrl.length > 0 &&
   supabaseAnonKey.length > 0 &&
@@ -21,7 +21,9 @@ type ProductRow = Record<string, unknown>
 
 function requireSupabase() {
   if (!supabase) {
-    throw new Error('Supabase n’est pas configuré. Vérifiez les deux variables VITE_SUPABASE.')
+    throw new Error(
+      'Supabase n’est pas configuré. Vérifiez VITE_SITE_SUPABASE_URL et VITE_SITE_SUPABASE_ANON_KEY.',
+    )
   }
   return supabase
 }

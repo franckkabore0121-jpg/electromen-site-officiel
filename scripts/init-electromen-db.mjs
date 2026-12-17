@@ -26,9 +26,13 @@ async function removeDatabaseUrl() {
   const contents = await readFile(envPath, 'utf8')
   const retainedLines = contents
     .split(/\r?\n/)
-    .filter((line) => /^(VITE_SUPABASE_URL|VITE_SUPABASE_ANON_KEY)\s*=/.test(line))
+    .filter((line) =>
+      /^(VITE_SITE_SUPABASE_URL|VITE_SITE_SUPABASE_ANON_KEY)\s*=/.test(line),
+    )
   if (retainedLines.length !== 2) {
-    throw new Error('Initialisation confirmée, mais nettoyage .env annulé : variables VITE attendues introuvables.')
+    throw new Error(
+      'Initialisation confirmée, mais nettoyage .env annulé : variables VITE_SITE_SUPABASE attendues introuvables.',
+    )
   }
   await writeFile(envPath, `${retainedLines.join('\n')}\n`, 'utf8')
 }
