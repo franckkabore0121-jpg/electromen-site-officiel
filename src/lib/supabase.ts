@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js'
-import { categories as localCategories, products as localProducts } from '../data/products'
 import type {
   Category,
   Order,
@@ -60,19 +59,19 @@ function mapProduct(row: ProductRow): Product {
 }
 
 export async function fetchCategories(): Promise<Category[]> {
-  if (!supabase) return localCategories
+  if (!supabase) return []
 
   const { data, error } = await supabase
     .from('categories')
     .select('id, name, slug, display_order, created_at')
     .order('display_order')
   if (error) throw new Error(`Impossible de charger les catégories : ${error.message}`)
-  if (!data?.length) return localCategories
+  if (!data?.length) return []
   return (data ?? []) as unknown as Category[]
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  if (!supabase) return localProducts
+  if (!supabase) return []
 
   const query = supabase
     .from('products')
@@ -84,7 +83,7 @@ export async function fetchProducts(): Promise<Product[]> {
 
   const { data, error } = await query
   if (error) throw new Error(`Impossible de charger les produits : ${error.message}`)
-  if (!data?.length) return localProducts
+  if (!data?.length) return []
   return ((data ?? []) as unknown as ProductRow[]).map(mapProduct)
 }
 

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Boxes, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import ProductCard from './components/ProductCard'
 import ProductModal from './components/ProductModal'
 import SiteFooter from './components/SiteFooter'
-import { categories, products } from './data/products'
 import {
   fallbackAcademicResources,
   fallbackInvestmentAxes,
@@ -20,7 +19,7 @@ import {
   fetchPublicStores,
 } from './lib/publicSpaces'
 import { createOrder, fetchCategories, fetchProducts, supabase } from './lib/supabase'
-import type { CartItem, Product } from './types/product'
+import type { CartItem, Category, Product } from './types/product'
 import type {
   AcademicResource,
   InvestmentAxis,
@@ -78,8 +77,13 @@ function getPageFromHash(): StorefrontPage {
 }
 
 export default function App() {
-  const [catalog, setCatalog] = useState({ categories, products })
+  const [catalog, setCatalog] = useState<{ categories: Category[]; products: Product[] }>({
+    categories: [],
+    products: [],
+  })
   const [isLoading, setIsLoading] = useState(Boolean(supabase))
+  const [catalogError, setCatalogError] = useState<string | null>(null)
+  const [catalogRetryKey, setCatalogRetryKey] = useState(0)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('Toutes')
   const [activeBrand, setActiveBrand] = useState('Toutes')
@@ -166,68 +170,55 @@ export default function App() {
 
   useEffect(() => {
     const client = supabase
-    if (!client) return
-
     let isMounted = true
+    if (!client) {
+      setIsLoading(false)
+      return () => {
+        isMounted = false
+      }
+    }
+
+    let latestRequest = 0
+    let refreshTimer: number | undefined
+    setIsLoading(true)
+    setCatalogError(null)
 
     const loadCatalog = async () => {
+      const requestId = ++latestRequest
+
       try {
         const [remoteCategories, remoteProducts] = await Promise.all([
           fetchCategories(),
           fetchProducts(),
         ])
 
-        if (isMounted) {
-          setCatalog({
-            categories: remoteCategories,
-            products: remoteProducts,
-          })
-        }
+        if (!isMounted || requestId !== latestRequest) return
+
+        setCatalog({
+          categories: remoteCategories ?? [],
+          products: remoteProducts ?? [],
+        })
+        setCatalogError(null)
       } catch (error) {
-        console.error(
-          'Impossible de charger le catalogue Supabase ; utilisation du catalogue local.',
-          error,
-        )
-        if (isMounted) setCatalog({ categories, products })
+        if (!isMounted || requestId !== latestRequest) return
+        console.error('Impossible de charger le catalogue Supabase.', error)
+        setCatalogError('Le catalogue n’a pas pu être actualisé. Réessayez dans un instant.')
       } finally {
-        if (isMounted) setIsLoading(false)
+        if (isMounted && requestId === latestRequest) setIsLoading(false)
       }
     }
 
-    void loadCatalog()
-    return () => {
-      isMounted = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const client = supabase
-    if (!client) return
-
-    let isMounted = true
     const channel = client
-      .channel('catalog-product-stock')
+      .channel('catalog-products')
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'products' },
-        (payload) => {
-          if (!isMounted) return
-          const sku = payload.new.sku
-          const stock = payload.new.stock
-          if (
-            typeof sku !== 'string' ||
-            typeof stock !== 'number' ||
-            !Number.isInteger(stock) ||
-            stock < 0
-          ) {
-            return
-          }
-          setCatalog((current) => ({
-            ...current,
-            products: current.products.map((product) =>
-              product.sku === sku ? { ...product, stock } : product,
-            ),
-          }))
+        { event: '*', schema: 'public', table: 'products' },
+        () => {
+          if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+          refreshTimer = window.setTimeout(() => {
+            refreshTimer = undefined
+            void loadCatalog()
+          }, 200)
         },
       )
       .subscribe((status, error) => {
@@ -236,13 +227,16 @@ export default function App() {
         }
       })
 
+    void loadCatalog()
+
     return () => {
       isMounted = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
       void client.removeChannel(channel).catch((error: unknown) => {
-        console.error('Impossible de fermer l’abonnement au stock du catalogue.', error)
+        console.error('Impossible de fermer l’abonnement au catalogue.', error)
       })
     }
-  }, [])
+  }, [catalogRetryKey])
 
   useEffect(() => {
     try {
@@ -354,7 +348,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950">
+    <div className="min-h-screen bg-ivory text-obsidian">
       <Header
         currentPage={currentPage}
         onNavigate={navigateTo}
@@ -394,23 +388,28 @@ export default function App() {
         />
       ) : (
       <>
-      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+      <main id="accueil" className="catalog-page mx-auto max-w-7xl px-4 pb-20 pt-9 sm:px-6 sm:pb-24 sm:pt-12 lg:px-8">
         <section aria-label="Catalogue produits">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Boxes size={18} className="text-slate-500" />
-              <h1 className="text-xl font-semibold text-slate-950">Catalogue</h1>
-              <span className="text-sm text-slate-500">{filteredProducts.length}</span>
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-gold-200 pb-6 sm:mb-9 sm:pb-8">
+            <div className="flex items-start gap-4">
+              <span aria-hidden="true" className="mt-1 h-12 w-1 rounded-full bg-gradient-to-b from-gold-bright to-gold-700 sm:h-14" />
+              <h1 className="text-4xl font-semibold tracking-[-0.045em] text-obsidian sm:text-5xl">
+                Catalogue
+              </h1>
             </div>
+            <span className="inline-flex items-center gap-2 rounded-full border border-gold-200 bg-white/80 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
+              <span className="size-1.5 rounded-full bg-gold-bright" />
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'résultat' : 'résultats'}
+            </span>
           </div>
 
-          <div className="mb-5 flex flex-wrap items-center gap-2">
+          <div className="catalog-toolbar mb-7 flex flex-wrap items-center gap-2.5 rounded-2xl border border-gold-200/80 bg-white/85 p-3 shadow-sm backdrop-blur-sm sm:mb-8 sm:gap-3 sm:p-4">
             <label>
               <span className="sr-only">Filtrer par catégorie</span>
               <select
                 value={activeCategory}
                 onChange={(event) => setActiveCategory(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
               >
                 <option value="Toutes">Toutes catégories</option>
                 {catalog.categories.map((category) => (
@@ -425,7 +424,7 @@ export default function App() {
               <select
                 value={activeBrand}
                 onChange={(event) => setActiveBrand(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
               >
                 <option value="Toutes">Toutes les marques</option>
                 {brands.map((brand) => (
@@ -440,27 +439,40 @@ export default function App() {
               <select
                 value={priceSort}
                 onChange={(event) => setPriceSort(event.target.value as PriceSort)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
               >
                 <option value="featured">Tri par défaut</option>
                 <option value="price-ascending">Prix croissant</option>
                 <option value="price-descending">Prix décroissant</option>
               </select>
             </label>
-            <label className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm text-slate-600">
+            <label className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-700 transition hover:border-gold-300">
               <input
                 type="checkbox"
                 checked={onlyInStock}
                 onChange={(event) => setOnlyInStock(event.target.checked)}
-                className="accent-slate-900"
+                className="accent-gold-600"
               />
               En stock
             </label>
-            <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500">
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-500">
               <SlidersHorizontal size={14} />
               Prix en FCFA
             </span>
           </div>
+
+          {catalogError && !isLoading && (
+            <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-slate-700">
+              <p>{catalogError}</p>
+              <button
+                type="button"
+                onClick={() => setCatalogRetryKey((current) => current + 1)}
+                className="rounded-lg border border-gold-300 px-3 py-2 text-xs font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+              >
+                Réessayer
+              </button>
+            </div>
+          )}
 
           {isLoading ? (
             <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-neutral-800/15 bg-white px-6 py-10 text-center">
@@ -468,7 +480,7 @@ export default function App() {
               <p className="text-sm font-semibold text-neutral-800">Chargement du catalogue…</p>
             </div>
           ) : filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product.sku}
@@ -478,25 +490,31 @@ export default function App() {
                 />
               ))}
             </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-neutral-800/20 bg-white px-6 py-16 text-center">
-              <p className="font-semibold text-slate-800">Aucun produit trouvé</p>
-              <p className="mt-1 text-sm text-slate-500">
-                Modifiez votre recherche ou vos filtres.
+          ) : catalogError && catalog.products.length === 0 ? null : (
+            <div className="rounded-2xl border border-dashed border-gold-300 bg-white/80 px-6 py-16 text-center shadow-sm">
+              <p className="font-semibold text-obsidian">
+                {catalog.products.length === 0
+                  ? 'Aucun produit publié pour le moment.'
+                  : 'Aucun produit ne correspond à ces critères.'}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('')
-                  setActiveCategory('Toutes')
-                  setActiveBrand('Toutes')
-                  setOnlyInStock(false)
-                  setPriceSort('featured')
-                }}
-                className="mt-4 text-sm font-semibold text-gold-700 underline decoration-gold-500 decoration-2 underline-offset-4 hover:text-gold-800"
-              >
-                Réinitialiser les filtres
-              </button>
+              {catalog.products.length > 0 && (
+                <>
+                  <p className="mt-1 text-sm text-slate-500">Ajustez vos filtres ou votre recherche.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('')
+                      setActiveCategory('Toutes')
+                      setActiveBrand('Toutes')
+                      setOnlyInStock(false)
+                      setPriceSort('featured')
+                    }}
+                    className="mt-4 text-sm font-semibold text-gold-700 underline decoration-gold-500 decoration-2 underline-offset-4 hover:text-gold-800"
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                </>
+              )}
             </div>
           )}
         </section>

@@ -34,7 +34,7 @@ export default class ErrorBoundary extends Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-6 rounded-lg bg-gold-metallic px-5 py-3 text-sm font-semibold text-white transition hover:bg-gold-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+              className="mt-6 rounded-lg bg-gold-metallic px-5 py-3 text-sm font-semibold text-obsidian transition hover:bg-gold-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
             >
               Recharger
             </button>

@@ -1,4 +1,4 @@
-import { Check, Copy, Minus, Plus, Share2, X } from 'lucide-react'
+import { Check, Copy, ImageOff, Minus, Plus, Share2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
@@ -21,6 +21,7 @@ export default function ProductModal({
   const [availableStock, setAvailableStock] = useState(product.stock)
   const [skuCopyState, setSkuCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const [shareFeedback, setShareFeedback] = useState('')
+  const [imageFailed, setImageFailed] = useState(false)
 
   useEffect(() => {
     setAvailableStock(product.stock)
@@ -162,9 +163,9 @@ export default function ProductModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="product-dialog-title"
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-gold-200 bg-white shadow-2xl sm:rounded-2xl"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-neutral-800/15 bg-white px-5 py-4 sm:px-7">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gold-200 bg-white px-5 py-4 sm:px-7">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-neutral-800">
               Détails du produit
@@ -190,7 +191,7 @@ export default function ProductModal({
               <button
                 type="button"
                 onClick={() => void handleShare()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-gold-400 hover:bg-gold-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-gold-200 px-2.5 py-1 text-xs font-semibold text-gold-800 transition hover:border-gold-400 hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
               >
                 <Share2 size={14} />
                 Partager
@@ -215,8 +216,20 @@ export default function ProductModal({
 
         <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:p-7">
           <div>
-            <div className="overflow-hidden rounded-xl bg-off-white">
-              <img src={product.image} alt="" className="aspect-[4/3] w-full object-cover" />
+            <div className="product-image-stage overflow-hidden rounded-xl border border-gold-100">
+              {imageFailed ? (
+                <span className="flex aspect-[4/3] flex-col items-center justify-center gap-2 text-slate-400">
+                  <ImageOff size={28} strokeWidth={1.5} />
+                  <span className="text-xs">Image indisponible</span>
+                </span>
+              ) : (
+                <img
+                  src={product.image}
+                  alt=""
+                  onError={() => setImageFailed(true)}
+                  className="aspect-[4/3] w-full object-contain p-5 sm:p-7"
+                />
+              )}
             </div>
             <div className="mt-4 flex items-center justify-between gap-3">
               <span className="text-sm font-medium text-neutral-800">{product.brand}</span>
@@ -248,7 +261,7 @@ export default function ProductModal({
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-800">
               Caractéristiques techniques
             </h3>
-            <div className="overflow-hidden rounded-lg border border-neutral-800/15">
+            <div className="overflow-hidden rounded-lg border border-gold-200">
               <table className="w-full table-fixed border-collapse text-sm">
                 <tbody>
                   {product.specs.map((spec, index) => (
@@ -258,11 +271,11 @@ export default function ProductModal({
                     >
                       <th
                         scope="row"
-                        className="w-[40%] break-words border-b border-r border-neutral-800/15 px-3 py-3 text-left align-top font-semibold text-neutral-800"
+                        className="w-[40%] break-words border-b border-r border-gold-100 px-3 py-3 text-left align-top font-semibold text-neutral-800"
                       >
                         {spec.key}
                       </th>
-                      <td className="break-words border-b border-neutral-800/15 px-3 py-3 align-top text-neutral-800">
+                      <td className="break-words border-b border-gold-100 px-3 py-3 align-top text-neutral-800">
                         {spec.value}
                       </td>
                     </tr>

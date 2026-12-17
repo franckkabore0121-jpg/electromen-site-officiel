@@ -75,6 +75,18 @@ body {
   margin: 0;
 }
 
+.catalog-page {
+  background:
+    radial-gradient(ellipse at 88% 0%, rgb(209 166 74 / 12%), transparent 32rem),
+    linear-gradient(180deg, var(--ivory), #fff 48rem);
+}
+
+.product-image-stage {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgb(209 166 74 / 16%), transparent 62%),
+    linear-gradient(140deg, #fff 0%, var(--ivory) 100%);
+}
+
 button,
 input,
 select {
