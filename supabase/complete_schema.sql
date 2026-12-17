@@ -9,19 +9,106 @@ create table if not exists public.categories (
 );
 
 create table if not exists public.products (
-  id uuid primary key default gen_random_uuid(),
-  sku text not null unique,
-  name text not null,
-  brand text not null,
-  category_id uuid not null references public.categories(id) on delete restrict,
-  price_fcfa numeric not null check (price_fcfa >= 0),
-  stock integer not null default 0 check (stock >= 0),
-  short_description text not null,
-  image_url text not null,
+  id text primary key,
+  ref text not null default '',
+  name text not null default '',
+  brand text,
+  category text not null default 'electronique',
+  "categoryLabel" text not null default '',
+  domain text not null default 'electronique',
+  "subGroup" text,
+  "subGroupLabel" text,
+  price numeric not null default 0 check (price >= 0),
+  "oldPrice" numeric,
+  image text not null default '',
+  "hasRealPhoto" boolean not null default false,
+  description text not null default '',
+  details jsonb not null default '[]'::jsonb,
   specs jsonb not null default '[]'::jsonb,
-  is_active boolean not null default true,
-  created_at timestamptz not null default now()
+  stock integer not null default 0 check (stock >= 0),
+  "inStock" boolean not null default false,
+  "stockStatus" text not null default 'out_of_stock',
+  "videoUrl" text,
+  "isPublished" boolean not null default true,
+  "isDraft" boolean not null default false,
+  "isFeaturedOnHome" boolean not null default false,
+  "isPremium" boolean not null default false,
+  "isPromo" boolean not null default false,
+  "isNew" boolean not null default false,
+  "isNewArrival" boolean not null default false,
+  "isFlashSale" boolean not null default false,
+  "createdAt" timestamptz not null default now(),
+  "updatedAt" timestamptz not null default now(),
+  badge text,
+  "badgeStyle" text,
+  images jsonb not null default '[]'::jsonb,
+  "youtubeUrl" text,
+  "datasheetUrl" text,
+  "pdfUrl" text,
+  "homeOrder" integer,
+  "flashSaleDiscountPercent" numeric,
+  "publishedOnMobile" boolean not null default true,
+  "publishedOnWebsite" boolean not null default false
 );
+
+alter table public.products
+  add column if not exists id text,
+  add column if not exists ref text not null default '',
+  add column if not exists name text not null default '',
+  add column if not exists brand text,
+  add column if not exists category text not null default 'electronique',
+  add column if not exists "categoryLabel" text not null default '',
+  add column if not exists domain text not null default 'electronique',
+  add column if not exists "subGroup" text,
+  add column if not exists "subGroupLabel" text,
+  add column if not exists price numeric not null default 0,
+  add column if not exists "oldPrice" numeric,
+  add column if not exists image text not null default '',
+  add column if not exists "hasRealPhoto" boolean not null default false,
+  add column if not exists description text not null default '',
+  add column if not exists details jsonb not null default '[]'::jsonb,
+  add column if not exists specs jsonb not null default '[]'::jsonb,
+  add column if not exists stock integer not null default 0,
+  add column if not exists "inStock" boolean not null default false,
+  add column if not exists "stockStatus" text not null default 'out_of_stock',
+  add column if not exists "videoUrl" text,
+  add column if not exists "isPublished" boolean not null default true,
+  add column if not exists "isDraft" boolean not null default false,
+  add column if not exists "isFeaturedOnHome" boolean not null default false,
+  add column if not exists "isPremium" boolean not null default false,
+  add column if not exists "isPromo" boolean not null default false,
+  add column if not exists "isNew" boolean not null default false,
+  add column if not exists "isNewArrival" boolean not null default false,
+  add column if not exists "isFlashSale" boolean not null default false,
+  add column if not exists "createdAt" timestamptz not null default now(),
+  add column if not exists "updatedAt" timestamptz not null default now(),
+  add column if not exists badge text,
+  add column if not exists "badgeStyle" text,
+  add column if not exists images jsonb not null default '[]'::jsonb,
+  add column if not exists "youtubeUrl" text,
+  add column if not exists "datasheetUrl" text,
+  add column if not exists "pdfUrl" text,
+  add column if not exists "homeOrder" integer,
+  add column if not exists "flashSaleDiscountPercent" numeric,
+  add column if not exists "publishedOnMobile" boolean not null default true,
+  add column if not exists "publishedOnWebsite" boolean not null default false;
+
+alter table public.products alter column id drop default;
+alter table public.products alter column id type text using id::text;
+update public.products set id = gen_random_uuid()::text where id is null;
+alter table public.products
+  alter column brand drop not null,
+  alter column "subGroup" drop not null,
+  alter column "subGroupLabel" drop not null,
+  alter column "oldPrice" drop not null,
+  alter column "videoUrl" drop not null,
+  alter column badge drop not null,
+  alter column "badgeStyle" drop not null,
+  alter column "youtubeUrl" drop not null,
+  alter column "datasheetUrl" drop not null,
+  alter column "pdfUrl" drop not null,
+  alter column "homeOrder" drop not null,
+  alter column "flashSaleDiscountPercent" drop not null;
 
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
@@ -63,20 +150,6 @@ alter table public.categories
   add column if not exists display_order integer default 0,
   add column if not exists created_at timestamptz default now();
 
-alter table public.products
-  add column if not exists id uuid default gen_random_uuid(),
-  add column if not exists sku text,
-  add column if not exists name text,
-  add column if not exists brand text,
-  add column if not exists category_id uuid,
-  add column if not exists price_fcfa numeric,
-  add column if not exists stock integer default 0,
-  add column if not exists short_description text,
-  add column if not exists image_url text,
-  add column if not exists specs jsonb default '[]'::jsonb,
-  add column if not exists is_active boolean default true,
-  add column if not exists created_at timestamptz default now();
-
 alter table public.orders
   add column if not exists id uuid default gen_random_uuid(),
   add column if not exists order_code text,
@@ -111,11 +184,6 @@ alter table public.audit_logs
 update public.categories set id = gen_random_uuid() where id is null;
 update public.categories set display_order = 0 where display_order is null;
 update public.categories set created_at = now() where created_at is null;
-update public.products set id = gen_random_uuid() where id is null;
-update public.products set stock = 0 where stock is null;
-update public.products set specs = '[]'::jsonb where specs is null;
-update public.products set is_active = true where is_active is null;
-update public.products set created_at = now() where created_at is null;
 update public.orders set id = gen_random_uuid() where id is null;
 update public.orders set items = '[]'::jsonb where items is null;
 update public.orders set status = 'pending' where status is null;
@@ -135,25 +203,6 @@ alter table public.categories
   alter column slug set not null,
   alter column display_order set default 0,
   alter column display_order set not null,
-  alter column created_at set default now(),
-  alter column created_at set not null;
-
-alter table public.products
-  alter column id set default gen_random_uuid(),
-  alter column id set not null,
-  alter column sku set not null,
-  alter column name set not null,
-  alter column brand set not null,
-  alter column category_id set not null,
-  alter column price_fcfa set not null,
-  alter column stock set default 0,
-  alter column stock set not null,
-  alter column short_description set not null,
-  alter column image_url set not null,
-  alter column specs set default '[]'::jsonb,
-  alter column specs set not null,
-  alter column is_active set default true,
-  alter column is_active set not null,
   alter column created_at set default now(),
   alter column created_at set not null;
 
@@ -215,7 +264,6 @@ $$;
 
 create unique index if not exists categories_name_unique_idx on public.categories (name);
 create unique index if not exists categories_slug_unique_idx on public.categories (slug);
-create unique index if not exists products_sku_unique_idx on public.products (sku);
 create unique index if not exists orders_order_code_unique_idx on public.orders (order_code);
 create unique index if not exists admin_users_user_id_unique_idx on public.admin_users (user_id);
 create unique index if not exists admin_users_email_unique_idx on public.admin_users (email);
@@ -225,19 +273,10 @@ begin
   if not exists (
     select 1 from pg_constraint
     where conrelid = 'public.products'::regclass
-      and conname = 'products_category_id_fkey'
+      and conname = 'products_price_check'
   ) then
     alter table public.products
-      add constraint products_category_id_fkey
-      foreign key (category_id) references public.categories(id) on delete restrict;
-  end if;
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.products'::regclass
-      and conname = 'products_price_fcfa_check'
-  ) then
-    alter table public.products
-      add constraint products_price_fcfa_check check (price_fcfa >= 0);
+      add constraint products_price_check check (price >= 0);
   end if;
   if not exists (
     select 1 from pg_constraint
@@ -283,7 +322,7 @@ begin
 end;
 $$;
 
-create index if not exists products_category_id_idx on public.products (category_id);
+create index if not exists products_category_idx on public.products (category);
 create index if not exists orders_created_at_idx on public.orders (created_at desc);
 create index if not exists audit_logs_created_at_idx on public.audit_logs (created_at desc);
 
@@ -445,15 +484,19 @@ begin
     item_quantity := (line_item ->> 'quantity')::integer;
     item_price := (line_item ->> 'price_fcfa')::numeric;
 
-    select price_fcfa, stock, is_active
+    select price, stock, "isPublished", "isDraft", "publishedOnWebsite"
       into product_row
       from public.products
-      where sku = item_sku;
+      where ref = item_sku or id = item_sku;
 
-    if not found or not product_row.is_active or item_quantity > product_row.stock then
+    if not found
+       or not product_row."isPublished"
+       or product_row."isDraft"
+       or not product_row."publishedOnWebsite"
+       or item_quantity > product_row.stock then
       raise exception 'Produit indisponible ou stock insuffisant : %', item_sku;
     end if;
-    if item_price is distinct from product_row.price_fcfa then
+    if item_price is distinct from product_row.price then
       raise exception 'Le prix a changé pour le produit : %', item_sku;
     end if;
     expected_total := expected_total + item_price * item_quantity;
@@ -535,8 +578,10 @@ create policy "Admins can manage categories"
   with check (public.is_electromen_admin());
 
 drop policy if exists "Public can read active products" on public.products;
-create policy "Public can read active products"
-  on public.products for select to anon, authenticated using (is_active = true);
+drop policy if exists "Public can read published website products" on public.products;
+create policy "Public can read published website products"
+  on public.products for select to anon, authenticated
+  using ("isPublished" = true and "isDraft" = false and "publishedOnWebsite" = true);
 drop policy if exists "Admins can manage products" on public.products;
 create policy "Admins can manage products"
   on public.products for all to authenticated

@@ -51,7 +51,7 @@ export default function ProductModal({
     const refreshStock = async () => {
       const { data, error } = await client
         .from('products')
-        .select('stock, inStock')
+        .select('stock')
         .eq('id', product.id)
         .maybeSingle()
 
@@ -67,7 +67,6 @@ export default function ProductModal({
         data.stock >= 0
       ) {
         setAvailableStock(data.stock)
-        if (typeof data.inStock === 'boolean') setIsMarkedInStock(data.inStock)
       }
     }
 

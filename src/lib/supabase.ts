@@ -27,7 +27,7 @@ function requireSupabase() {
 }
 
 function stringValue(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value : fallback
+  return typeof value === 'string' ? value.trim() : fallback
 }
 
 function nullableString(value: unknown): string | null {
@@ -128,9 +128,9 @@ function mapProduct(row: ProductRow): Product {
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  if (!supabase) return []
+  const client = requireSupabase()
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from('products')
     .select('*')
     .order('name')

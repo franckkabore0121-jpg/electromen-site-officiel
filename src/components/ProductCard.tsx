@@ -101,11 +101,11 @@ export default function ProductCard({ product, onDetails, onAdd }: ProductCardPr
               <MessageCircle size={15} />
               Commander
             </a>
-          ) : (
+          ) : product.stockStatus ? (
             <span className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-2 text-xs font-medium text-slate-400 sm:text-sm">
               Indisponible
             </span>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={() => void handleShare()}

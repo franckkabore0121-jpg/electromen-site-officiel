@@ -179,6 +179,7 @@ export default function App() {
     let isMounted = true
     if (!client) {
       setIsLoading(false)
+      setCatalogError('Le catalogue est indisponible : Supabase n’est pas configuré.')
       return () => {
         isMounted = false
       }
@@ -198,7 +199,7 @@ export default function App() {
         if (!isMounted || requestId !== latestRequest) return
 
         setCatalog({
-          products: remoteProducts ?? [],
+          products: remoteProducts,
           categories: [
             ...new Map(
               remoteProducts
@@ -214,6 +215,7 @@ export default function App() {
       } catch (error) {
         if (!isMounted || requestId !== latestRequest) return
         console.error('Impossible de charger le catalogue Supabase.', error)
+        setCatalog({ categories: [], products: [] })
         setCatalogError('Le catalogue n’a pas pu être actualisé. Réessayez dans un instant.')
       } finally {
         if (isMounted && requestId === latestRequest) setIsLoading(false)
@@ -552,13 +554,15 @@ export default function App() {
           {catalogError && !isLoading && (
             <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-slate-700">
               <p>{catalogError}</p>
-              <button
-                type="button"
-                onClick={() => setCatalogRetryKey((current) => current + 1)}
-                className="rounded-lg border border-gold-300 px-3 py-2 text-xs font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
-              >
-                Réessayer
-              </button>
+              {supabase && (
+                <button
+                  type="button"
+                  onClick={() => setCatalogRetryKey((current) => current + 1)}
+                  className="rounded-lg border border-gold-300 px-3 py-2 text-xs font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+                >
+                  Réessayer
+                </button>
+              )}
             </div>
           )}
 

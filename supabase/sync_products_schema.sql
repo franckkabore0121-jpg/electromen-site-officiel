@@ -1,4 +1,4 @@
-ALTER TABLE public.products ADD COLUMN IF NOT EXISTS id text PRIMARY KEY;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS id text;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS ref text NOT NULL DEFAULT '';
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS brand text;
@@ -41,5 +41,33 @@ ALTER TABLE public.products ADD COLUMN IF NOT EXISTS "publishedOnWebsite" boolea
 
 ALTER TABLE public.products ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE public.products ALTER COLUMN id TYPE text USING id::text;
+UPDATE public.products SET id = gen_random_uuid()::text WHERE id IS NULL;
+ALTER TABLE public.products ALTER COLUMN id SET NOT NULL;
+ALTER TABLE public.products
+  ALTER COLUMN brand DROP NOT NULL,
+  ALTER COLUMN "subGroup" DROP NOT NULL,
+  ALTER COLUMN "subGroupLabel" DROP NOT NULL,
+  ALTER COLUMN "oldPrice" DROP NOT NULL,
+  ALTER COLUMN "videoUrl" DROP NOT NULL,
+  ALTER COLUMN badge DROP NOT NULL,
+  ALTER COLUMN "badgeStyle" DROP NOT NULL,
+  ALTER COLUMN "youtubeUrl" DROP NOT NULL,
+  ALTER COLUMN "datasheetUrl" DROP NOT NULL,
+  ALTER COLUMN "pdfUrl" DROP NOT NULL,
+  ALTER COLUMN "homeOrder" DROP NOT NULL,
+  ALTER COLUMN "flashSaleDiscountPercent" DROP NOT NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'public.products'::regclass
+      AND contype = 'p'
+  ) THEN
+    ALTER TABLE public.products ADD PRIMARY KEY (id);
+  END IF;
+END;
+$$;
 
 NOTIFY pgrst, 'reload schema';
