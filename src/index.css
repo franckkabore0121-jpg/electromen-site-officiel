@@ -103,3 +103,62 @@ select {
   color: var(--obsidian);
   background: #ead7a8;
 }
+
+@keyframes kenBurnsSoft {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(-1%, -1%, 0);
+  }
+}
+
+.hero-ken-burns {
+  animation: kenBurnsSoft 14s cubic-bezier(0.25, 0.1, 0.25, 1) infinite alternate;
+  will-change: transform;
+}
+
+.lusion-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 580ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 580ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.lusion-reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.lusion-card-tilt {
+  transform: perspective(950px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-ken-burns {
+    animation: none;
+    transform: none;
+  }
+
+  .lusion-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .lusion-card-tilt {
+    transform: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+}

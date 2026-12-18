@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
+import HeroShowcase from './components/HeroShowcase'
 import ProductCard from './components/ProductCard'
 import ProductModal from './components/ProductModal'
 import SiteFooter from './components/SiteFooter'
@@ -10,6 +11,8 @@ import {
   fallbackInvestmentAxes,
   fallbackStores,
 } from './data/publicSpaces'
+import { pickFeaturedProduct } from './lib/media'
+import { useScrollReveal } from './lib/useScrollReveal'
 import AcademicPage from './pages/AcademicPage'
 import BoutiquesPage from './pages/BoutiquesPage'
 import InvestmentPage from './pages/InvestmentPage'
@@ -316,6 +319,13 @@ export default function App() {
     search,
   ])
 
+  const featuredProduct = useMemo(
+    () => pickFeaturedProduct(catalog.products),
+    [catalog.products],
+  )
+  const catalogHeaderReveal = useScrollReveal<HTMLDivElement>()
+  const catalogSectionRef = useRef<HTMLElement | null>(null)
+
   const brands = useMemo(
     () =>
       [...new Set(catalog.products.flatMap((product) => (product.brand ? [product.brand] : [])))].sort(
@@ -450,8 +460,21 @@ export default function App() {
       ) : (
       <>
       <main id="accueil" className="catalog-page mx-auto max-w-7xl px-4 pb-20 pt-9 sm:px-6 sm:pb-24 sm:pt-12 lg:px-8">
-        <section aria-label="Catalogue produits">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-gold-200 pb-6 sm:mb-9 sm:pb-8">
+        <HeroShowcase
+          featuredProduct={featuredProduct}
+          isLoading={isLoading}
+          productCount={catalog.products.length}
+          onInspectProduct={setSelectedProduct}
+          onExploreCatalog={() => {
+            catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
+          }}
+        />
+
+        <section ref={catalogSectionRef} aria-label="Catalogue produits">
+          <div
+            ref={catalogHeaderReveal.ref}
+            className={`lusion-reveal ${catalogHeaderReveal.isVisible ? 'lusion-reveal-visible' : ''} mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-gold-200 pb-6 sm:mb-9 sm:pb-8`}
+          >
             <div className="flex items-start gap-4">
               <span aria-hidden="true" className="mt-1 h-12 w-1 rounded-full bg-gradient-to-b from-gold-bright to-gold-700 sm:h-14" />
               <h1 className="text-4xl font-semibold tracking-[-0.045em] text-obsidian sm:text-5xl">
@@ -573,10 +596,11 @@ export default function App() {
             </div>
           ) : filteredProducts.length > 0 ? (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-              {filteredProducts.map((product) => (
+              {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
                   product={product}
+                  index={index}
                   onDetails={setSelectedProduct}
                   onAdd={addToCart}
                 />
