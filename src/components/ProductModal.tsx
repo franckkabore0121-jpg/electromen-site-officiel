@@ -98,8 +98,9 @@ export default function ProductModal({
           ) {
             setAvailableStock(nextStock)
           }
-          if (typeof payload.new.inStock === 'boolean') {
-            setIsMarkedInStock(payload.new.inStock)
+          const nextInStock = payload.new.inStock ?? payload.new.in_stock
+          if (typeof nextInStock === 'boolean') {
+            setIsMarkedInStock(nextInStock)
           }
         },
       )

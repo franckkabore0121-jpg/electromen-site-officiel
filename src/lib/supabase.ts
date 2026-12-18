@@ -54,29 +54,56 @@ function requireSupabase() {
   return supabase
 }
 
-function stringValue(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value.trim() : fallback
+function pickValue(row: ProductRow, ...keys: string[]): unknown {
+  for (const key of keys) {
+    const value = row[key]
+    if (value !== undefined && value !== null) return value
+  }
+  return undefined
 }
 
-function nullableString(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const normalized = value.trim()
-  return normalized.length > 0 ? normalized : null
+function pickString(row: ProductRow, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = row[key]
+    if (typeof value === 'string') {
+      const normalized = value.trim()
+      if (normalized.length > 0) return normalized
+    }
+  }
+  return ''
 }
 
-function numberValue(value: unknown, fallback = 0): number {
-  const parsed = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(parsed) ? parsed : fallback
+function pickNullableString(row: ProductRow, ...keys: string[]): string | null {
+  const value = pickString(row, ...keys)
+  return value.length > 0 ? value : null
 }
 
-function nullableNumber(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : null
+function pickNumber(row: ProductRow, fallback: number, ...keys: string[]): number {
+  for (const key of keys) {
+    const value = row[key]
+    if (value === null || value === undefined || value === '') continue
+    const parsed = typeof value === 'number' ? value : Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return fallback
 }
 
-function booleanValue(value: unknown, fallback = false): boolean {
-  return typeof value === 'boolean' ? value : fallback
+function pickNullableNumber(row: ProductRow, ...keys: string[]): number | null {
+  for (const key of keys) {
+    const value = row[key]
+    if (value === null || value === undefined || value === '') continue
+    const parsed = typeof value === 'number' ? value : Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return null
+}
+
+function pickBoolean(row: ProductRow, fallback: boolean, ...keys: string[]): boolean {
+  for (const key of keys) {
+    const value = row[key]
+    if (typeof value === 'boolean') return value
+  }
+  return fallback
 }
 
 function parseJsonIfString(value: unknown): unknown {
@@ -157,64 +184,74 @@ function mapDetails(value: unknown): string[] {
   })
 }
 
-function mapProduct(row: ProductRow): Product {
-  const stock = Math.max(0, Math.trunc(numberValue(row.stock)))
-  const images = stringArray(row.images)
-  const category = stringValue(row.category)
-  const rawSpecs = mapSpecs(row.specs)
-  const fallbackSpecsFromDetails = rawSpecs.length === 0 ? mapSpecs(row.details) : []
+export function mapProduct(row: ProductRow): Product {
+  const stock = Math.max(0, Math.trunc(pickNumber(row, 0, 'stock')))
+  const images = stringArray(pickValue(row, 'images'))
+  const rawSpecsValue = pickValue(row, 'specs')
+  const rawDetailsValue = pickValue(row, 'details')
+  const rawSpecs = mapSpecs(rawSpecsValue)
+  const fallbackSpecsFromDetails = rawSpecs.length === 0 ? mapSpecs(rawDetailsValue) : []
   const specs = rawSpecs.length > 0 ? rawSpecs : fallbackSpecsFromDetails
   const details =
     rawSpecs.length > 0
-      ? mapDetails(row.details)
+      ? mapDetails(rawDetailsValue)
       : fallbackSpecsFromDetails.length > 0
         ? []
-        : mapDetails(row.details)
+        : mapDetails(rawDetailsValue)
+  const homeOrder = pickNullableNumber(row, 'homeOrder', 'home_order')
 
   return {
-    id: stringValue(row.id),
-    ref: stringValue(row.ref),
-    name: stringValue(row.name),
-    brand: nullableString(row.brand),
-    category,
-    categoryLabel: stringValue(row.categoryLabel),
-    domain: stringValue(row.domain),
-    subGroup: nullableString(row.subGroup),
-    subGroupLabel: nullableString(row.subGroupLabel),
-    price: Math.max(0, numberValue(row.price)),
-    oldPrice: nullableNumber(row.oldPrice),
-    image: nullableString(row.image) ?? images[0] ?? '',
-    hasRealPhoto: booleanValue(row.hasRealPhoto),
-    description: stringValue(row.description),
+    id: pickString(row, 'id'),
+    ref: pickString(row, 'ref'),
+    name: pickString(row, 'name'),
+    brand: pickNullableString(row, 'brand'),
+    category: pickString(row, 'category'),
+    categoryLabel: pickString(row, 'categoryLabel', 'category_label'),
+    domain: pickString(row, 'domain'),
+    subGroup: pickNullableString(row, 'subGroup', 'sub_group'),
+    subGroupLabel: pickNullableString(row, 'subGroupLabel', 'sub_group_label'),
+    price: Math.max(0, pickNumber(row, 0, 'price')),
+    oldPrice: pickNullableNumber(row, 'oldPrice', 'old_price'),
+    image: pickNullableString(row, 'image') ?? images[0] ?? '',
+    hasRealPhoto: pickBoolean(row, false, 'hasRealPhoto', 'has_real_photo'),
+    description: pickString(row, 'description'),
     details,
     specs,
     stock,
-    inStock: booleanValue(row.inStock),
-    stockStatus: stringValue(row.stockStatus),
-    videoUrl: nullableString(row.videoUrl),
-    isPublished: booleanValue(row.isPublished),
-    isDraft: booleanValue(row.isDraft),
-    isFeaturedOnHome: booleanValue(row.isFeaturedOnHome),
-    isPremium: booleanValue(row.isPremium),
-    isPromo: booleanValue(row.isPromo),
-    isNew: booleanValue(row.isNew),
-    isNewArrival: booleanValue(row.isNewArrival),
-    isFlashSale: booleanValue(row.isFlashSale),
-    createdAt: stringValue(row.createdAt),
-    updatedAt: stringValue(row.updatedAt),
-    badge: nullableString(row.badge),
-    badgeStyle: nullableString(row.badgeStyle),
+    inStock: pickBoolean(row, false, 'inStock', 'in_stock'),
+    stockStatus: pickString(row, 'stockStatus', 'stock_status'),
+    videoUrl: pickNullableString(row, 'videoUrl', 'video_url'),
+    isPublished: pickBoolean(row, false, 'isPublished', 'is_published'),
+    isDraft: pickBoolean(row, false, 'isDraft', 'is_draft'),
+    isFeaturedOnHome: pickBoolean(row, false, 'isFeaturedOnHome', 'is_featured_on_home'),
+    isPremium: pickBoolean(row, false, 'isPremium', 'is_premium'),
+    isPromo: pickBoolean(row, false, 'isPromo', 'is_promo'),
+    isNew: pickBoolean(row, false, 'isNew', 'is_new'),
+    isNewArrival: pickBoolean(row, false, 'isNewArrival', 'is_new_arrival'),
+    isFlashSale: pickBoolean(
+      row,
+      false,
+      'isFlashSale',
+      'is_flash_sale',
+      'flashSale',
+      'flash_sale',
+    ),
+    createdAt: pickString(row, 'createdAt', 'created_at'),
+    updatedAt: pickString(row, 'updatedAt', 'updated_at'),
+    badge: pickNullableString(row, 'badge'),
+    badgeStyle: pickNullableString(row, 'badgeStyle', 'badge_style'),
     images,
-    youtubeUrl: nullableString(row.youtubeUrl),
-    datasheetUrl: nullableString(row.datasheetUrl),
-    pdfUrl: nullableString(row.pdfUrl),
-    homeOrder:
-      row.homeOrder === null || row.homeOrder === undefined
-        ? null
-        : Math.trunc(numberValue(row.homeOrder)),
-    flashSaleDiscountPercent: nullableNumber(row.flashSaleDiscountPercent),
-    publishedOnMobile: booleanValue(row.publishedOnMobile),
-    publishedOnWebsite: booleanValue(row.publishedOnWebsite),
+    youtubeUrl: pickNullableString(row, 'youtubeUrl', 'youtube_url'),
+    datasheetUrl: pickNullableString(row, 'datasheetUrl', 'datasheet_url'),
+    pdfUrl: pickNullableString(row, 'pdfUrl', 'pdf_url'),
+    homeOrder: homeOrder === null ? null : Math.trunc(homeOrder),
+    flashSaleDiscountPercent: pickNullableNumber(
+      row,
+      'flashSaleDiscountPercent',
+      'flash_sale_discount_percent',
+    ),
+    publishedOnMobile: pickBoolean(row, false, 'publishedOnMobile', 'published_on_mobile'),
+    publishedOnWebsite: pickBoolean(row, false, 'publishedOnWebsite', 'published_on_website'),
   }
 }
 
