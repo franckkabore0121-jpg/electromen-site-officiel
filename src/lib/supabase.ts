@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type PostgrestError } from '@supabase/supabase-js'
 import type {
   Order,
   OrderInput,
@@ -6,18 +6,44 @@ import type {
   ProductSpec,
 } from '../types/product'
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 const supabaseUrl = import.meta.env.VITE_SITE_SUPABASE_URL?.trim() ?? ''
 const supabaseAnonKey = import.meta.env.VITE_SITE_SUPABASE_ANON_KEY?.trim() ?? ''
 const hasSupabaseCredentials =
   supabaseUrl.length > 0 &&
   supabaseAnonKey.length > 0 &&
   !supabaseUrl.startsWith('COLLE_ICI_') &&
-  !supabaseAnonKey.startsWith('COLLE_ICI_')
+  !supabaseAnonKey.startsWith('COLLE_ICI_') &&
+  isValidHttpUrl(supabaseUrl)
 
 export const supabase =
   hasSupabaseCredentials ? createClient(supabaseUrl, supabaseAnonKey) : null
 
 type ProductRow = Record<string, unknown>
+
+export function logSupabaseError(context: string, error: PostgrestError): void {
+  const label =
+    error.code === 'PGRST204'
+      ? 'Erreur PostgREST PGRST204 (colonne absente du cache de schéma)'
+      : error.code === '42501'
+        ? 'Erreur RLS 42501 (accès refusé par la politique de sécurité)'
+        : 'Erreur PostgREST/Supabase'
+
+  console.error(`[siteSupabase] ${label} — ${context}`, {
+    code: error.code,
+    message: error.message,
+    details: error.details,
+    hint: error.hint,
+  })
+}
 
 function requireSupabase() {
   if (!supabase) {
@@ -53,25 +79,81 @@ function booleanValue(value: unknown, fallback = false): boolean {
   return typeof value === 'boolean' ? value : fallback
 }
 
+function parseJsonIfString(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  if (!trimmed || (!trimmed.startsWith('[') && !trimmed.startsWith('{'))) {
+    return value
+  }
+  try {
+    return JSON.parse(trimmed) as unknown
+  } catch {
+    return value
+  }
+}
+
 function stringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.flatMap((item) =>
+  const parsed = parseJsonIfString(value)
+  return Array.isArray(parsed)
+    ? parsed.flatMap((item) =>
         typeof item === 'string' && item.trim() ? [item.trim()] : [],
       )
     : []
 }
 
+function scalarToString(value: unknown): string {
+  if (typeof value === 'string') return value.trim()
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'boolean') return value ? 'Oui' : 'Non'
+  return ''
+}
+
 function mapSpecs(value: unknown): ProductSpec[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap((item) => {
-    if (!item || typeof item !== 'object') return []
-    const spec = item as Record<string, unknown>
-    return typeof spec.key === 'string' &&
-      spec.key.trim() &&
-      typeof spec.value === 'string' &&
-      spec.value.trim()
-      ? [{ key: spec.key.trim(), value: spec.value.trim() }]
-      : []
+  const parsed = parseJsonIfString(value)
+
+  if (Array.isArray(parsed)) {
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+      const spec = item as Record<string, unknown>
+      const rawKey = spec.key ?? spec.label ?? spec.name
+      const key = typeof rawKey === 'string' ? rawKey.trim() : ''
+      const val = scalarToString(spec.value)
+      return key && val ? [{ key, value: val }] : []
+    })
+  }
+
+  if (parsed && typeof parsed === 'object') {
+    return Object.entries(parsed as Record<string, unknown>).flatMap(([rawKey, rawVal]) => {
+      const key = rawKey.trim()
+      const val = scalarToString(rawVal)
+      return key && val ? [{ key, value: val }] : []
+    })
+  }
+
+  return []
+}
+
+function mapDetails(value: unknown): string[] {
+  const parsed = parseJsonIfString(value)
+  if (!Array.isArray(parsed)) {
+    return typeof parsed === 'string' && parsed.trim() ? [parsed.trim()] : []
+  }
+
+  return parsed.flatMap((item) => {
+    if (typeof item === 'string') {
+      const trimmed = item.trim()
+      return trimmed ? [trimmed] : []
+    }
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const record = item as Record<string, unknown>
+      const rawKey = record.key ?? record.label ?? record.name
+      const rawVal = record.text ?? record.description ?? record.detail ?? record.value
+      const key = typeof rawKey === 'string' ? rawKey.trim() : ''
+      const val = scalarToString(rawVal)
+      if (key && val) return [`${key} : ${val}`]
+      if (val) return [val]
+    }
+    return []
   })
 }
 
@@ -79,8 +161,15 @@ function mapProduct(row: ProductRow): Product {
   const stock = Math.max(0, Math.trunc(numberValue(row.stock)))
   const images = stringArray(row.images)
   const category = stringValue(row.category)
-  const details = Array.isArray(row.details) ? row.details : []
-  const specs = mapSpecs(row.specs)
+  const rawSpecs = mapSpecs(row.specs)
+  const fallbackSpecsFromDetails = rawSpecs.length === 0 ? mapSpecs(row.details) : []
+  const specs = rawSpecs.length > 0 ? rawSpecs : fallbackSpecsFromDetails
+  const details =
+    rawSpecs.length > 0
+      ? mapDetails(row.details)
+      : fallbackSpecsFromDetails.length > 0
+        ? []
+        : mapDetails(row.details)
 
   return {
     id: stringValue(row.id),
@@ -98,7 +187,7 @@ function mapProduct(row: ProductRow): Product {
     hasRealPhoto: booleanValue(row.hasRealPhoto),
     description: stringValue(row.description),
     details,
-    specs: specs.length > 0 ? specs : mapSpecs(details),
+    specs,
     stock,
     inStock: booleanValue(row.inStock),
     stockStatus: stringValue(row.stockStatus),
@@ -136,7 +225,11 @@ export async function fetchProducts(): Promise<Product[]> {
     .from('products')
     .select('*')
     .order('name')
-  if (error) throw new Error(`Impossible de charger les produits : ${error.message}`)
+  if (error) {
+    logSupabaseError('lecture de public.products', error)
+    const codePrefix = error.code ? `[${error.code}] ` : ''
+    throw new Error(`Impossible de charger les produits : ${codePrefix}${error.message}`)
+  }
   if (!data?.length) return []
 
   return (data as unknown as ProductRow[])
@@ -161,6 +254,10 @@ export async function createOrder(input: OrderInput): Promise<Order> {
     status: 'pending',
   }
   const { error } = await client.from('orders').insert(order)
-  if (error) throw new Error(`Enregistrement impossible : ${error.message}`)
+  if (error) {
+    logSupabaseError('création de commande dans public.orders', error)
+    const codePrefix = error.code ? `[${error.code}] ` : ''
+    throw new Error(`Enregistrement impossible : ${codePrefix}${error.message}`)
+  }
   return order
 }

@@ -1,6 +1,6 @@
 import { Check, Copy, ImageOff, Minus, Plus, Share2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { logSupabaseError, supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
 import { shareProduct } from '../lib/whatsapp'
 
@@ -13,9 +13,17 @@ interface ProductModalProps {
 
 function validResourceUrl(...values: (string | null)[]): string | null {
   for (const value of values) {
-    if (!value?.trim()) continue
+    const trimmed = value?.trim()
+    if (!trimmed) continue
+    if (
+      !trimmed.startsWith('http://') &&
+      !trimmed.startsWith('https://') &&
+      !trimmed.startsWith('/')
+    ) {
+      continue
+    }
     try {
-      const url = new URL(value.trim(), window.location.origin)
+      const url = new URL(trimmed, window.location.origin)
       if (url.protocol === 'http:' || url.protocol === 'https:') return url.href
     } catch {
       continue
@@ -56,7 +64,7 @@ export default function ProductModal({
         .maybeSingle()
 
       if (error) {
-        console.error(`Impossible d’actualiser le stock du produit ${product.id}.`, error)
+        logSupabaseError(`actualisation du stock du produit ${product.id}`, error)
         return
       }
 
@@ -120,7 +128,12 @@ export default function ProductModal({
     }
   }, [availableStock])
 
-  const datasheetUrl = validResourceUrl(product.datasheetUrl, product.pdfUrl)
+  const datasheetUrl = validResourceUrl(product.datasheetUrl)
+  const rawPdfUrl = validResourceUrl(product.pdfUrl)
+  const pdfUrl = rawPdfUrl && rawPdfUrl !== datasheetUrl ? rawPdfUrl : null
+  const detailItems = product.details.filter(
+    (item): item is string => typeof item === 'string' && item.trim().length > 0,
+  )
   const productVideoUrl = validResourceUrl(product.videoUrl, product.youtubeUrl)
   const copyRef = async () => {
     try {
@@ -288,15 +301,29 @@ export default function ProductModal({
                 {stockStatusLabel}
               </p>
             )}
-            {datasheetUrl && (
-              <a
-                href={datasheetUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-4 inline-flex rounded-lg border border-gold-500 px-4 py-2 text-sm font-semibold text-gold-800 transition hover:bg-gold-50"
-              >
-                Fiche technique (PDF)
-              </a>
+            {(datasheetUrl || pdfUrl) && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {datasheetUrl && (
+                  <a
+                    href={datasheetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex rounded-lg border border-gold-500 px-4 py-2 text-sm font-semibold text-gold-800 transition hover:bg-gold-50"
+                  >
+                    Fiche technique
+                  </a>
+                )}
+                {pdfUrl && (
+                  <a
+                    href={pdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex rounded-lg border border-gold-500 px-4 py-2 text-sm font-semibold text-gold-800 transition hover:bg-gold-50"
+                  >
+                    Document PDF
+                  </a>
+                )}
+              </div>
             )}
             {productVideoUrl && (
               <a
@@ -311,6 +338,18 @@ export default function ProductModal({
           </div>
 
           <div>
+            {detailItems.length > 0 && (
+              <div className="mb-5">
+                <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-800">
+                  Détails
+                </h3>
+                <ul className="list-disc space-y-1.5 pl-5 text-sm text-neutral-800">
+                  {detailItems.map((detail, index) => (
+                    <li key={`${detail}-${index}`}>{detail}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {product.specs.length > 0 && (
               <>
                 <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-800">

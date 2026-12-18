@@ -19,7 +19,13 @@ async function verifyProductsTable() {
 
   const { error } = await client.from('products').select('*').limit(1)
   if (error) {
-    throw new Error(`Impossible de vérifier public.products : ${error.message}`)
+    console.error('Détail erreur Supabase:', {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    })
+    throw new Error(`Impossible de vérifier public.products : [${error.code ?? 'UNKNOWN'}] ${error.message}`)
   }
   console.log('La table public.products est accessible. Aucune donnée produit n’a été créée.')
 }

@@ -1,5 +1,5 @@
 import { fallbackAcademicResources, fallbackInvestmentAxes, fallbackStores } from '../data/publicSpaces'
-import { supabase } from './supabase'
+import { logSupabaseError, supabase } from './supabase'
 import type { AcademicResource, InvestmentAxis, Store } from '../types/publicSpaces'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -65,7 +65,10 @@ export async function fetchPublicStores(): Promise<Store[]> {
     .select('id, title, description, product_category, sort_order')
     .eq('is_published', true)
     .order('sort_order')
-  if (error) throw new Error(`Impossible de charger les boutiques : ${error.message}`)
+  if (error) {
+    logSupabaseError('lecture de public.stores', error)
+    throw new Error(`Impossible de charger les boutiques : ${error.message}`)
+  }
   return readRows(data, isStore, 'stores')
 }
 
@@ -77,7 +80,10 @@ export async function fetchAcademicResources(): Promise<AcademicResource[]> {
     .select('id, title, summary, subject, format, level, duration, sort_order')
     .eq('is_published', true)
     .order('sort_order')
-  if (error) throw new Error(`Impossible de charger les ressources académiques : ${error.message}`)
+  if (error) {
+    logSupabaseError('lecture de public.academic_resources', error)
+    throw new Error(`Impossible de charger les ressources académiques : ${error.message}`)
+  }
   return readRows(data, isAcademicResource, 'academic_resources')
 }
 
@@ -89,6 +95,9 @@ export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
     .select('id, title, description, signal, sort_order')
     .eq('is_published', true)
     .order('sort_order')
-  if (error) throw new Error(`Impossible de charger les axes d’investissement : ${error.message}`)
+  if (error) {
+    logSupabaseError('lecture de public.investment_axes', error)
+    throw new Error(`Impossible de charger les axes d’investissement : ${error.message}`)
+  }
   return readRows(data, isInvestmentAxis, 'investment_axes')
 }

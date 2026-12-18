@@ -38,17 +38,27 @@ export default async function handler(request: IncomingMessage, response: ApiRes
     return response.status(401).json({ error: 'Authentification requise.' })
   }
 
-  const connectionString = process.env.NEON_DATABASE_URL
+  const connectionString = process.env.NEON_DATABASE_URL?.trim()
   if (!connectionString) {
     return response.status(503).json({ error: 'La connexion Neon n’est pas configurée.' })
   }
 
-  const pool = new Pool({
-    connectionString,
-    ssl: { rejectUnauthorized: true },
-    connectionTimeoutMillis: 5000,
-    max: 1,
-  })
+  let pool: Pool
+  try {
+    const parsedUrl = new URL(connectionString)
+    if (!['postgres:', 'postgresql:'].includes(parsedUrl.protocol)) {
+      return response.status(503).json({ error: 'L’URL Neon doit utiliser le protocole PostgreSQL.' })
+    }
+    pool = new Pool({
+      connectionString,
+      ssl: { rejectUnauthorized: true },
+      connectionTimeoutMillis: 5000,
+      max: 1,
+    })
+  } catch (error) {
+    console.error('Configuration Neon invalide.', error)
+    return response.status(503).json({ error: 'La configuration Neon est invalide.' })
+  }
 
   try {
     const client = await pool.connect()
