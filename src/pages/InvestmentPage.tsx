@@ -1,39 +1,46 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
   ExternalLink,
   FileText,
+  Lock,
   LogOut,
+  MessageSquare,
   MoveUpRight,
   RefreshCw,
   ShieldCheck,
+  Wallet,
+  X,
 } from 'lucide-react'
 import {
   API_BASE_URL,
   OFFICIAL_CLAUSE_TEXT,
   OFFICIAL_CLAUSE_VERSION,
   OFFICIAL_RULES_META,
+  WALLET_LIMITS,
   acceptOfficialClause,
+  areInvestmentsAvailable,
   changeInvestorPassword,
   confirmPasswordReset,
   fetchClauseAcceptances,
   fetchInvestorWallet,
+  fetchMessages,
   fetchShareSubscriptions,
   getOfficialRulesUrl,
   loginInvestor,
   logoutInvestor,
-  lookupInvestorStatus,
   registerInvestor,
   requestPasswordReset,
+  sendMessage,
   submitFundRequest,
   subscribeShares,
   verifyPasswordResetOtp,
   type ClauseAcceptance,
   type FundRequestRecord,
+  type InvestorMessage,
   type InvestorSession,
-  type InvestorStatusLookup,
   type InvestorWallet,
   type OperationsState,
   type ShareSubscription,
@@ -45,15 +52,52 @@ interface InvestmentPageProps {
   isLoading: boolean
   operations?: OperationsState | null
   isOperationsLoading?: boolean
+  session: InvestorSession | null
+  onSessionChange: (session: InvestorSession | null) => void
   onRefreshOperations?: () => void
   onNavigate: (page: StorefrontPage) => void
 }
 
-type GuestTab = 'login' | 'register' | 'reset' | 'status'
-type AccountTab = 'subscribe' | 'funds' | 'clause' | 'subscriptions' | 'security'
+type AuthMode = 'login' | 'register' | 'forgot_password'
+type PortalTab = 'operations' | 'dashboard' | 'activities' | 'messages'
 
 function formatFcfa(amount: number): string {
   return `${Math.round(amount).toLocaleString('fr-FR')} FCFA`
+}
+
+function getOfferBadge(status: 'open' | 'closed' | 'suspended') {
+  if (status === 'closed') {
+    return { label: 'Clôturé', className: 'border-slate-300 bg-slate-100 text-slate-700' }
+  }
+  if (status === 'suspended') {
+    return { label: 'Suspendue', className: 'border-amber-200 bg-amber-50 text-amber-800' }
+  }
+  return { label: 'Ouvert', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
+}
+
+function getFundStatusBadge(status: string) {
+  const s = status.toLowerCase()
+  if (s.includes('confirm') || s.includes('approv') || s.includes('valid')) {
+    return { label: 'Confirmé', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
+  }
+  if (s.includes('refus') || s.includes('reject') || s.includes('cancel')) {
+    return { label: 'Refusé', className: 'border-rose-200 bg-rose-50 text-rose-700' }
+  }
+  if (s.includes('process') || s.includes('traitement') || s.includes('cours')) {
+    return { label: 'En cours de traitement', className: 'border-sky-200 bg-sky-50 text-sky-700' }
+  }
+  return { label: 'En attente', className: 'border-amber-200 bg-amber-50 text-amber-800' }
+}
+
+function getSubscriptionBadge(status: string) {
+  const s = status.toLowerCase()
+  if (s.includes('attribu') || s.includes('confirm') || s.includes('active') || s.includes('paid')) {
+    return { label: 'Parts attribuées', className: 'border-emerald-200 bg-emerald-50 text-emerald-700' }
+  }
+  if (s.includes('refus') || s.includes('reject') || s.includes('cancel')) {
+    return { label: 'Refusée', className: 'border-rose-200 bg-rose-50 text-rose-700' }
+  }
+  return { label: 'En attente de paiement', className: 'border-amber-200 bg-amber-50 text-amber-800' }
 }
 
 export default function InvestmentPage({
@@ -61,63 +105,94 @@ export default function InvestmentPage({
   isLoading,
   operations,
   isOperationsLoading = false,
+  session,
+  onSessionChange,
   onRefreshOperations,
   onNavigate,
 }: InvestmentPageProps) {
-  const [guestTab, setGuestTab] = useState<GuestTab>('login')
-  const [accountTab, setAccountTab] = useState<AccountTab>('subscribe')
-  const [session, setSession] = useState<InvestorSession | null>(null)
+  const [authMode, setAuthMode] = useState<AuthMode>('login')
+  const [activeTab, setActiveTab] = useState<PortalTab>('operations')
+  const [sectorFilter, setSectorFilter] = useState<string>('Tous')
+  const [showWalletModal, setShowWalletModal] = useState(false)
+
   const [wallet, setWallet] = useState<InvestorWallet | null>(null)
   const [subscriptions, setSubscriptions] = useState<ShareSubscription[]>([])
   const [acceptances, setAcceptances] = useState<ClauseAcceptance[]>([])
   const [fundRequests, setFundRequests] = useState<FundRequestRecord[]>([])
-  const [isAccountLoading, setIsAccountLoading] = useState(false)
+  const [messages, setMessages] = useState<InvestorMessage[]>([])
+  const [isDataLoading, setIsDataLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
+  // Auth states (resetToken strictly held in React memory only)
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
   const [regName, setRegName] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPhone, setRegPhone] = useState('')
   const [regPassword, setRegPassword] = useState('')
-
-  const [resetStep, setResetStep] = useState<1 | 2 | 3>(1)
-  const [resetEmail, setResetEmail] = useState('')
-  const [resetOtp, setResetOtp] = useState('')
+  const [forgotStep, setForgotStep] = useState<1 | 2 | 3>(1)
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotOtp, setForgotOtp] = useState('')
   const [resetToken, setResetToken] = useState<string | null>(null)
-  const [resetNewPassword, setResetNewPassword] = useState('')
+  const [forgotNewPassword, setForgotNewPassword] = useState('')
 
-  const [statusQuery, setStatusQuery] = useState('')
-  const [statusResult, setStatusResult] = useState<InvestorStatusLookup | null>(null)
-
+  // Operations / subscription states
+  const [clauseChecked, setClauseChecked] = useState(false)
+  const [selectedOfferId, setSelectedOfferId] = useState<string>('')
   const [sharesCount, setSharesCount] = useState('1')
+  const [paymentMethod, setPaymentMethod] = useState<'wallet' | 'mobile_money'>('wallet')
+  const [paymentReference, setPaymentReference] = useState('')
+
+  // Wallet modal states
   const [fundType, setFundType] = useState<'deposit' | 'withdrawal'>('deposit')
   const [fundAmount, setFundAmount] = useState('')
   const [fundChannel, setFundChannel] = useState('Orange Money')
   const [fundRef, setFundRef] = useState('')
   const [fundNote, setFundNote] = useState('')
-  const [clauseChecked, setClauseChecked] = useState(false)
+
+  // Password change & messages
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [msgKind, setMsgKind] = useState<'message' | 'custom_order'>('message')
+  const [msgSubject, setMsgSubject] = useState('')
+  const [msgContent, setMsgContent] = useState('')
 
-  const isOpen = Boolean(operations?.isInvestmentsOpen)
-  const sharePrice =
-    operations?.sharePriceFcfa ?? wallet?.sharePriceFcfa ?? OFFICIAL_RULES_META.baseSharePriceFcfa
+  const available = areInvestmentsAvailable(operations ?? null)
   const rulesUrl = operations?.rulesUrl ?? getOfficialRulesUrl()
+  const baseSharePrice =
+    operations?.sharePriceFcfa ?? wallet?.sharePriceFcfa ?? OFFICIAL_RULES_META.baseSharePriceFcfa
+
+  const hasActiveInvestment =
+    subscriptions.length > 0 || (wallet?.investedFcfa ?? 0) > 0 || (wallet?.sharesCount ?? 0) > 0
+  const hasAcceptedClause = acceptances.some(
+    (entry) => entry.clauseVersion === OFFICIAL_CLAUSE_VERSION,
+  )
+
+  const offers = useMemo(() => operations?.offers ?? [], [operations])
+  const sectors = useMemo(
+    () => ['Tous', ...Array.from(new Set(offers.map((o) => o.sector).filter(Boolean)))],
+    [offers],
+  )
+  const filteredOffers = useMemo(() => {
+    const base = sectorFilter === 'Tous' ? offers : offers.filter((o) => o.sector === sectorFilter)
+    return base
+  }, [offers, sectorFilter])
 
   const loadAccount = useCallback(async () => {
     if (!session) return
-    setIsAccountLoading(true)
-    const [w, s, c] = await Promise.allSettled([
+    setIsDataLoading(true)
+    const [w, s, c, m] = await Promise.allSettled([
       fetchInvestorWallet(),
       fetchShareSubscriptions(),
       fetchClauseAcceptances(),
+      fetchMessages(),
     ])
     if (w.status === 'fulfilled') setWallet(w.value)
     if (s.status === 'fulfilled') setSubscriptions(s.value)
     if (c.status === 'fulfilled') setAcceptances(c.value)
-    setIsAccountLoading(false)
+    if (m.status === 'fulfilled') setMessages(m.value)
+    setIsDataLoading(false)
   }, [session])
 
   useEffect(() => {
@@ -128,8 +203,10 @@ export default function InvestmentPage({
       setSubscriptions([])
       setAcceptances([])
       setFundRequests([])
+      setMessages([])
+      if (activeTab === 'dashboard') setActiveTab('operations')
     }
-  }, [session, loadAccount])
+  }, [session, loadAccount, activeTab])
 
   const runAction = async (fn: () => Promise<string | void>) => {
     setFeedback(null)
@@ -147,20 +224,72 @@ export default function InvestmentPage({
     }
   }
 
+  const handleFundSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    const amount = Number(fundAmount)
+    if (!Number.isFinite(amount) || amount < WALLET_LIMITS.minAmountFcfa) {
+      setFeedback({
+        kind: 'err',
+        text: `Le montant minimum est de ${formatFcfa(WALLET_LIMITS.minAmountFcfa)}.`,
+      })
+      return
+    }
+    if (amount > WALLET_LIMITS.maxTransactionFcfa) {
+      setFeedback({
+        kind: 'err',
+        text: `Le montant maximum par opération est de ${formatFcfa(WALLET_LIMITS.maxTransactionFcfa)}.`,
+      })
+      return
+    }
+    if (
+      fundType === 'deposit' &&
+      (wallet?.balanceFcfa ?? 0) + amount > WALLET_LIMITS.maxWalletBalanceFcfa
+    ) {
+      setFeedback({
+        kind: 'err',
+        text: `Ce dépôt dépasserait le plafond du portefeuille (${formatFcfa(WALLET_LIMITS.maxWalletBalanceFcfa)}).`,
+      })
+      return
+    }
+    void runAction(async () => {
+      const rec = await submitFundRequest({
+        type: fundType,
+        amountFcfa: Math.round(amount),
+        channel: fundChannel,
+        reference: fundRef,
+        note: fundNote || undefined,
+      })
+      setFundRequests((prev) => [rec, ...prev])
+      setFundAmount('')
+      setFundRef('')
+      setFundNote('')
+      setShowWalletModal(false)
+      void loadAccount()
+      return `Demande de ${fundType === 'deposit' ? 'dépôt' : 'retrait'} transmise.`
+    })
+  }
+
+  const visibleTabs: Array<{ id: PortalTab; label: string }> = [
+    { id: 'operations', label: 'Opérations' },
+    ...(hasActiveInvestment ? ([{ id: 'dashboard', label: 'Tableau de bord' }] as const) : []),
+    { id: 'activities', label: 'Activités' },
+    { id: 'messages', label: 'Messages' },
+  ]
+
   return (
     <main className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:px-8">
       <button
         type="button"
         onClick={() => onNavigate('accueil')}
-        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-600 transition-colors hover:text-sky-700"
+        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-600 transition-colors hover:text-[#8F671E]"
       >
         <ArrowLeft size={16} />
         Retour à l’accueil
       </button>
 
-      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6DEC8] pb-6">
         <div>
-          <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-sky-700">
+          <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#8F671E]">
             ELECTRO-MEN / Espaces
           </p>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
@@ -168,62 +297,60 @@ export default function InvestmentPage({
           </h1>
         </div>
         <a
-          href="https://wa.me/22650656417?text=Bonjour%2C%20je%20souhaite%20%C3%A9changer%20au%20sujet%20des%20opportunit%C3%A9s%20de%20partenariat%20et%20d%E2%80%99investissement."
+          href={rulesUrl}
           target="_blank"
-          rel="noreferrer"
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+          rel="noopener noreferrer"
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4AF37] bg-[#FAF8F3] px-4 text-xs font-semibold text-[#8F671E] transition hover:bg-[#0B0D10] hover:text-[#E5C168]"
         >
-          Contacter
-          <ArrowUpRight size={16} />
+          <FileText size={15} />
+          {OFFICIAL_RULES_META.filename} ({OFFICIAL_RULES_META.pages} p., {OFFICIAL_RULES_META.sizeLabel})
+          <ExternalLink size={13} />
         </a>
       </section>
 
-      {/* Connected Investor Module */}
-      <section className="mt-8 rounded-2xl border border-[#C89B3C]/45 bg-[#FAF8F3] p-5 sm:p-7" aria-labelledby="investor-portal-title">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#C89B3C]/25 pb-5">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
-                  isOpen
-                    ? 'border-[#C89B3C] bg-[#0B0D10] text-[#E5C168]'
-                    : 'border-[#C89B3C]/40 bg-white text-[#8F671E]'
-                }`}
-              >
-                <span className={`size-1.5 rounded-full ${isOpen ? 'bg-[#E5C168]' : 'bg-[#8F671E]/70'}`} />
-                {operations ? (isOpen ? 'Investissements ouverts' : 'Investissements en veille') : 'En veille'}
-              </span>
-              <span className="font-mono text-xs text-slate-600">
-                Base : {formatFcfa(sharePrice)} / part
-              </span>
-            </div>
-            <h2 id="investor-portal-title" className="mt-2 text-xl font-bold text-slate-900">
-              Espace investisseur connecté
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Compte synchronisé avec ELECTRO-MEN ({API_BASE_URL}). Toute participation comporte un risque sans garantie absolue.
-            </p>
+      <section className="mt-8 rounded-2xl border border-[#E6DEC8] bg-[#FAF8F3] p-5 sm:p-7" aria-label="Espace investisseur">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECE6D6] pb-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                available
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+              }`}
+            >
+              <span className={`size-1.5 rounded-full ${available ? 'bg-emerald-600' : 'bg-amber-600'}`} />
+              {available ? 'Ouvert' : 'En veille'}
+            </span>
+            <span className="font-mono text-xs text-slate-600">
+              API : {API_BASE_URL}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={rulesUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#C89B3C] bg-white px-3 text-xs font-semibold text-[#8F671E] transition hover:bg-[#0B0D10] hover:text-[#E5C168]"
-            >
-              <FileText size={14} />
-              {OFFICIAL_RULES_META.filename} ({OFFICIAL_RULES_META.pages} p., {OFFICIAL_RULES_META.sizeLabel})
-              <ExternalLink size={12} />
-            </a>
+          <div className="flex items-center gap-2">
             {onRefreshOperations && (
               <button
                 type="button"
                 onClick={onRefreshOperations}
-                aria-label="Actualiser le statut des investissements"
-                className="inline-flex size-9 items-center justify-center rounded-lg border border-[#C89B3C]/40 bg-white text-slate-800 hover:border-[#C89B3C]"
+                aria-label="Actualiser"
+                className="inline-flex size-9 items-center justify-center rounded-lg border border-[#E6DEC8] bg-[#ffffff] text-slate-800 hover:border-[#D4AF37]"
               >
                 <RefreshCw size={14} className={isOperationsLoading ? 'animate-spin' : ''} />
+              </button>
+            )}
+            {session && (
+              <button
+                type="button"
+                onClick={() => {
+                  void runAction(async () => {
+                    await logoutInvestor()
+                    onSessionChange(null)
+                    return 'Déconnecté.'
+                  })
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B0D10] px-3 text-xs font-semibold text-[#E5C168]"
+              >
+                <LogOut size={13} />
+                Déconnexion
               </button>
             )}
           </div>
@@ -234,8 +361,8 @@ export default function InvestmentPage({
             role={feedback.kind === 'err' ? 'alert' : 'status'}
             className={`mt-4 rounded-lg border px-4 py-2.5 text-sm ${
               feedback.kind === 'ok'
-                ? 'border-[#C89B3C] bg-white text-slate-900'
-                : 'border-red-300 bg-white text-red-700'
+                ? 'border-[#D4AF37] bg-[#ffffff] text-slate-900'
+                : 'border-rose-300 bg-rose-50 text-rose-700'
             }`}
           >
             {feedback.text}
@@ -243,27 +370,26 @@ export default function InvestmentPage({
         )}
 
         {!session ? (
-          <div className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
+          <div className="mt-5 rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-5">
             <div className="mb-4 flex flex-wrap gap-2">
               {(
                 [
                   ['login', 'Connexion'],
-                  ['register', 'Créer un compte'],
-                  ['reset', 'Mot de passe oublié'],
-                  ['status', 'Vérifier un statut'],
+                  ['register', 'Inscription'],
+                  ['forgot_password', 'Mot de passe oublié'],
                 ] as const
               ).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => {
-                    setGuestTab(id)
+                    setAuthMode(id)
                     setFeedback(null)
                   }}
                   className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                    guestTab === id
-                      ? 'border-[#C89B3C] bg-[#0B0D10] text-[#E5C168]'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#C89B3C]'
+                    authMode === id
+                      ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                      : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700 hover:border-[#D4AF37]'
                   }`}
                 >
                   {label}
@@ -271,13 +397,13 @@ export default function InvestmentPage({
               ))}
             </div>
 
-            {guestTab === 'login' && (
+            {authMode === 'login' && (
               <form
-                onSubmit={(e: FormEvent) => {
+                onSubmit={(e) => {
                   e.preventDefault()
                   void runAction(async () => {
                     const s = await loginInvestor({ email: loginEmail, password: loginPassword })
-                    setSession(s)
+                    onSessionChange(s)
                     setLoginPassword('')
                     return 'Connexion réussie.'
                   })
@@ -289,8 +415,8 @@ export default function InvestmentPage({
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="Email"
-                  className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                  placeholder="Adresse email"
+                  className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                 />
                 <input
                   type="password"
@@ -298,21 +424,21 @@ export default function InvestmentPage({
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Mot de passe"
-                  className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                  className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                 />
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="h-10 rounded-lg bg-[#C89B3C] px-4 text-sm font-semibold text-[#0B0D10] hover:bg-[#E5C168] disabled:opacity-60"
+                  className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-[#0B0D10] disabled:opacity-60"
                 >
                   {isSubmitting ? 'Connexion…' : 'Se connecter'}
                 </button>
               </form>
             )}
 
-            {guestTab === 'register' && (
+            {authMode === 'register' && (
               <form
-                onSubmit={(e: FormEvent) => {
+                onSubmit={(e) => {
                   e.preventDefault()
                   void runAction(async () => {
                     const s = await registerInvestor({
@@ -321,7 +447,7 @@ export default function InvestmentPage({
                       phone: regPhone || undefined,
                       password: regPassword,
                     })
-                    setSession(s)
+                    onSessionChange(s)
                     setRegPassword('')
                     return 'Compte investisseur créé.'
                   })
@@ -334,22 +460,22 @@ export default function InvestmentPage({
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
                   placeholder="Nom complet"
-                  className="h-10 rounded-lg border border-slate-200 px-3 text-sm sm:col-span-2"
+                  className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm sm:col-span-2"
                 />
                 <input
                   type="email"
                   required
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
-                  placeholder="Email"
-                  className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                  placeholder="Adresse email"
+                  className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                 />
                 <input
                   type="tel"
                   value={regPhone}
                   onChange={(e) => setRegPhone(e.target.value)}
-                  placeholder="Téléphone (optionnel)"
-                  className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                  placeholder="Téléphone"
+                  className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                 />
                 <input
                   type="password"
@@ -357,29 +483,31 @@ export default function InvestmentPage({
                   minLength={8}
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Mot de passe (8 car. min.)"
-                  className="h-10 rounded-lg border border-slate-200 px-3 text-sm sm:col-span-2"
+                  placeholder="Mot de passe (8 caractères min.)"
+                  className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm sm:col-span-2"
                 />
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="h-10 rounded-lg bg-[#C89B3C] px-4 text-sm font-semibold text-[#0B0D10] hover:bg-[#E5C168] disabled:opacity-60 sm:col-span-2"
+                  className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-[#0B0D10] disabled:opacity-60 sm:col-span-2"
                 >
                   {isSubmitting ? 'Création…' : 'Créer un compte'}
                 </button>
               </form>
             )}
 
-            {guestTab === 'reset' && (
+            {authMode === 'forgot_password' && (
               <div className="max-w-md space-y-3">
-                <p className="font-mono text-xs text-[#8F671E]">Étape {resetStep} / 3</p>
-                {resetStep === 1 && (
+                <p className="font-mono text-xs text-[#8F671E]">
+                  Réinitialisation OTP · Étape {forgotStep} / 3
+                </p>
+                {forgotStep === 1 && (
                   <form
-                    onSubmit={(e: FormEvent) => {
+                    onSubmit={(e) => {
                       e.preventDefault()
                       void runAction(async () => {
-                        const msg = await requestPasswordReset(resetEmail)
-                        setResetStep(2)
+                        const msg = await requestPasswordReset(forgotEmail)
+                        setForgotStep(2)
                         return msg
                       })
                     }}
@@ -388,24 +516,27 @@ export default function InvestmentPage({
                     <input
                       type="email"
                       required
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
                       placeholder="Email du compte"
-                      className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                      className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                     />
                     <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168]">
-                      Envoyer le code OTP
+                      Envoyer le code à 6 chiffres
                     </button>
                   </form>
                 )}
-                {resetStep === 2 && (
+                {forgotStep === 2 && (
                   <form
-                    onSubmit={(e: FormEvent) => {
+                    onSubmit={(e) => {
                       e.preventDefault()
                       void runAction(async () => {
-                        const res = await verifyPasswordResetOtp({ email: resetEmail, otp: resetOtp })
+                        const res = await verifyPasswordResetOtp({
+                          email: forgotEmail,
+                          otp: forgotOtp,
+                        })
                         setResetToken(res.resetToken)
-                        setResetStep(3)
+                        setForgotStep(3)
                         return res.message
                       })
                     }}
@@ -414,32 +545,35 @@ export default function InvestmentPage({
                     <input
                       type="text"
                       required
-                      value={resetOtp}
-                      onChange={(e) => setResetOtp(e.target.value)}
-                      placeholder="Code OTP"
-                      className="h-10 rounded-lg border border-slate-200 px-3 font-mono text-sm"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      inputMode="numeric"
+                      value={forgotOtp}
+                      onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="Code OTP à 6 chiffres"
+                      className="h-10 rounded-lg border border-[#E6DEC8] px-3 font-mono text-sm tracking-widest"
                     />
-                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168]">
+                    <button type="submit" disabled={isSubmitting || forgotOtp.length !== 6} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168] disabled:opacity-50">
                       Vérifier le code
                     </button>
                   </form>
                 )}
-                {resetStep === 3 && (
+                {forgotStep === 3 && (
                   <form
-                    onSubmit={(e: FormEvent) => {
+                    onSubmit={(e) => {
                       e.preventDefault()
                       void runAction(async () => {
                         const msg = await confirmPasswordReset({
-                          email: resetEmail,
-                          otp: resetOtp,
+                          email: forgotEmail,
+                          otp: forgotOtp,
                           resetToken,
-                          newPassword: resetNewPassword,
+                          newPassword: forgotNewPassword,
                         })
-                        setResetStep(1)
-                        setResetOtp('')
                         setResetToken(null)
-                        setResetNewPassword('')
-                        setGuestTab('login')
+                        setForgotOtp('')
+                        setForgotNewPassword('')
+                        setForgotStep(1)
+                        setAuthMode('login')
                         return msg
                       })
                     }}
@@ -449,337 +583,282 @@ export default function InvestmentPage({
                       type="password"
                       required
                       minLength={8}
-                      value={resetNewPassword}
-                      onChange={(e) => setResetNewPassword(e.target.value)}
-                      placeholder="Nouveau mot de passe"
-                      className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      placeholder="Nouveau mot de passe (8 car. min.)"
+                      className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                     />
-                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#C89B3C] px-4 text-sm font-semibold text-[#0B0D10]">
-                      Confirmer
+                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-[#0B0D10]">
+                      Confirmer le nouveau mot de passe
                     </button>
                   </form>
-                )}
-              </div>
-            )}
-
-            {guestTab === 'status' && (
-              <div className="max-w-lg space-y-3">
-                <form
-                  onSubmit={(e: FormEvent) => {
-                    e.preventDefault()
-                    void runAction(async () => {
-                      const res = await lookupInvestorStatus(statusQuery)
-                      setStatusResult(res)
-                    })
-                  }}
-                  className="flex flex-wrap gap-2"
-                >
-                  <input
-                    type="text"
-                    required
-                    value={statusQuery}
-                    onChange={(e) => setStatusQuery(e.target.value)}
-                    placeholder="ID investisseur ou email"
-                    className="h-10 flex-1 rounded-lg border border-slate-200 px-3 text-sm"
-                  />
-                  <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168]">
-                    Vérifier
-                  </button>
-                </form>
-                {statusResult && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                    <p><strong>Titulaire :</strong> {statusResult.fullName ?? '—'}</p>
-                    <p><strong>Statut :</strong> {statusResult.status ?? '—'}</p>
-                    <p><strong>Parts :</strong> {statusResult.sharesCount ?? '—'}</p>
-                  </div>
                 )}
               </div>
             )}
           </div>
         ) : (
-          <div className="mt-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#0B0D10] p-4 text-white">
-              <div>
-                <p className="text-sm font-bold text-[#E5C168]">
-                  {session.investor.fullName || session.investor.email}
-                </p>
-                <p className="text-xs text-slate-300">{session.investor.email}</p>
-              </div>
-              <div className="flex gap-2">
+          <div className="mt-5 space-y-5">
+            {/* 4 Tabs */}
+            <div className="flex flex-wrap gap-2 border-b border-[#ECE6D6] pb-3" role="tablist">
+              {visibleTabs.map((tab) => (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={() => void loadAccount()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#C89B3C]/50 px-3 text-xs font-semibold text-[#E5C168]"
-                >
-                  <RefreshCw size={13} className={isAccountLoading ? 'animate-spin' : ''} />
-                  Actualiser
-                </button>
-                <button
-                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
                   onClick={() => {
-                    void runAction(async () => {
-                      await logoutInvestor()
-                      setSession(null)
-                      return 'Déconnecté.'
-                    })
+                    setActiveTab(tab.id)
+                    setFeedback(null)
                   }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B3C] px-3 text-xs font-semibold text-[#0B0D10]"
+                  className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                    activeTab === tab.id
+                      ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                      : 'border-[#E6DEC8] bg-[#ffffff] text-slate-700 hover:border-[#D4AF37]'
+                  }`}
                 >
-                  <LogOut size={13} />
-                  Déconnexion
+                  {tab.label}
                 </button>
-              </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowWalletModal(true)}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37] bg-[#ffffff] px-3.5 py-2 text-xs font-semibold text-[#8F671E] hover:bg-[#0B0D10] hover:text-[#E5C168]"
+              >
+                <Wallet size={14} />
+                Portefeuille
+              </button>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="text-[11px] font-semibold uppercase text-slate-500">Disponible</p>
-                <p className="mt-1 font-mono text-lg font-bold text-slate-900">
-                  {wallet ? formatFcfa(wallet.availableFcfa) : '—'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="text-[11px] font-semibold uppercase text-slate-500">Investi</p>
-                <p className="mt-1 font-mono text-lg font-bold text-slate-900">
-                  {wallet ? formatFcfa(wallet.investedFcfa) : '—'}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <p className="text-[11px] font-semibold uppercase text-slate-500">Parts détenues</p>
-                <p className="mt-1 font-mono text-lg font-bold text-slate-900">
-                  {wallet ? wallet.sharesCount : '—'}
-                </p>
-              </div>
-            </div>
+            {/* Tab 1: Operations */}
+            {activeTab === 'operations' && (
+              <div className="space-y-5">
+                {sectors.length > 1 && (
+                  <div className="flex flex-wrap gap-2">
+                    {sectors.map((sector) => (
+                      <button
+                        key={sector}
+                        type="button"
+                        onClick={() => setSectorFilter(sector)}
+                        className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
+                          sectorFilter === sector
+                            ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                            : 'border-[#E6DEC8] bg-[#ffffff] text-slate-700'
+                        }`}
+                      >
+                        {sector}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <div className="mb-4 flex flex-wrap gap-2">
-                {(
-                  [
-                    ['subscribe', 'Souscrire'],
-                    ['funds', 'Dépôt / Retrait'],
-                    ['clause', 'Clause officielle'],
-                    ['subscriptions', 'Souscriptions'],
-                    ['security', 'Mot de passe'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setAccountTab(id)
-                      setFeedback(null)
-                    }}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                      accountTab === id
-                        ? 'border-[#C89B3C] bg-[#0B0D10] text-[#E5C168]'
-                        : 'border-slate-200 bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                {filteredOffers.length > 0 && (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {filteredOffers.map((offer) => {
+                      const badge = getOfferBadge(offer.status)
+                      return (
+                        <article key={offer.id} className="rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8F671E]">
+                                {offer.sector}
+                              </p>
+                              <h3 className="text-base font-bold text-slate-900">{offer.title}</h3>
+                            </div>
+                            <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                              {badge.label}
+                            </span>
+                          </div>
+                          {offer.description && (
+                            <p className="mt-2 text-xs text-slate-600">{offer.description}</p>
+                          )}
+                          <div className="mt-3 flex items-center justify-between border-t border-[#ECE6D6] pt-3">
+                            <span className="font-mono text-xs font-bold text-slate-900">
+                              {formatFcfa(offer.sharePriceFcfa)} / part
+                            </span>
+                            {offer.status === 'open' && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOfferId(offer.id)}
+                                className="rounded-md bg-[#0B0D10] px-2.5 py-1 text-[11px] font-semibold text-[#E5C168]"
+                              >
+                                Sélectionner
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                )}
 
-              {accountTab === 'subscribe' && (
+                {/* Clause Lock */}
+                <div className="rounded-xl border border-[#D4AF37]/50 bg-[#ffffff] p-5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <Lock size={16} className="text-[#8F671E]" />
+                    Clause officielle &amp; signature ({OFFICIAL_CLAUSE_VERSION})
+                  </div>
+                  <p className="mt-2 whitespace-pre-line rounded-lg border border-[#ECE6D6] bg-[#FAF8F3] p-3 text-xs leading-6 text-slate-700">
+                    {OFFICIAL_CLAUSE_TEXT}
+                  </p>
+                  {!hasAcceptedClause ? (
+                    <div className="mt-3 space-y-3">
+                      <label className="flex items-start gap-2 text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={clauseChecked}
+                          onChange={(e) => setClauseChecked(e.target.checked)}
+                          className="mt-0.5 accent-[#D4AF37]"
+                        />
+                        <span>Je confirme accepter la clause officielle et son empreinte SHA-256 (`clauseDigest`).</span>
+                      </label>
+                      <button
+                        type="button"
+                        disabled={!clauseChecked || isSubmitting}
+                        onClick={() => {
+                          void runAction(async () => {
+                            const acc = await acceptOfficialClause()
+                            setAcceptances((prev) => [acc, ...prev])
+                            setClauseChecked(false)
+                            return 'Clause officielle acceptée.'
+                          })
+                        }}
+                        className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-bold text-[#0B0D10] disabled:opacity-50"
+                      >
+                        <ShieldCheck size={15} />
+                        Signer et déverrouiller la souscription
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 size={15} />
+                      Clause officielle validée (empreinte enregistrée).
+                    </p>
+                  )}
+                </div>
+
+                {/* Share subscription form */}
                 <form
-                  onSubmit={(e: FormEvent) => {
+                  onSubmit={(e) => {
                     e.preventDefault()
                     void runAction(async () => {
                       const created = await subscribeShares({
+                        offerId: selectedOfferId || undefined,
                         shares: Math.max(1, Math.trunc(Number(sharesCount) || 1)),
-                        unitPriceFcfa: sharePrice,
+                        unitPriceFcfa: baseSharePrice,
+                        paymentMethod,
+                        paymentReference: paymentReference || undefined,
                       })
                       setSubscriptions((prev) => [created, ...prev])
+                      setPaymentReference('')
                       void loadAccount()
                       return `Souscription enregistrée (${created.shares} part(s)).`
                     })
                   }}
-                  className="max-w-md space-y-3"
+                  className="grid max-w-xl gap-3 rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-5"
                 >
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Nombre de parts ({formatFcfa(sharePrice)} / part)
+                  <h3 className="text-sm font-bold text-slate-900">Souscrire des parts</h3>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={sharesCount}
+                    onChange={(e) => setSharesCount(e.target.value)}
+                    placeholder="Nombre de parts"
+                    className="h-10 rounded-lg border border-[#E6DEC8] px-3 font-mono text-sm"
+                  />
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value as 'wallet' | 'mobile_money')}
+                    className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
+                  >
+                    <option value="wallet">Solde portefeuille serveur</option>
+                    <option value="mobile_money">Mobile Money (référence requise)</option>
+                  </select>
+                  {paymentMethod === 'mobile_money' && (
                     <input
-                      type="number"
-                      min={1}
+                      type="text"
                       required
-                      value={sharesCount}
-                      onChange={(e) => setSharesCount(e.target.value)}
-                      className="mt-1 block h-10 w-full rounded-lg border border-slate-200 px-3 font-mono text-sm"
+                      value={paymentReference}
+                      onChange={(e) => setPaymentReference(e.target.value)}
+                      placeholder="Référence de paiement"
+                      className="h-10 rounded-lg border border-[#E6DEC8] px-3 font-mono text-sm"
                     />
-                  </label>
+                  )}
                   <p className="text-xs text-slate-600">
-                    Total estimé : <strong>{formatFcfa((Number(sharesCount) || 0) * sharePrice)}</strong>
+                    Total : <strong>{formatFcfa((Number(sharesCount) || 0) * baseSharePrice)}</strong>
                   </p>
                   <button
                     type="submit"
-                    disabled={isSubmitting || !isOpen}
-                    className="h-10 w-full rounded-lg bg-[#C89B3C] px-4 text-sm font-semibold text-[#0B0D10] disabled:opacity-50"
+                    disabled={isSubmitting || !available || !hasAcceptedClause}
+                    className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-bold text-[#0B0D10] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {isOpen ? 'Valider la souscription' : 'Souscriptions en veille'}
+                    {!hasAcceptedClause
+                      ? 'Acceptez d’abord la clause officielle'
+                      : !available
+                        ? 'Souscriptions en veille'
+                        : 'Valider et payer les parts'}
                   </button>
                 </form>
-              )}
+              </div>
+            )}
 
-              {accountTab === 'funds' && (
-                <div className="grid gap-6 md:grid-cols-2">
-                  <form
-                    onSubmit={(e: FormEvent) => {
-                      e.preventDefault()
-                      void runAction(async () => {
-                        const rec = await submitFundRequest({
-                          type: fundType,
-                          amountFcfa: Number(fundAmount),
-                          channel: fundChannel,
-                          reference: fundRef,
-                          note: fundNote || undefined,
-                        })
-                        setFundRequests((prev) => [rec, ...prev])
-                        setFundAmount('')
-                        setFundRef('')
-                        setFundNote('')
-                        void loadAccount()
-                        return `Demande de ${fundType === 'deposit' ? 'dépôt' : 'retrait'} envoyée.`
-                      })
-                    }}
-                    className="space-y-3"
-                  >
-                    <div className="flex gap-2">
-                      {(['deposit', 'withdrawal'] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setFundType(t)}
-                          className={`h-9 flex-1 rounded-lg border text-xs font-semibold ${
-                            fundType === t
-                              ? 'border-[#C89B3C] bg-[#0B0D10] text-[#E5C168]'
-                              : 'border-slate-200 bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          {t === 'deposit' ? 'Dépôt' : 'Retrait'}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      type="number"
-                      min={1}
-                      required
-                      value={fundAmount}
-                      onChange={(e) => setFundAmount(e.target.value)}
-                      placeholder="Montant (FCFA)"
-                      className="h-10 w-full rounded-lg border border-slate-200 px-3 font-mono text-sm"
-                    />
-                    <select
-                      value={fundChannel}
-                      onChange={(e) => setFundChannel(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
+            {/* Tab 2: Dashboard (hidden if no active investment) */}
+            {activeTab === 'dashboard' && hasActiveInvestment && (
+              <div className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-4">
+                    <p className="text-[11px] font-semibold uppercase text-slate-500">Solde disponible</p>
+                    <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+                      {wallet ? formatFcfa(wallet.availableFcfa) : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-4">
+                    <p className="text-[11px] font-semibold uppercase text-slate-500">Capital investi</p>
+                    <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+                      {wallet ? formatFcfa(wallet.investedFcfa) : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-4">
+                    <p className="text-[11px] font-semibold uppercase text-slate-500">Parts détenues</p>
+                    <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+                      {wallet ? wallet.sharesCount : '—'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-5">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900">Historique des souscriptions</h3>
+                    <button
+                      type="button"
+                      onClick={() => void loadAccount()}
+                      className="text-xs font-semibold text-[#8F671E]"
                     >
-                      <option value="Orange Money">Orange Money</option>
-                      <option value="Moov Money">Moov Money</option>
-                      <option value="Wave">Wave</option>
-                      <option value="Virement bancaire">Virement bancaire</option>
-                    </select>
-                    <input
-                      type="text"
-                      required
-                      value={fundRef}
-                      onChange={(e) => setFundRef(e.target.value)}
-                      placeholder="Référence de transaction"
-                      className="h-10 w-full rounded-lg border border-slate-200 px-3 font-mono text-sm"
-                    />
-                    <input
-                      type="text"
-                      value={fundNote}
-                      onChange={(e) => setFundNote(e.target.value)}
-                      placeholder="Note (optionnel)"
-                      className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
-                    />
-                    <button type="submit" disabled={isSubmitting} className="h-10 w-full rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168]">
-                      Transmettre la demande
+                      {isDataLoading ? 'Actualisation…' : 'Actualiser'}
                     </button>
-                  </form>
-                  <div className="space-y-2 text-xs text-slate-700">
-                    <p className="font-semibold text-slate-900">Demandes récentes (session)</p>
-                    {fundRequests.length === 0 ? (
-                      <p className="text-slate-500">Aucune demande envoyée dans cette session.</p>
-                    ) : (
-                      fundRequests.map((r) => (
-                        <div key={r.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                          <p className="font-semibold">
-                            {r.type === 'deposit' ? 'Dépôt' : 'Retrait'} · {formatFcfa(r.amountFcfa)}
-                          </p>
-                          <p className="text-slate-500">
-                            {r.channel} · Réf. {r.reference} · {r.status}
-                          </p>
-                        </div>
-                      ))
-                    )}
                   </div>
-                </div>
-              )}
-
-              {accountTab === 'clause' && (
-                <div className="space-y-4">
-                  <div className="whitespace-pre-line rounded-lg border border-[#C89B3C]/35 bg-[#FAF8F3] p-4 text-xs leading-6 text-slate-800">
-                    {OFFICIAL_CLAUSE_TEXT}
-                  </div>
-                  <label className="flex items-start gap-2 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={clauseChecked}
-                      onChange={(e) => setClauseChecked(e.target.checked)}
-                      className="mt-0.5 accent-[#C89B3C]"
-                    />
-                    <span>J’accepte la clause officielle ({OFFICIAL_CLAUSE_VERSION}).</span>
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!clauseChecked || isSubmitting}
-                    onClick={() => {
-                      void runAction(async () => {
-                        const acc = await acceptOfficialClause()
-                        setAcceptances((prev) => [acc, ...prev])
-                        setClauseChecked(false)
-                        return 'Clause acceptée et enregistrée.'
-                      })
-                    }}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C89B3C] px-4 text-sm font-semibold text-[#0B0D10] disabled:opacity-50"
-                  >
-                    <ShieldCheck size={16} />
-                    Accepter la clause
-                  </button>
-                  {acceptances.length > 0 && (
-                    <ul className="space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
-                      {acceptances.map((a) => (
-                        <li key={a.id} className="break-all">
-                          <strong>{a.clauseVersion}</strong> — {a.clauseHash}
+                  <ul className="space-y-2 text-xs">
+                    {subscriptions.map((sub) => {
+                      const badge = getSubscriptionBadge(sub.status)
+                      return (
+                        <li
+                          key={sub.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#ECE6D6] bg-[#FAF8F3] px-3 py-2"
+                        >
+                          <span>
+                            <strong>{sub.shares} part(s)</strong> · {formatFcfa(sub.totalFcfa)}
+                          </span>
+                          <span className={`rounded border px-2 py-0.5 font-semibold ${badge.className}`}>
+                            {badge.label}
+                          </span>
                         </li>
-                      ))}
-                    </ul>
-                  )}
+                      )
+                    })}
+                  </ul>
                 </div>
-              )}
 
-              {accountTab === 'subscriptions' && (
-                <div className="text-xs text-slate-700">
-                  {subscriptions.length === 0 ? (
-                    <p className="text-slate-500">Aucune souscription enregistrée.</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {subscriptions.map((s) => (
-                        <li key={s.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                          <span><strong>{s.shares} part(s)</strong> · {formatFcfa(s.totalFcfa)}</span>
-                          <span className="font-mono text-[#8F671E]">{s.status}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-
-              {accountTab === 'security' && (
                 <form
-                  onSubmit={(e: FormEvent) => {
+                  onSubmit={(e) => {
                     e.preventDefault()
                     void runAction(async () => {
                       await changeInvestorPassword({ currentPassword, newPassword })
@@ -788,15 +867,16 @@ export default function InvestmentPage({
                       return 'Mot de passe mis à jour.'
                     })
                   }}
-                  className="grid max-w-md gap-3"
+                  className="grid max-w-md gap-3 rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-5"
                 >
+                  <h3 className="text-sm font-bold text-slate-900">Changer le mot de passe</h3>
                   <input
                     type="password"
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Mot de passe actuel"
-                    className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                    className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                   />
                   <input
                     type="password"
@@ -805,18 +885,274 @@ export default function InvestmentPage({
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Nouveau mot de passe (8 car. min.)"
-                    className="h-10 rounded-lg border border-slate-200 px-3 text-sm"
+                    className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                   />
-                  <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168]">
-                    Mettre à jour le mot de passe
+                  <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-xs font-semibold text-[#E5C168]">
+                    Mettre à jour
                   </button>
                 </form>
-              )}
-            </div>
+              </div>
+            )}
+
+            {/* Tab 3: Activities */}
+            {activeTab === 'activities' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4AF37]/45 bg-[#ffffff] p-4">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{OFFICIAL_RULES_META.filename}</p>
+                    <p className="text-xs text-slate-600">
+                      {OFFICIAL_RULES_META.pages} pages · {OFFICIAL_RULES_META.sizeLabel} · Règles officielles
+                    </p>
+                  </div>
+                  <a
+                    href={rulesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B0D10] px-3.5 text-xs font-semibold text-[#E5C168]"
+                  >
+                    Consulter le PDF
+                    <ExternalLink size={13} />
+                  </a>
+                </div>
+
+                {(operations?.activities ?? []).length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[#E6DEC8] bg-[#ffffff] px-6 py-10 text-center text-sm text-slate-500">
+                    Aucune activité publiée pour le moment.
+                  </p>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {operations?.activities.map((activity) => (
+                      <article key={activity.id} className="overflow-hidden rounded-xl border border-[#E6DEC8] bg-[#ffffff]">
+                        <div className="aspect-video w-full overflow-hidden bg-[#0B0D10]">
+                          {activity.imageUrl ? (
+                            <img
+                              src={activity.imageUrl}
+                              alt={activity.title}
+                              referrerPolicy="no-referrer"
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex size-full items-center justify-center font-mono text-xs uppercase tracking-widest text-[#E5C168]">
+                              ELECTRO-MEN
+                            </div>
+                          )}
+                        </div>
+                        <div className="p-4">
+                          <h3 className="text-sm font-bold text-slate-900">{activity.title}</h3>
+                          {activity.summary && (
+                            <p className="mt-1 text-xs text-slate-600">{activity.summary}</p>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 4: Messages & Custom Orders */}
+            {activeTab === 'messages' && (
+              <div className="grid gap-5 md:grid-cols-2">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void runAction(async () => {
+                      const sent = await sendMessage({
+                        subject: msgSubject,
+                        content: msgContent,
+                        kind: msgKind,
+                      })
+                      setMessages((prev) => [sent, ...prev])
+                      setMsgSubject('')
+                      setMsgContent('')
+                      return 'Message envoyé.'
+                    })
+                  }}
+                  className="space-y-3 rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-5"
+                >
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <MessageSquare size={16} className="text-[#8F671E]" />
+                    Messages &amp; commande sur mesure
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMsgKind('message')}
+                      className={`h-9 rounded-lg border text-xs font-semibold ${
+                        msgKind === 'message'
+                          ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                          : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700'
+                      }`}
+                    >
+                      Message
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMsgKind('custom_order')}
+                      className={`h-9 rounded-lg border text-xs font-semibold ${
+                        msgKind === 'custom_order'
+                          ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                          : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700'
+                      }`}
+                    >
+                      Commande sur mesure
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={msgSubject}
+                    onChange={(e) => setMsgSubject(e.target.value)}
+                    placeholder="Objet"
+                    className="h-10 w-full rounded-lg border border-[#E6DEC8] px-3 text-sm"
+                  />
+                  <textarea
+                    rows={3}
+                    required
+                    value={msgContent}
+                    onChange={(e) => setMsgContent(e.target.value)}
+                    placeholder="Décrivez votre besoin ou référence sur mesure…"
+                    className="w-full rounded-lg border border-[#E6DEC8] p-3 text-sm"
+                  />
+                  <button type="submit" disabled={isSubmitting} className="h-10 w-full rounded-lg bg-[#D4AF37] text-xs font-bold text-[#0B0D10]">
+                    Envoyer
+                  </button>
+                </form>
+
+                <div className="space-y-2 rounded-xl border border-[#E6DEC8] bg-[#ffffff] p-5">
+                  <h3 className="text-sm font-bold text-slate-900">Historique des échanges</h3>
+                  {messages.length === 0 ? (
+                    <p className="text-xs text-slate-500">Aucun message pour le moment.</p>
+                  ) : (
+                    messages.map((m) => (
+                      <div key={m.id} className="rounded-lg border border-[#ECE6D6] bg-[#FAF8F3] p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">{m.subject}</span>
+                          <span className="font-mono text-[10px] uppercase text-[#8F671E]">
+                            {m.kind === 'custom_order' ? 'Sur mesure' : 'Message'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-slate-600">{m.content}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>
 
+      {/* WalletModal (500 / 5M / 50M limits) */}
+      {showWalletModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Portefeuille investisseur"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setShowWalletModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#D4AF37]/60 bg-[#ffffff] p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#ECE6D6] pb-3">
+              <h2 className="text-lg font-bold text-slate-900">Portefeuille</h2>
+              <button
+                type="button"
+                onClick={() => setShowWalletModal(false)}
+                aria-label="Fermer le portefeuille"
+                className="inline-flex size-8 items-center justify-center rounded-lg border border-[#ECE6D6]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="mt-3 rounded-lg border border-[#ECE6D6] bg-[#FAF8F3] p-2.5 text-[11px] text-slate-700">
+              Limites : min <strong>500 FCFA</strong> · max opération{' '}
+              <strong>5 000 000 FCFA</strong> · plafond portefeuille{' '}
+              <strong>50 000 000 FCFA</strong>.
+            </p>
+            <form onSubmit={handleFundSubmit} className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                {(['deposit', 'withdrawal'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setFundType(t)}
+                    className={`h-9 rounded-lg border text-xs font-semibold ${
+                      fundType === t
+                        ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                        : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700'
+                    }`}
+                  >
+                    {t === 'deposit' ? 'Dépôt' : 'Retrait'}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                required
+                min={WALLET_LIMITS.minAmountFcfa}
+                max={WALLET_LIMITS.maxTransactionFcfa}
+                value={fundAmount}
+                onChange={(e) => setFundAmount(e.target.value)}
+                placeholder="Montant (500 à 5 000 000 FCFA)"
+                className="h-10 w-full rounded-lg border border-[#E6DEC8] px-3 font-mono text-sm"
+              />
+              <select
+                value={fundChannel}
+                onChange={(e) => setFundChannel(e.target.value)}
+                className="h-10 w-full rounded-lg border border-[#E6DEC8] px-3 text-sm"
+              >
+                <option value="Orange Money">Orange Money</option>
+                <option value="Moov Money">Moov Money</option>
+                <option value="Wave">Wave</option>
+                <option value="Virement bancaire">Virement bancaire</option>
+              </select>
+              <input
+                type="text"
+                required
+                value={fundRef}
+                onChange={(e) => setFundRef(e.target.value)}
+                placeholder="Référence de transaction"
+                className="h-10 w-full rounded-lg border border-[#E6DEC8] px-3 font-mono text-sm"
+              />
+              <input
+                type="text"
+                value={fundNote}
+                onChange={(e) => setFundNote(e.target.value)}
+                placeholder="Note (optionnel)"
+                className="h-10 w-full rounded-lg border border-[#E6DEC8] px-3 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-10 w-full rounded-lg bg-[#D4AF37] text-sm font-bold text-[#0B0D10]"
+              >
+                Soumettre la demande
+              </button>
+            </form>
+
+            {fundRequests.length > 0 && (
+              <ul className="mt-4 space-y-1.5 border-t border-[#ECE6D6] pt-3 text-xs">
+                {fundRequests.map((req) => {
+                  const badge = getFundStatusBadge(req.status)
+                  return (
+                    <li key={req.id} className="flex items-center justify-between gap-2">
+                      <span>{req.type === 'deposit' ? 'Dépôt' : 'Retrait'} · {formatFcfa(req.amountFcfa)}</span>
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Existing Axes section preserved verbatim */}
       <section className="mt-10" aria-labelledby="investment-axes-title">
         <div className="mb-5">
           <h2 id="investment-axes-title" className="text-xl font-semibold text-slate-900">
@@ -862,7 +1198,7 @@ export default function InvestmentPage({
       <button
         type="button"
         onClick={() => onNavigate('boutiques')}
-        className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition-colors hover:text-sky-700"
+        className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition-colors hover:text-[#8F671E]"
       >
         Explorer les boutiques
         <ArrowUpRight size={16} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { Search, Store } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
@@ -11,7 +11,12 @@ import {
   fallbackInvestmentAxes,
   fallbackStores,
 } from './data/publicSpaces'
-import { fetchOperations, type OperationsState } from './lib/investorApi'
+import {
+  fetchCatalogProducts,
+  fetchOperations,
+  type InvestorSession,
+  type OperationsState,
+} from './lib/investorApi'
 import { pickFeaturedProduct } from './lib/media'
 import { useScrollReveal } from './lib/useScrollReveal'
 import AcademicPage from './pages/AcademicPage'
@@ -32,8 +37,7 @@ import type {
 } from './types/publicSpaces'
 
 const cartStorageKey = 'electromen-cart-v1'
-type PriceSort = 'featured' | 'price-ascending' | 'price-descending'
-type ProductFlag = 'all' | 'promo' | 'premium' | 'new' | 'flash-sale'
+type ProductFlag = 'all' | 'premium' | 'promo' | 'new'
 
 function isCartItem(value: unknown): value is CartItem {
   if (!value || typeof value !== 'object') return false
@@ -89,16 +93,12 @@ export default function App() {
     categories: [],
     products: [],
   })
-  const [isLoading, setIsLoading] = useState(Boolean(supabase))
+  const [isLoading, setIsLoading] = useState(true)
   const [catalogError, setCatalogError] = useState<string | null>(null)
   const [catalogRetryKey, setCatalogRetryKey] = useState(0)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('Toutes')
-  const [activeDomain, setActiveDomain] = useState('Tous')
   const [activeFlag, setActiveFlag] = useState<ProductFlag>('all')
-  const [activeBrand, setActiveBrand] = useState('Toutes')
-  const [onlyInStock, setOnlyInStock] = useState(false)
-  const [priceSort, setPriceSort] = useState<PriceSort>('featured')
   const [cartItems, setCartItems] = useState<CartItem[]>(readSavedCart)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [isCartOpen, setIsCartOpen] = useState(false)
@@ -111,6 +111,7 @@ export default function App() {
   const [isPublicContentLoading, setIsPublicContentLoading] = useState(Boolean(supabase))
   const [operations, setOperations] = useState<OperationsState | null>(null)
   const [isOperationsLoading, setIsOperationsLoading] = useState(false)
+  const [investorSession, setInvestorSession] = useState<InvestorSession | null>(null)
 
   const refreshOperations = useCallback(async () => {
     setIsOperationsLoading(true)
@@ -199,78 +200,84 @@ export default function App() {
   useEffect(() => {
     const client = supabase
     let isMounted = true
-    if (!client) {
-      setIsLoading(false)
-      setCatalogError('Le catalogue est indisponible : Supabase n’est pas configuré.')
-      return () => {
-        isMounted = false
-      }
-    }
-
     let latestRequest = 0
     let refreshTimer: number | undefined
+    const controller = new AbortController()
     setIsLoading(true)
     setCatalogError(null)
+
+    const applyProducts = (remoteProducts: Product[]) => {
+      setCatalog({
+        products: remoteProducts,
+        categories: [
+          ...new Map(
+            remoteProducts
+              .filter((product) => product.category && product.categoryLabel)
+              .map((product) => [
+                product.category,
+                { name: product.categoryLabel, slug: product.category },
+              ]),
+          ).values(),
+        ],
+      })
+    }
 
     const loadCatalog = async () => {
       const requestId = ++latestRequest
 
       try {
-        const remoteProducts = await fetchProducts()
+        let remoteProducts = await fetchCatalogProducts(controller.signal)
+
+        if (remoteProducts.length === 0 && client) {
+          remoteProducts = await fetchProducts()
+        }
 
         if (!isMounted || requestId !== latestRequest) return
 
-        setCatalog({
-          products: remoteProducts,
-          categories: [
-            ...new Map(
-              remoteProducts
-                .filter((product) => product.category && product.categoryLabel)
-                .map((product) => [
-                  product.category,
-                  { name: product.categoryLabel, slug: product.category },
-                ]),
-            ).values(),
-          ],
-        })
+        applyProducts(remoteProducts)
         setCatalogError(null)
       } catch (error) {
-        if (!isMounted || requestId !== latestRequest) return
-        console.error('Impossible de charger le catalogue Supabase.', error)
-        setCatalog({ categories: [], products: [] })
-        setCatalogError('Le catalogue n’a pas pu être actualisé. Réessayez dans un instant.')
+        if (!isMounted || requestId !== latestRequest || controller.signal.aborted) return
+        console.error('Impossible de charger le catalogue.', error)
+        applyProducts([])
+        setCatalogError(null)
       } finally {
         if (isMounted && requestId === latestRequest) setIsLoading(false)
       }
     }
 
     const channel = client
-      .channel('catalog-products')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'products' },
-        () => {
-          if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-          refreshTimer = window.setTimeout(() => {
-            refreshTimer = undefined
-            void loadCatalog()
-          }, 200)
-        },
-      )
-      .subscribe((status, error) => {
-        if (isMounted && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
-          console.error('La mise à jour en temps réel du catalogue a échoué.', error)
-        }
-      })
+      ? client
+          .channel('catalog-products')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'products' },
+            () => {
+              if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+              refreshTimer = window.setTimeout(() => {
+                refreshTimer = undefined
+                void loadCatalog()
+              }, 200)
+            },
+          )
+          .subscribe((status, error) => {
+            if (isMounted && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+              console.error('La mise à jour en temps réel du catalogue a échoué.', error)
+            }
+          })
+      : null
 
     void loadCatalog()
 
     return () => {
       isMounted = false
+      controller.abort()
       if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-      void client.removeChannel(channel).catch((error: unknown) => {
-        console.error('Impossible de fermer l’abonnement au catalogue.', error)
-      })
+      if (client && channel) {
+        void client.removeChannel(channel).catch((error: unknown) => {
+          console.error('Impossible de fermer l’abonnement au catalogue.', error)
+        })
+      }
     }
   }, [catalogRetryKey])
 
@@ -284,19 +291,14 @@ export default function App() {
 
   const filteredProducts = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('fr')
-    const filtered = catalog.products.filter((product) => {
+    return catalog.products.filter((product) => {
       const matchesCategory =
         activeCategory === 'Toutes' || product.category === activeCategory
-      const matchesDomain = activeDomain === 'Tous' || product.domain === activeDomain
       const matchesFlag =
         activeFlag === 'all' ||
-        (activeFlag === 'promo' && product.isPromo) ||
+        (activeFlag === 'promo' && (product.isPromo || product.isFlashSale)) ||
         (activeFlag === 'premium' && product.isPremium) ||
-        (activeFlag === 'new' && (product.isNew || product.isNewArrival)) ||
-        (activeFlag === 'flash-sale' && product.isFlashSale)
-      const matchesBrand = activeBrand === 'Toutes' || product.brand === activeBrand
-      const matchesAvailability =
-        !onlyInStock || (product.inStock && product.stock > 0)
+        (activeFlag === 'new' && (product.isNew || product.isNewArrival))
       const matchesSearch =
         !normalizedSearch ||
         [
@@ -311,32 +313,9 @@ export default function App() {
         ].some((value) =>
           value.toLocaleLowerCase('fr').includes(normalizedSearch),
         )
-      return (
-        matchesCategory &&
-        matchesDomain &&
-        matchesFlag &&
-        matchesBrand &&
-        matchesAvailability &&
-        matchesSearch
-      )
+      return matchesCategory && matchesFlag && matchesSearch
     })
-    if (priceSort === 'price-ascending') {
-      return filtered.sort((left, right) => left.price - right.price)
-    }
-    if (priceSort === 'price-descending') {
-      return filtered.sort((left, right) => right.price - left.price)
-    }
-    return filtered
-  }, [
-    activeBrand,
-    activeCategory,
-    activeDomain,
-    activeFlag,
-    catalog.products,
-    onlyInStock,
-    priceSort,
-    search,
-  ])
+  }, [activeCategory, activeFlag, catalog.products, search])
 
   const featuredProduct = useMemo(
     () => pickFeaturedProduct(catalog.products),
@@ -345,40 +324,10 @@ export default function App() {
   const catalogHeaderReveal = useScrollReveal<HTMLDivElement>()
   const catalogSectionRef = useRef<HTMLElement | null>(null)
 
-  const brands = useMemo(
-    () =>
-      [...new Set(catalog.products.flatMap((product) => (product.brand ? [product.brand] : [])))].sort(
-        (a, b) => a.localeCompare(b, 'fr'),
-      ),
-    [catalog.products],
-  )
-  const domains = useMemo(
-    () =>
-      [
-        ...new Set(
-          catalog.products.flatMap((product) => (product.domain ? [product.domain] : [])),
-        ),
-      ].sort((a, b) => a.localeCompare(b, 'fr')),
-    [catalog.products],
-  )
-
-  const hasActiveFilters =
-    search.trim().length > 0 ||
-    activeCategory !== 'Toutes' ||
-    activeDomain !== 'Tous' ||
-    activeFlag !== 'all' ||
-    activeBrand !== 'Toutes' ||
-    onlyInStock ||
-    priceSort !== 'featured'
-
   const resetFilters = () => {
     setSearch('')
     setActiveCategory('Toutes')
-    setActiveDomain('Tous')
     setActiveFlag('all')
-    setActiveBrand('Toutes')
-    setOnlyInStock(false)
-    setPriceSort('featured')
   }
 
   const addToCart = (product: Product, quantity = 1) => {
@@ -469,17 +418,15 @@ export default function App() {
           categories={catalog.categories}
           isLoading={isPublicContentLoading || isLoading}
           onNavigate={navigateTo}
+          onInspectProduct={setSelectedProduct}
+          onAddToCart={addToCart}
           onSelectCategory={(category) => {
             const matchingCategory = catalog.products.find(
               (product) =>
                 product.categoryLabel === category || product.category === category,
             )?.category
             setActiveCategory(matchingCategory ?? category)
-            setActiveDomain('Tous')
             setActiveFlag('all')
-            setActiveBrand('Toutes')
-            setOnlyInStock(false)
-            setPriceSort('featured')
             setSearch('')
           }}
         />
@@ -495,19 +442,20 @@ export default function App() {
           isLoading={isPublicContentLoading}
           operations={operations}
           isOperationsLoading={isOperationsLoading}
+          session={investorSession}
+          onSessionChange={setInvestorSession}
           onRefreshOperations={() => void refreshOperations()}
           onNavigate={navigateTo}
         />
       ) : (
       <>
-      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6 sm:pb-24 sm:pt-8 lg:px-8">
+      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-24 pt-5 sm:px-6 sm:pb-28 sm:pt-7 lg:px-8">
         <HeroShowcase
+          products={catalog.products}
           featuredProduct={featuredProduct}
           isLoading={isLoading}
           productCount={catalog.products.length}
-          operations={operations}
           onInspectProduct={setSelectedProduct}
-          onOpenInvest={() => navigateTo('investissement')}
           onExploreCatalog={() => {
             catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
           }}
@@ -516,175 +464,76 @@ export default function App() {
         <section ref={catalogSectionRef} aria-label="Catalogue produits">
           <div
             ref={catalogHeaderReveal.ref}
-            className={`catalog-reveal ${catalogHeaderReveal.isVisible ? 'catalog-reveal-visible' : ''} mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4`}
+            className={`catalog-reveal ${catalogHeaderReveal.isVisible ? 'catalog-reveal-visible' : ''} mb-4 flex flex-col gap-3 rounded-2xl border border-[#E6DEC8] bg-[#ffffff] p-3.5 sm:flex-row sm:items-center sm:justify-between`}
           >
-            <div>
-              <h1 className="text-2xl font-bold tracking-[-0.025em] text-slate-900 sm:text-3xl">
-                Catalogue matériel
-              </h1>
-            </div>
-            <span className="font-mono text-xs font-medium tabular-nums text-slate-600">
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'référence' : 'références'}
-            </span>
-          </div>
-
-          {catalog.categories.length > 0 && (
-            <div
-              role="tablist"
-              aria-label="Filtrer rapidement par rayon"
-              className="mb-4 flex gap-2 overflow-x-auto pb-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeCategory === 'Toutes'}
-                onClick={() => setActiveCategory('Toutes')}
-                className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
-                  activeCategory === 'Toutes'
-                    ? 'border-sky-600 bg-sky-600 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700'
-                }`}
-              >
-                Tous les rayons
-              </button>
-              {catalog.categories.map((category) => (
-                <button
-                  key={category.slug}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeCategory === category.slug}
-                  onClick={() => setActiveCategory(category.slug)}
-                  className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
-                    activeCategory === category.slug
-                      ? 'border-sky-600 bg-sky-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700'
-                  }`}
-                >
-                  {category.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="mb-6 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:gap-3">
-            <label>
-              <span className="sr-only">Filtrer par catégorie</span>
-              <select
-                value={activeCategory}
-                onChange={(event) => setActiveCategory(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
-              >
-                <option value="Toutes">Toutes catégories</option>
-                {catalog.categories.map((category) => (
-                  <option key={category.slug} value={category.slug}>
-                    {category.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Filtrer par domaine</span>
-              <select
-                value={activeDomain}
-                onChange={(event) => setActiveDomain(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
-              >
-                <option value="Tous">Tous les domaines</option>
-                {domains.map((domain) => (
-                  <option key={domain} value={domain}>
-                    {domain}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Filtrer par marque</span>
-              <select
-                value={activeBrand}
-                onChange={(event) => setActiveBrand(event.target.value)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
-              >
-                <option value="Toutes">Toutes les marques</option>
-                {brands.map((brand) => (
-                  <option key={brand} value={brand}>
-                    {brand}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Filtrer par promotion ou mise en avant</span>
-              <select
-                value={activeFlag}
-                onChange={(event) => setActiveFlag(event.target.value as ProductFlag)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
-              >
-                <option value="all">Tous les produits</option>
-                <option value="promo">Promotions</option>
-                <option value="premium">Premium</option>
-                <option value="new">Nouveautés</option>
-                <option value="flash-sale">Ventes flash</option>
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Trier les produits</span>
-              <select
-                value={priceSort}
-                onChange={(event) => setPriceSort(event.target.value as PriceSort)}
-                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
-              >
-                <option value="featured">Tri par défaut</option>
-                <option value="price-ascending">Prix croissant</option>
-                <option value="price-descending">Prix décroissant</option>
-              </select>
-            </label>
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50">
-              <input
-                type="checkbox"
-                checked={onlyInStock}
-                onChange={(event) => setOnlyInStock(event.target.checked)}
-                className="accent-sky-600"
+            <label className="relative flex-1">
+              <span className="sr-only">Rechercher un produit ou une boutique</span>
+              <Search
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8F671E]"
               />
-              En stock
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Rechercher un produit, une boutique..."
+                className="h-10 w-full rounded-xl border border-[#E6DEC8] bg-[#FAF8F3] pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-[#D4AF37] focus:bg-white"
+              />
             </label>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-50"
-              >
-                <RotateCcw size={14} />
-                Réinitialiser
-              </button>
-            )}
-            <span className="ml-auto hidden items-center gap-1.5 px-2 font-mono text-xs text-slate-500 sm:inline-flex">
-              <SlidersHorizontal size={14} />
-              Prix en FCFA
-            </span>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-label="Filtres rapides">
+              {(
+                [
+                  { id: 'all', label: 'Tous' },
+                  { id: 'premium', label: 'Premium' },
+                  { id: 'promo', label: 'Promos' },
+                  { id: 'new', label: 'Nouveautés' },
+                ] as const
+              ).map((filter) => {
+                const selected = activeFlag === filter.id
+                return (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => {
+                      setActiveFlag(filter.id)
+                      if (filter.id === 'all') setActiveCategory('Toutes')
+                    }}
+                    className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border px-3.5 text-xs font-bold transition ${
+                      selected
+                        ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                        : 'border-[#E6DEC8] bg-[#FAF8F3] text-slate-700 hover:border-[#D4AF37]'
+                    }`}
+                  >
+                    {filter.label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           {catalogError && !isLoading && (
             <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-slate-700">
               <p>{catalogError}</p>
-              {supabase && (
-                <button
-                  type="button"
-                  onClick={() => setCatalogRetryKey((current) => current + 1)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-sky-500 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-                >
-                  Réessayer
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setCatalogRetryKey((current) => current + 1)}
+                className="rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-[#D4AF37]"
+              >
+                Réessayer
+              </button>
             </div>
           )}
 
           {isLoading ? (
-            <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
-              <span className="size-8 animate-spin rounded-full border-2 border-slate-200 border-t-sky-600" />
+            <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-[#E6DEC8] bg-white px-6 py-12 text-center">
+              <span className="size-8 animate-spin rounded-full border-2 border-[#E6DEC8] border-t-[#D4AF37]" />
               <p className="text-sm font-semibold text-slate-800">Chargement du catalogue…</p>
             </div>
           ) : filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
@@ -696,7 +545,7 @@ export default function App() {
               ))}
             </div>
           ) : catalogError && catalog.products.length === 0 ? null : (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
+            <div className="rounded-xl border border-dashed border-[#E6DEC8] bg-white px-6 py-16 text-center">
               <p className="font-semibold text-slate-900">
                 {catalog.products.length === 0
                   ? 'Aucun produit publié pour le moment.'
@@ -704,11 +553,11 @@ export default function App() {
               </p>
               {catalog.products.length > 0 && (
                 <>
-                  <p className="mt-1 text-sm text-slate-500">Ajustez vos filtres ou votre recherche.</p>
+                  <p className="mt-1 text-sm text-slate-500">Ajustez votre filtre ou votre recherche.</p>
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="mt-4 text-sm font-semibold text-sky-700 underline decoration-sky-500 decoration-2 underline-offset-4 hover:text-sky-800"
+                    className="mt-4 text-sm font-semibold text-[#8F671E] underline decoration-[#D4AF37] decoration-2 underline-offset-4 hover:text-[#0B0D10]"
                   >
                     Réinitialiser les filtres
                   </button>
@@ -717,8 +566,20 @@ export default function App() {
             </div>
           )}
         </section>
-      </main>
 
+        {/* Floating quick-access Boutiques button */}
+        <button
+          type="button"
+          onClick={() => navigateTo('boutiques')}
+          aria-label="Accès rapide aux boutiques"
+          className="fixed bottom-5 right-5 z-30 inline-flex h-12 items-center gap-2 rounded-full border border-[#D4AF37] bg-[#0B0D10] px-4 text-xs font-bold text-[#E5C168] shadow-lg transition hover:bg-[#14171D]"
+        >
+          <Store size={16} />
+          Boutiques
+        </button>
+      </main>
+      </>
+      )}
       {selectedProduct && (
         <ProductModal
           key={selectedProduct.id}
@@ -736,8 +597,6 @@ export default function App() {
           onQuantityChange={updateCartQuantity}
           onRemove={(productId) => setCartItems((items) => items.filter((item) => item.product.id !== productId))}
         />
-      )}
-      </>
       )}
       <SiteFooter onNavigate={navigateTo} />
     </div>

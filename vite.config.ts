@@ -22,6 +22,16 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     allowedHosts: true,
+    proxy: {
+      '/api/catalog-bootstrap': {
+        target: 'https://electro-men-six.vercel.app',
+        changeOrigin: true,
+      },
+      '/api/operations': {
+        target: 'https://electro-men-six.vercel.app',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     rollupOptions: {

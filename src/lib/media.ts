@@ -39,17 +39,29 @@ export function isDirectVideoUrl(value: string | null | undefined): string | nul
   }
 }
 
+function appendUploadsVersion(url: string, updatedAt?: string | null): string {
+  const version = updatedAt?.trim()
+  if (!version || !url.includes('/uploads/')) return url
+  const separator = url.includes('?') ? '&' : '?'
+  return `${url}${separator}v=${encodeURIComponent(version)}`
+}
+
 export function getProductImageUrl(
-  product: Pick<Product, 'image' | 'images'> & { image_url?: string | null },
+  product: Pick<Product, 'image' | 'images'> & {
+    image_url?: string | null
+    hasRealPhoto?: boolean
+    updatedAt?: string | null
+  },
 ): string {
+  if (product.hasRealPhoto === false) return ''
   const candidates = [
-    product.image_url,
     product.image,
+    product.image_url,
     Array.isArray(product.images) ? product.images[0] : null,
   ]
   for (const candidate of candidates) {
     const valid = isValidRemoteMediaUrl(candidate)
-    if (valid) return valid
+    if (valid) return appendUploadsVersion(valid, product.updatedAt)
   }
   return ''
 }

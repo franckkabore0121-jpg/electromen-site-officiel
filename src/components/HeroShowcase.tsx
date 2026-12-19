@@ -1,334 +1,219 @@
 import {
-  ArrowDown,
-  ArrowUpRight,
-  CheckCircle2,
-  ExternalLink,
-  FileText,
-  MessageCircle,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Laptop,
   Package,
-  Pause,
-  Play,
-  TrendingUp,
-  XCircle,
+  Zap,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import {
-  OFFICIAL_RULES_META,
-  getOfficialRulesUrl,
-  type OperationsState,
-} from '../lib/investorApi'
-import { getProductImageUrl, isDirectVideoUrl } from '../lib/media'
+import { useEffect, useMemo, useState } from 'react'
+import { getProductImageUrl } from '../lib/media'
 import { usePrefersReducedMotion } from '../lib/useScrollReveal'
-import { createProductOrderUrl } from '../lib/whatsapp'
 import type { Product } from '../types/product'
 
 interface HeroShowcaseProps {
+  products?: Product[]
   featuredProduct: Product | null
   isLoading: boolean
   productCount: number
-  operations?: OperationsState | null
   onInspectProduct: (product: Product) => void
   onExploreCatalog: () => void
-  onOpenInvest?: () => void
 }
 
-const fallbackWhatsappUrl = 'https://wa.me/22650656417'
+function getDomainIcon(product: Product) {
+  const hay = `${product.category} ${product.categoryLabel} ${product.domain}`
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+  if (hay.includes('electrotechnique')) return Zap
+  if (hay.includes('informatique')) return Laptop
+  if (hay.includes('electronique')) return Cpu
+  return Package
+}
 
 export default function HeroShowcase({
+  products = [],
   featuredProduct,
   isLoading,
-  productCount,
-  operations,
   onInspectProduct,
-  onExploreCatalog,
-  onOpenInvest,
 }: HeroShowcaseProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
-  const [isPlaying, setIsPlaying] = useState(!prefersReducedMotion)
-  const [videoFailed, setVideoFailed] = useState(false)
-  const [imageFailed, setImageFailed] = useState(false)
-  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [isPaused, setIsPaused] = useState(false)
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({})
 
-  const directVideoUrl = featuredProduct ? isDirectVideoUrl(featuredProduct.videoUrl) : null
-  const imageUrl = featuredProduct ? getProductImageUrl(featuredProduct) : ''
-  const showVideo = Boolean(directVideoUrl && !videoFailed)
-  const showImage = Boolean(!showVideo && imageUrl && !imageFailed)
-
-  useEffect(() => {
-    setVideoFailed(false)
-    setIsPlaying(!prefersReducedMotion)
-    if (prefersReducedMotion && videoEl && !videoEl.paused) {
-      videoEl.pause()
-    }
-  }, [featuredProduct?.id, directVideoUrl, prefersReducedMotion, videoEl])
+  const slides = useMemo(() => {
+    const flagged = products.filter(
+      (p) => p.isFlashSale || p.isPromo || p.isFeaturedOnHome || p.isPremium,
+    )
+    const source = flagged.length > 0 ? flagged : products
+    if (source.length > 0) return source.slice(0, 6)
+    return featuredProduct ? [featuredProduct] : []
+  }, [products, featuredProduct])
 
   useEffect(() => {
-    setImageFailed(false)
-  }, [featuredProduct?.id, imageUrl])
+    if (activeIndex >= slides.length) setActiveIndex(0)
+  }, [activeIndex, slides.length])
 
-  const isInvestmentsOpen = Boolean(operations?.isInvestmentsOpen)
-  const rulesUrl = operations?.rulesUrl ?? getOfficialRulesUrl()
+  useEffect(() => {
+    if (slides.length <= 1 || isPaused || prefersReducedMotion) return
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % slides.length)
+    }, 4500)
+    return () => window.clearInterval(timer)
+  }, [slides.length, isPaused, prefersReducedMotion])
 
-  const investBanner = onOpenInvest ? (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C89B3C]/45 bg-[#FAF8F3] px-4 py-3 sm:px-5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700 sm:text-sm">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
-            isInvestmentsOpen
-              ? 'border-[#C89B3C] bg-[#0B0D10] text-[#E5C168]'
-              : 'border-[#C89B3C]/40 bg-white text-[#8F671E]'
-          }`}
-        >
-          <span
-            className={`size-1.5 rounded-full ${
-              isInvestmentsOpen ? 'bg-[#E5C168]' : 'bg-[#8F671E]/70'
-            }`}
-          />
-          {operations ? (isInvestmentsOpen ? 'Ouvert' : 'En veille') : 'En veille'}
-        </span>
-        <a
-          href={rulesUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-medium text-[#8F671E] underline decoration-[#C89B3C]/60 underline-offset-4 hover:text-[#0B0D10]"
-        >
-          <FileText size={14} />
-          {OFFICIAL_RULES_META.filename} ({OFFICIAL_RULES_META.pages} p., {OFFICIAL_RULES_META.sizeLabel})
-          <ExternalLink size={12} />
-        </a>
-        <span className="text-xs text-slate-500">
-          Participation soumise au risque de perte, sans garantie absolue.
-        </span>
-      </div>
-      <button
-        type="button"
-        onClick={onOpenInvest}
-        className="inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#C89B3C] bg-[#C89B3C] px-4 text-sm font-semibold text-[#0B0D10] transition hover:bg-[#E5C168] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C89B3C] focus-visible:ring-offset-2"
-      >
-        <TrendingUp size={16} />
-        Investir
-      </button>
-    </div>
-  ) : null
+  const activeSlide = slides[activeIndex] ?? null
 
-  if (!featuredProduct && !isLoading) {
-    return investBanner
+  if (!activeSlide && !isLoading) {
+    return null
   }
-
-  const togglePlayback = () => {
-    if (!videoEl) return
-    if (videoEl.paused) {
-      void videoEl.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
-    } else {
-      videoEl.pause()
-      setIsPlaying(false)
-    }
-  }
-
-  const canOrderFeatured = Boolean(
-    featuredProduct && featuredProduct.inStock && featuredProduct.stock > 0,
-  )
-  const heroSpecs = featuredProduct ? featuredProduct.specs.slice(0, 3) : []
-  const categoryLabel = featuredProduct
-    ? (featuredProduct.categoryLabel || featuredProduct.category || '').trim()
-    : ''
 
   return (
-    <>
-      {investBanner}
-      <section
-        aria-label="Produit vedette"
-        className="mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs sm:mb-10"
+    <section aria-label="Ventes Flash" className="mb-6 sm:mb-8">
+      <div
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onFocus={() => setIsPaused(true)}
+        onBlur={() => setIsPaused(false)}
+        className="relative overflow-hidden rounded-2xl border border-[#D4AF37]/55 bg-[#0B0D10] text-[#FAF8F3]"
       >
-      <div className="grid items-stretch lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <div className="flex flex-col justify-between gap-6 p-6 sm:p-8">
-          <div className="space-y-4">
-            {featuredProduct && (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                {categoryLabel && (
-                  <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-semibold text-sky-700">
-                    {categoryLabel}
-                  </span>
-                )}
-                {featuredProduct.brand && (
-                  <span className="font-semibold uppercase tracking-wide text-slate-600">
-                    {featuredProduct.brand}
-                  </span>
-                )}
-                {featuredProduct.ref && (
-                  <span className="font-mono tabular-nums text-slate-500">
-                    · Réf. {featuredProduct.ref}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {isLoading && !featuredProduct ? (
-              <div className="space-y-3">
-                <div className="h-9 w-3/4 animate-pulse rounded-lg bg-slate-100" />
-                <div className="h-5 w-full max-w-lg animate-pulse rounded-md bg-slate-100" />
-              </div>
-            ) : featuredProduct ? (
-              <>
-                <h2 className="max-w-2xl text-2xl font-bold leading-tight tracking-[-0.025em] text-slate-900 [text-wrap:balance] sm:text-3xl">
-                  {featuredProduct.name}
-                </h2>
-                {featuredProduct.description && (
-                  <p className="line-clamp-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-[15px]">
-                    {featuredProduct.description}
-                  </p>
-                )}
-              </>
-            ) : null}
-
-            {heroSpecs.length > 0 && (
-              <dl className="grid max-w-xl grid-cols-1 gap-3 border-y border-slate-100 py-3.5 sm:grid-cols-3">
-                {heroSpecs.map((spec, index) => (
-                  <div key={`${spec.key}-${index}`} className="min-w-0">
-                    <dt className="truncate text-[11px] font-medium text-slate-500">
-                      {spec.key}
-                    </dt>
-                    <dd className="mt-0.5 truncate text-sm font-semibold tabular-nums text-slate-900">
-                      {spec.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+        {isLoading && slides.length === 0 ? (
+          <div className="flex h-60 items-center justify-center sm:h-72">
+            <span className="size-8 animate-spin rounded-full border-2 border-[#C89B3C]/30 border-t-[#E5C168]" />
           </div>
+        ) : (
+          <div className="relative h-64 sm:h-72 lg:h-80">
+            {slides.map((product, index) => {
+              const isActive = index === activeIndex
+              const imageUrl = getProductImageUrl(product)
+              const showImage = Boolean(imageUrl && !failedImages[product.id])
+              const DomainIcon = getDomainIcon(product)
 
-          {featuredProduct && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                {featuredProduct.price > 0 && (
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl">
-                      {featuredProduct.price.toLocaleString('fr-FR')}{' '}
-                      <span className="text-sm font-semibold text-slate-500">FCFA</span>
-                    </span>
-                    {featuredProduct.oldPrice !== null &&
-                      featuredProduct.oldPrice > featuredProduct.price && (
-                        <span className="text-sm font-medium tabular-nums text-slate-400 line-through">
-                          {featuredProduct.oldPrice.toLocaleString('fr-FR')} FCFA
-                        </span>
-                      )}
-                  </div>
-                )}
-
-                <span
-                  className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${
-                    canOrderFeatured ? 'text-emerald-700' : 'text-slate-500'
+              return (
+                <div
+                  key={product.id}
+                  aria-hidden={!isActive}
+                  className={`absolute inset-0 grid grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] items-center gap-4 p-5 sm:gap-8 sm:p-8 ${
+                    prefersReducedMotion
+                      ? isActive
+                        ? 'opacity-100'
+                        : 'pointer-events-none opacity-0'
+                      : `transition-opacity duration-700 ease-in-out ${
+                          isActive ? 'opacity-100' : 'pointer-events-none opacity-0'
+                        }`
                   }`}
                 >
-                  {canOrderFeatured ? (
-                    <>
-                      <CheckCircle2 size={15} />
-                      En stock ({featuredProduct.stock})
-                    </>
-                  ) : (
-                    <>
-                      <XCircle size={15} />
-                      Rupture de stock
-                    </>
-                  )}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <a
-                  href={
-                    canOrderFeatured
-                      ? createProductOrderUrl(featuredProduct)
-                      : fallbackWhatsappUrl
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-                >
-                  <MessageCircle size={16} />
-                  Commander sur WhatsApp
-                </a>
-
-                <button
-                  type="button"
-                  onClick={() => onInspectProduct(featuredProduct)}
-                  className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-900 transition-[border-color,color,background-color,transform] duration-150 hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-                >
-                  Voir la fiche
-                  <ArrowUpRight size={16} />
-                </button>
-
-                {productCount > 1 && (
                   <button
                     type="button"
-                    onClick={onExploreCatalog}
-                    className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap px-3 text-sm font-semibold text-sky-700 transition-colors hover:text-sky-800 focus-visible:outline-none focus-visible:underline"
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => onInspectProduct(product)}
+                    className="flex min-w-0 flex-col items-start text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C168]"
                   >
-                    Catalogue ({productCount})
-                    <ArrowDown size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/60 bg-[#D4AF37]/15 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#E5C168] sm:text-[11px]">
+                      <Zap size={12} className="text-[#E5C168]" />
+                      Ventes Flash
+                    </span>
 
-        <div className="group relative flex min-h-[260px] items-center justify-center overflow-hidden border-t border-slate-200 bg-white p-6 sm:min-h-[320px] sm:p-8 lg:border-l lg:border-t-0">
-          {isLoading && !featuredProduct ? (
-            <div className="flex flex-col items-center gap-3 text-slate-500">
-              <span className="size-7 animate-spin rounded-full border-2 border-slate-200 border-t-sky-500" />
-              <span className="text-xs font-medium">Chargement…</span>
-            </div>
-          ) : showVideo && directVideoUrl ? (
-            <>
-              <video
-                ref={setVideoEl}
-                src={directVideoUrl}
-                poster={imageUrl || undefined}
-                autoPlay={!prefersReducedMotion}
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                onPlay={() => setIsPlaying(true)}
-                onPause={() => setIsPlaying(false)}
-                onError={() => setVideoFailed(true)}
-                className="max-h-[360px] w-full rounded-lg bg-white object-contain"
-              />
-              <button
-                type="button"
-                onClick={togglePlayback}
-                aria-label={
-                  isPlaying
-                    ? 'Mettre la vidéo de présentation en pause'
-                    : 'Lire la vidéo de présentation'
-                }
-                className="absolute bottom-4 right-4 z-10 inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-900 shadow-xs transition-[border-color,color,transform] duration-150 hover:border-sky-500 hover:text-sky-700 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-              >
-                {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-              </button>
-            </>
-          ) : showImage && featuredProduct ? (
-            <img
-              src={imageUrl}
-              alt={featuredProduct.name}
-              loading="eager"
-              decoding="sync"
-              referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
-              className="h-auto max-h-[360px] w-auto max-w-full transform-gpu select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-            />
-          ) : featuredProduct ? (
-            <div className="flex flex-col items-center justify-center gap-2 text-center text-slate-400">
-              <span className="flex size-14 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
-                <Package size={28} strokeWidth={1.5} />
-              </span>
-              <span className="text-xs font-medium text-slate-500">Visuel non disponible</span>
-            </div>
-          ) : null}
-        </div>
+                    <h2 className="mt-3 line-clamp-2 text-lg font-bold leading-snug text-white sm:text-2xl lg:text-3xl">
+                      {product.name}
+                    </h2>
+
+                    {product.categoryLabel && (
+                      <p className="mt-1 text-xs font-medium text-[#E5C168]/90">
+                        {product.categoryLabel}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-baseline gap-2.5 sm:mt-4">
+                      <span className="font-mono text-xl font-bold tabular-nums text-[#E5C168] sm:text-2xl">
+                        {product.price > 0
+                          ? `${product.price.toLocaleString('fr-FR')} FCFA`
+                          : 'Sur devis'}
+                      </span>
+                      {product.oldPrice !== null && product.oldPrice > product.price && (
+                        <span className="font-mono text-xs tabular-nums text-[#FAF8F3]/45 line-through sm:text-sm">
+                          {product.oldPrice.toLocaleString('fr-FR')} FCFA
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="mt-4 inline-flex h-9 items-center rounded-lg border border-[#D4AF37] bg-[#D4AF37] px-4 text-xs font-bold text-[#0B0D10] transition hover:bg-[#E5C168]">
+                      Voir l’offre
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => onInspectProduct(product)}
+                    aria-label={`Ouvrir ${product.name}`}
+                    className="flex h-full max-h-56 w-full items-center justify-center overflow-hidden rounded-xl border border-[#D4AF37]/35 bg-white p-3 sm:max-h-60 sm:p-4"
+                  >
+                    {showImage ? (
+                      <img
+                        src={imageUrl}
+                        alt={product.name}
+                        loading={index === 0 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedImages((prev) => ({ ...prev, [product.id]: true }))
+                        }
+                        className="size-full select-none object-contain transition-transform duration-300 ease-out hover:scale-105"
+                      />
+                    ) : (
+                      <span className="flex size-full flex-col items-center justify-center gap-2 rounded-lg bg-[#14171D] text-[#E5C168]">
+                        <DomainIcon size={32} strokeWidth={1.6} />
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider">
+                          {product.categoryLabel || 'ELECTRO-MEN'}
+                        </span>
+                      </span>
+                    )}
+                  </button>
+                </div>
+              )
+            })}
+
+            {slides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIndex((current) => (current - 1 + slides.length) % slides.length)
+                  }
+                  aria-label="Produit précédent"
+                  className="absolute left-2 top-1/2 z-10 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#D4AF37]/50 bg-[#0B0D10]/85 text-[#E5C168] transition hover:bg-[#14171D]"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveIndex((current) => (current + 1) % slides.length)}
+                  aria-label="Produit suivant"
+                  className="absolute right-2 top-1/2 z-10 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#D4AF37]/50 bg-[#0B0D10]/85 text-[#E5C168] transition hover:bg-[#14171D]"
+                >
+                  <ChevronRight size={16} />
+                </button>
+
+                <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
+                  {slides.map((slide, idx) => (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      onClick={() => setActiveIndex(idx)}
+                      aria-label={`Aller à l’offre ${idx + 1}`}
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === activeIndex ? 'w-6 bg-[#E5C168]' : 'w-1.5 bg-[#FAF8F3]/35 hover:bg-[#FAF8F3]/60'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </section>
-    </>
   )
 }

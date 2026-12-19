@@ -1,5 +1,6 @@
 import { MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { submitCartOrderKeepalive } from '../lib/investorApi'
 import type { CartItem } from '../types/product'
 
 const whatsappNumber = '22650656417'
@@ -56,13 +57,29 @@ export default function CartDrawer({
     setIsSubmitting(true)
     try {
       const orderCode = await onCheckout(customer)
+      void submitCartOrderKeepalive({
+        orderCode,
+        customerName: customer.customer_name.trim(),
+        customerPhone: customer.customer_phone.trim(),
+        address: customer.city.trim(),
+        deliveryMode: customer.delivery_mode,
+        items: items.map(({ product, quantity }) => ({
+          ref: product.ref || product.id,
+          name: product.name,
+          quantity,
+          priceFcfa: product.price,
+        })),
+        totalFcfa: total,
+      }).catch(() => {
+        // Non-blocking keepalive mirror to ELECTRO-MEN API.
+      })
       const message = [
         'Bonjour ELECTRO-MEN, ma commande est enregistrée :',
         `Code : ${orderCode}`,
         `Client : ${customer.customer_name.trim()}`,
         `Téléphone : ${customer.customer_phone.trim()}`,
         `Quartier / adresse de livraison (Ouagadougou) : ${customer.city.trim()}`,
-        `Mode : ${customer.delivery_mode === 'pickup' ? 'Retrait' : 'Livraison'}`,
+        `Mode : ${customer.delivery_mode === 'pickup' ? 'Retrait' : 'Livraison — À négocier avec le vendeur'}`,
         'Récapitulatif de la commande :',
         ...items.map(({ product, quantity }) =>
           [
@@ -270,7 +287,7 @@ export default function CartDrawer({
                   className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
                 >
                   <option value="pickup">Retrait</option>
-                  <option value="delivery">Livraison</option>
+                  <option value="delivery">Livraison (À négocier avec le vendeur)</option>
                 </select>
               </div>
               {checkoutError && <p role="alert" className="mt-3 text-sm text-red-600">{checkoutError}</p>}

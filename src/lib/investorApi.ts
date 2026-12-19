@@ -1,9 +1,18 @@
+import type { Product } from '../types/product'
+import { mapProduct } from './supabase'
+
 export const OFFICIAL_RULES_FILE = 'Note_Regle_f4d3053f.pdf'
 export const OFFICIAL_RULES_META = {
   filename: OFFICIAL_RULES_FILE,
   pages: 11,
   sizeLabel: '~178 Ko',
   baseSharePriceFcfa: 2500,
+}
+
+export const WALLET_LIMITS = {
+  minAmountFcfa: 500,
+  maxTransactionFcfa: 5_000_000,
+  maxWalletBalanceFcfa: 50_000_000,
 }
 
 export const OFFICIAL_CLAUSE_VERSION = 'Note_Regle_f4d3053f-v1'
@@ -13,6 +22,24 @@ export const OFFICIAL_CLAUSE_TEXT = [
   'En acceptant cette clause, je reconnais avoir lu et accepté les règles officielles.',
 ].join('\n\n')
 
+export interface InvestmentOffer {
+  id: string
+  title: string
+  sector: string
+  description: string
+  sharePriceFcfa: number
+  availableShares: number | null
+  status: 'open' | 'closed' | 'suspended'
+}
+
+export interface ActivityMedia {
+  id: string
+  title: string
+  summary: string
+  date: string | null
+  imageUrl: string | null
+}
+
 export interface OperationsState {
   isInvestmentsOpen: boolean
   statusLabel: string
@@ -21,6 +48,16 @@ export interface OperationsState {
   rulesUrl: string
   message: string | null
   updatedAt: string | null
+  offers: InvestmentOffer[]
+  activities: ActivityMedia[]
+}
+
+export function areInvestmentsAvailable(operations: OperationsState | null): boolean {
+  if (!operations || !operations.isInvestmentsOpen) return false
+  if (operations.offers.length > 0) {
+    return operations.offers.some((offer) => offer.status === 'open')
+  }
+  return true
 }
 
 export interface InvestorProfile {
@@ -60,15 +97,26 @@ export interface FundRequestRecord {
 export interface ClauseAcceptance {
   id: string
   clauseVersion: string
-  clauseHash: string
+  clauseDigest: string
   acceptedAt: string
 }
 
 export interface ShareSubscription {
   id: string
+  offerId?: string | null
+  offerTitle?: string | null
   shares: number
   unitPriceFcfa: number
   totalFcfa: number
+  status: string
+  createdAt: string | null
+}
+
+export interface InvestorMessage {
+  id: string
+  subject: string
+  content: string
+  kind: 'message' | 'custom_order'
   status: string
   createdAt: string | null
 }
@@ -169,6 +217,13 @@ function readBoolean(obj: Record<string, unknown>, ...keys: string[]): boolean |
   return null
 }
 
+function mapOfferStatus(raw: string): InvestmentOffer['status'] {
+  const value = raw.toLowerCase()
+  if (value.includes('clos') || value.includes('clot') || value.includes('ferm')) return 'closed'
+  if (value.includes('susp') || value.includes('pause') || value.includes('veille')) return 'suspended'
+  return 'open'
+}
+
 async function apiRequest<T = unknown>(
   path: string,
   options: {
@@ -176,6 +231,7 @@ async function apiRequest<T = unknown>(
     body?: Record<string, unknown>
     auth?: boolean
     idempotent?: boolean
+    keepalive?: boolean
     signal?: AbortSignal
   } = {},
 ): Promise<T> {
@@ -194,6 +250,7 @@ async function apiRequest<T = unknown>(
     method: options.method ?? 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    keepalive: options.keepalive,
     signal: options.signal,
   })
 
@@ -253,6 +310,32 @@ function mapSession(payload: unknown): InvestorSession {
   }
 }
 
+export async function submitCartOrderKeepalive(payload: {
+  orderCode: string
+  customerName: string
+  customerPhone: string
+  address: string
+  deliveryMode: 'pickup' | 'delivery'
+  items: Array<{ ref: string; name: string; quantity: number; priceFcfa: number }>
+  totalFcfa: number
+}): Promise<void> {
+  await apiRequest('/api/cart-orders', {
+    method: 'POST',
+    idempotent: true,
+    keepalive: true,
+    body: {
+      orderCode: payload.orderCode,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      address: payload.address,
+      deliveryMode: payload.deliveryMode,
+      deliveryNote: 'À négocier avec le vendeur',
+      items: payload.items,
+      totalFcfa: payload.totalFcfa,
+    },
+  })
+}
+
 export async function fetchOperations(signal?: AbortSignal): Promise<OperationsState> {
   const payload = await apiRequest<unknown>('/api/operations', { signal })
   const root = asRecord(payload)
@@ -272,7 +355,13 @@ export async function fetchOperations(signal?: AbortSignal): Promise<OperationsS
     'is_open',
     'open',
   )
-  const stateStr = readString(data, 'status', 'investmentStatus', 'investment_status', 'state').toLowerCase()
+  const stateStr = readString(
+    data,
+    'status',
+    'investmentStatus',
+    'investment_status',
+    'state',
+  ).toLowerCase()
   const isInvestmentsOpen =
     boolOpen !== null
       ? boolOpen
@@ -291,6 +380,42 @@ export async function fetchOperations(signal?: AbortSignal): Promise<OperationsS
       ? rawRulesUrl
       : getOfficialRulesUrl()
 
+  const rawOffers = Array.isArray(data.offers)
+    ? data.offers
+    : Array.isArray(root.offers)
+      ? root.offers
+      : []
+  const offers: InvestmentOffer[] = rawOffers.map((item, index) => {
+    const r = asRecord(item)
+    const avail = r.availableShares ?? r.available_shares
+    return {
+      id: readString(r, 'id') || `offer-${index}`,
+      title: readString(r, 'title', 'name') || 'Offre d’investissement',
+      sector: readString(r, 'sector', 'category') || 'Général',
+      description: readString(r, 'description', 'summary'),
+      sharePriceFcfa: readNumber(r, sharePrice, 'sharePriceFcfa', 'share_price_fcfa', 'unitPriceFcfa'),
+      availableShares: typeof avail === 'number' && Number.isFinite(avail) ? Math.max(0, Math.trunc(avail)) : null,
+      status: mapOfferStatus(readString(r, 'status', 'state') || (isInvestmentsOpen ? 'open' : 'closed')),
+    }
+  })
+
+  const rawActivities = Array.isArray(data.activities)
+    ? data.activities
+    : Array.isArray(root.activities)
+      ? root.activities
+      : []
+  const activities: ActivityMedia[] = rawActivities.map((item, index) => {
+    const r = asRecord(item)
+    const img = readNullableString(r, 'imageUrl', 'image_url', 'image', 'coverUrl')
+    return {
+      id: readString(r, 'id') || `act-${index}`,
+      title: readString(r, 'title', 'name') || 'Activité',
+      summary: readString(r, 'summary', 'description'),
+      date: readNullableString(r, 'date', 'createdAt', 'created_at'),
+      imageUrl: img && (img.startsWith('http://') || img.startsWith('https://')) ? img : null,
+    }
+  })
+
   return {
     isInvestmentsOpen,
     statusLabel: isInvestmentsOpen ? 'Ouvert' : 'En veille',
@@ -299,7 +424,79 @@ export async function fetchOperations(signal?: AbortSignal): Promise<OperationsS
     rulesUrl,
     message: readNullableString(data, 'message', 'notice', 'note'),
     updatedAt: readNullableString(data, 'updatedAt', 'updated_at'),
+    offers,
+    activities,
   }
+}
+
+function extractProductRows(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) {
+    return payload.filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+    )
+  }
+  const root = asRecord(payload)
+  const data = asRecord(root.data)
+  const catalog = asRecord(root.catalog)
+  const candidates = [
+    root.products,
+    data.products,
+    catalog.products,
+    root.items,
+    data.items,
+  ]
+  for (const list of candidates) {
+    if (Array.isArray(list)) {
+      return list.filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+      )
+    }
+  }
+  return []
+}
+
+async function fetchJsonCandidate(url: string, signal?: AbortSignal): Promise<unknown> {
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (!response.ok) {
+    throw new Error(`Erreur serveur (${response.status}).`)
+  }
+  return (await response.json()) as unknown
+}
+
+export async function fetchCatalogProducts(signal?: AbortSignal): Promise<Product[]> {
+  const endpoints = import.meta.env.DEV
+    ? ['/api/catalog-bootstrap', '/api/operations']
+    : [
+        `${API_BASE_URL}/api/catalog-bootstrap`,
+        `${API_BASE_URL}/api/operations`,
+      ]
+
+  for (const url of endpoints) {
+    try {
+      const payload = await fetchJsonCandidate(url, signal)
+      const rows = extractProductRows(payload)
+      const mapped = rows
+        .map(mapProduct)
+        .filter(
+          (product) =>
+            product.id.length > 0 &&
+            product.name.trim().length > 0 &&
+            product.isPublished &&
+            !product.isDraft &&
+            product.publishedOnWebsite,
+        )
+      if (mapped.length > 0) return mapped
+    } catch (error) {
+      if (signal?.aborted) throw error
+      // Try next catalog endpoint.
+    }
+  }
+
+  return []
 }
 
 export async function registerInvestor(input: {
@@ -365,7 +562,7 @@ export async function requestPasswordReset(email: string): Promise<string> {
     method: 'POST',
     body: { email: email.trim().toLowerCase() },
   })
-  return readString(asRecord(payload), 'message') || 'Code de vérification envoyé.'
+  return readString(asRecord(payload), 'message') || 'Code à 6 chiffres envoyé.'
 }
 
 export async function verifyPasswordResetOtp(input: {
@@ -383,14 +580,14 @@ export async function verifyPasswordResetOtp(input: {
   const rec = asRecord(payload)
   return {
     resetToken: readNullableString(rec, 'resetToken', 'reset_token', 'token'),
-    message: readString(rec, 'message') || 'Code vérifié.',
+    message: readString(rec, 'message') || 'Code OTP vérifié.',
   }
 }
 
 export async function confirmPasswordReset(input: {
   email: string
   otp: string
-  resetToken?: string | null
+  resetToken: string | null
   newPassword: string
 }): Promise<string> {
   const payload = await apiRequest<unknown>('/api/investor/password-reset/confirm', {
@@ -405,7 +602,7 @@ export async function confirmPasswordReset(input: {
       new_password: input.newPassword,
     },
   })
-  return readString(asRecord(payload), 'message') || 'Mot de passe mis à jour.'
+  return readString(asRecord(payload), 'message') || 'Mot de passe réinitialisé.'
 }
 
 export async function lookupInvestorStatus(idOrEmail: string): Promise<InvestorStatusLookup> {
@@ -467,7 +664,7 @@ export async function fetchClauseAcceptances(): Promise<ClauseAcceptance[]> {
     return {
       id: readString(r, 'id'),
       clauseVersion: readString(r, 'clauseVersion', 'clause_version', 'version'),
-      clauseHash: readString(r, 'clauseHash', 'clause_hash', 'sha256', 'digest'),
+      clauseDigest: readString(r, 'clauseDigest', 'clause_digest', 'clauseHash', 'clause_hash', 'sha256'),
       acceptedAt: readString(r, 'acceptedAt', 'accepted_at', 'createdAt', 'created_at'),
     }
   })
@@ -477,7 +674,7 @@ export async function acceptOfficialClause(
   clauseVersion = OFFICIAL_CLAUSE_VERSION,
   clauseText = OFFICIAL_CLAUSE_TEXT,
 ): Promise<ClauseAcceptance> {
-  const clauseHash = await computeSha256Hex(clauseText)
+  const clauseDigest = await computeSha256Hex(clauseText)
   const payload = await apiRequest<unknown>('/api/investor/clause-acceptances', {
     method: 'POST',
     auth: true,
@@ -485,18 +682,19 @@ export async function acceptOfficialClause(
     body: {
       clauseVersion,
       clause_version: clauseVersion,
-      clauseHash,
-      clause_hash: clauseHash,
-      sha256: clauseHash,
+      clauseDigest,
+      clause_digest: clauseDigest,
+      clauseHash: clauseDigest,
+      sha256: clauseDigest,
       documentName: OFFICIAL_RULES_FILE,
     },
   })
   const root = asRecord(payload)
   const data = Object.keys(asRecord(root.acceptance)).length > 0 ? asRecord(root.acceptance) : root
   return {
-    id: readString(data, 'id') || clauseHash.slice(0, 12),
+    id: readString(data, 'id') || clauseDigest.slice(0, 12),
     clauseVersion: readString(data, 'clauseVersion', 'clause_version') || clauseVersion,
-    clauseHash: readString(data, 'clauseHash', 'clause_hash', 'sha256') || clauseHash,
+    clauseDigest: readString(data, 'clauseDigest', 'clause_digest', 'clauseHash', 'sha256') || clauseDigest,
     acceptedAt:
       readString(data, 'acceptedAt', 'accepted_at', 'createdAt', 'created_at') ||
       new Date().toISOString(),
@@ -524,18 +722,23 @@ export async function fetchShareSubscriptions(): Promise<ShareSubscription[]> {
     )
     return {
       id: readString(r, 'id'),
+      offerId: readNullableString(r, 'offerId', 'offer_id'),
+      offerTitle: readNullableString(r, 'offerTitle', 'offer_title'),
       shares,
       unitPriceFcfa,
       totalFcfa: readNumber(r, shares * unitPriceFcfa, 'totalFcfa', 'total_fcfa', 'amountFcfa'),
-      status: readString(r, 'status') || 'pending',
+      status: readString(r, 'status') || 'pending_payment',
       createdAt: readNullableString(r, 'createdAt', 'created_at'),
     }
   })
 }
 
 export async function subscribeShares(input: {
+  offerId?: string
   shares: number
   unitPriceFcfa: number
+  paymentMethod?: 'wallet' | 'mobile_money'
+  paymentReference?: string
 }): Promise<ShareSubscription> {
   const shares = Math.max(1, Math.trunc(input.shares))
   const totalFcfa = shares * input.unitPriceFcfa
@@ -544,22 +747,27 @@ export async function subscribeShares(input: {
     auth: true,
     idempotent: true,
     body: {
+      offerId: input.offerId || undefined,
+      offer_id: input.offerId || undefined,
       shares,
       quantity: shares,
       unitPriceFcfa: input.unitPriceFcfa,
       unit_price_fcfa: input.unitPriceFcfa,
       totalFcfa,
       total_fcfa: totalFcfa,
+      paymentMethod: input.paymentMethod || 'wallet',
+      paymentReference: input.paymentReference?.trim() || undefined,
     },
   })
   const root = asRecord(payload)
   const data = Object.keys(asRecord(root.subscription)).length > 0 ? asRecord(root.subscription) : root
   return {
     id: readString(data, 'id') || createIdempotencyKey(),
+    offerId: input.offerId ?? null,
     shares: Math.max(1, Math.trunc(readNumber(data, shares, 'shares', 'quantity'))),
     unitPriceFcfa: readNumber(data, input.unitPriceFcfa, 'unitPriceFcfa', 'unit_price_fcfa'),
     totalFcfa: readNumber(data, totalFcfa, 'totalFcfa', 'total_fcfa'),
-    status: readString(data, 'status') || 'pending',
+    status: readString(data, 'status') || 'pending_payment',
     createdAt: readNullableString(data, 'createdAt', 'created_at'),
   }
 }
@@ -594,5 +802,55 @@ export async function submitFundRequest(input: {
     reference: readString(data, 'reference') || input.reference,
     status: readString(data, 'status') || 'pending',
     createdAt: readNullableString(data, 'createdAt', 'created_at'),
+  }
+}
+
+export async function fetchMessages(): Promise<InvestorMessage[]> {
+  const payload = await apiRequest<unknown>('/api/messages', { auth: true })
+  const root = asRecord(payload)
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(root.messages)
+      ? root.messages
+      : Array.isArray(root.data)
+        ? root.data
+        : []
+  return list.map((item, idx) => {
+    const r = asRecord(item)
+    return {
+      id: readString(r, 'id') || `msg-${idx}`,
+      subject: readString(r, 'subject', 'title') || 'Message',
+      content: readString(r, 'content', 'body', 'message'),
+      kind: readString(r, 'kind', 'type') === 'custom_order' ? 'custom_order' : 'message',
+      status: readString(r, 'status') || 'pending',
+      createdAt: readNullableString(r, 'createdAt', 'created_at'),
+    }
+  })
+}
+
+export async function sendMessage(input: {
+  subject: string
+  content: string
+  kind: 'message' | 'custom_order'
+}): Promise<InvestorMessage> {
+  const payload = await apiRequest<unknown>('/api/messages', {
+    method: 'POST',
+    auth: true,
+    idempotent: true,
+    body: {
+      subject: input.subject.trim(),
+      content: input.content.trim(),
+      kind: input.kind,
+    },
+  })
+  const root = asRecord(payload)
+  const data = Object.keys(asRecord(root.message)).length > 0 ? asRecord(root.message) : root
+  return {
+    id: readString(data, 'id') || createIdempotencyKey(),
+    subject: readString(data, 'subject') || input.subject.trim(),
+    content: readString(data, 'content', 'message') || input.content.trim(),
+    kind: input.kind,
+    status: readString(data, 'status') || 'pending',
+    createdAt: readNullableString(data, 'createdAt', 'created_at') || new Date().toISOString(),
   }
 }

@@ -15,6 +15,7 @@ interface HeaderProps {
   search: string
   searchResultCount: number
   cartCount: number
+  hideInvestmentsNav?: boolean
   onSearchChange: (search: string) => void
   onCartClick: () => void
 }
@@ -57,12 +58,16 @@ export default function Header({
   search,
   searchResultCount,
   cartCount,
+  hideInvestmentsNav = false,
   onSearchChange,
   onCartClick,
 }: HeaderProps) {
+  const visibleNavigation = hideInvestmentsNav
+    ? navigation.filter((item) => item.page !== 'investissement')
+    : navigation
   const normalizedSearch = search.trim().toLocaleLowerCase('fr')
   const matchingSpaces = normalizedSearch
-    ? navigation.filter(({ label, keywords }) =>
+    ? visibleNavigation.filter(({ label, keywords }) =>
         `${label} ${keywords}`.toLocaleLowerCase('fr').includes(normalizedSearch),
       )
     : []
@@ -92,59 +97,61 @@ export default function Header({
           </span>
         </button>
 
-        <div className="order-3 relative w-full lg:order-2 lg:ml-4 lg:min-w-48 lg:flex-1">
-          <label className="relative block">
-            <Search
-              size={17}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Rechercher une référence (SKU), marque ou produit"
-              aria-label="Rechercher dans le catalogue"
-              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
-            />
-          </label>
-          {normalizedSearch && (
-            <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-              <button
-                type="button"
-                onClick={() => onNavigate('accueil')}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-slate-50"
-              >
-                <span className="font-medium text-slate-900">Voir le catalogue</span>
-                <span className="font-mono text-xs tabular-nums text-slate-500">
-                  {searchResultCount} {searchResultCount === 1 ? 'produit' : 'produits'}
-                </span>
-              </button>
-              {matchingSpaces
-                .filter(({ page }) => page !== 'accueil')
-                .map(({ page, label, icon: Icon }) => (
-                  <button
-                    key={page}
-                    type="button"
-                    onClick={() => {
-                      onSearchChange('')
-                      onNavigate(page)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
-                  >
-                    <Icon size={16} className="text-sky-600" />
-                    {label}
-                  </button>
-                ))}
-            </div>
-          )}
-        </div>
+        {currentPage !== 'boutiques' && (
+          <div className="order-3 relative w-full lg:order-2 lg:ml-4 lg:min-w-48 lg:flex-1">
+            <label className="relative block">
+              <Search
+                size={17}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Rechercher une référence (SKU), marque ou produit"
+                aria-label="Rechercher dans le catalogue"
+                className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
+              />
+            </label>
+            {normalizedSearch && (
+              <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('accueil')}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-slate-50"
+                >
+                  <span className="font-medium text-slate-900">Voir le catalogue</span>
+                  <span className="font-mono text-xs tabular-nums text-slate-500">
+                    {searchResultCount} {searchResultCount === 1 ? 'produit' : 'produits'}
+                  </span>
+                </button>
+                {matchingSpaces
+                  .filter(({ page }) => page !== 'accueil')
+                  .map(({ page, label, icon: Icon }) => (
+                    <button
+                      key={page}
+                      type="button"
+                      onClick={() => {
+                        onSearchChange('')
+                        onNavigate(page)
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
+                    >
+                      <Icon size={16} className="text-sky-600" />
+                      {label}
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <nav
           className="order-4 -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-slate-100 px-4 py-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:order-3 lg:mx-0 lg:w-auto lg:shrink-0 lg:border-0 lg:px-0 lg:py-0"
           aria-label="Navigation principale"
         >
           <ul className="flex min-w-max items-center gap-1">
-            {navigation.map(({ page, label, icon: Icon }) => (
+            {visibleNavigation.map(({ page, label, icon: Icon }) => (
               <li key={page} className="shrink-0">
                 <a
                   href={`#${page}`}
