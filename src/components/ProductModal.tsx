@@ -101,6 +101,12 @@ export default function ProductModal({
           const nextInStock = payload.new.inStock ?? payload.new.in_stock
           if (typeof nextInStock === 'boolean') {
             setIsMarkedInStock(nextInStock)
+          } else if (
+            typeof nextStock === 'number' &&
+            Number.isInteger(nextStock) &&
+            nextStock >= 0
+          ) {
+            setIsMarkedInStock(nextStock > 0)
           }
         },
       )

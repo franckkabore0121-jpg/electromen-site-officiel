@@ -184,9 +184,27 @@ function mapDetails(value: unknown): string[] {
   })
 }
 
+function pickIdString(row: ProductRow, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = row[key]
+    if (typeof value === 'string') {
+      const normalized = value.trim()
+      if (normalized.length > 0) return normalized
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      return String(value)
+    }
+  }
+  return ''
+}
+
 export function mapProduct(row: ProductRow): Product {
+  const id = pickIdString(row, 'id')
+  const ref = pickIdString(row, 'ref', 'sku', 'id')
   const stock = Math.max(0, Math.trunc(pickNumber(row, 0, 'stock')))
-  const images = stringArray(pickValue(row, 'images'))
+  const rawImages = stringArray(pickValue(row, 'images'))
+  const directImage = pickString(row, 'image', 'image_url')
+  const image = directImage || rawImages[0] || ''
+  const images = rawImages.length > 0 ? rawImages : image ? [image] : []
   const rawSpecsValue = pickValue(row, 'specs')
   const rawDetailsValue = pickValue(row, 'details')
   const rawSpecs = mapSpecs(rawSpecsValue)
@@ -199,30 +217,39 @@ export function mapProduct(row: ProductRow): Product {
         ? []
         : mapDetails(rawDetailsValue)
   const homeOrder = pickNullableNumber(row, 'homeOrder', 'home_order')
+  const category = pickString(row, 'category') || 'electronique'
+  const categoryLabel =
+    pickString(row, 'categoryLabel', 'category_label', 'category') || 'Électronique'
+  const domain = pickString(row, 'domain', 'category') || 'electronique'
 
   return {
-    id: pickString(row, 'id'),
-    ref: pickString(row, 'ref'),
+    id,
+    ref,
     name: pickString(row, 'name'),
     brand: pickNullableString(row, 'brand'),
-    category: pickString(row, 'category'),
-    categoryLabel: pickString(row, 'categoryLabel', 'category_label'),
-    domain: pickString(row, 'domain'),
+    category,
+    categoryLabel,
+    domain,
     subGroup: pickNullableString(row, 'subGroup', 'sub_group'),
     subGroupLabel: pickNullableString(row, 'subGroupLabel', 'sub_group_label'),
-    price: Math.max(0, pickNumber(row, 0, 'price')),
+    price: Math.max(0, pickNumber(row, 0, 'price', 'price_fcfa')),
     oldPrice: pickNullableNumber(row, 'oldPrice', 'old_price'),
-    image: pickNullableString(row, 'image') ?? images[0] ?? '',
-    hasRealPhoto: pickBoolean(row, false, 'hasRealPhoto', 'has_real_photo'),
-    description: pickString(row, 'description'),
+    image,
+    hasRealPhoto: pickBoolean(
+      row,
+      directImage.length > 0,
+      'hasRealPhoto',
+      'has_real_photo',
+    ),
+    description: pickString(row, 'description', 'short_description'),
     details,
     specs,
     stock,
-    inStock: pickBoolean(row, false, 'inStock', 'in_stock'),
+    inStock: pickBoolean(row, stock > 0, 'inStock', 'in_stock'),
     stockStatus: pickString(row, 'stockStatus', 'stock_status'),
     videoUrl: pickNullableString(row, 'videoUrl', 'video_url'),
-    isPublished: pickBoolean(row, false, 'isPublished', 'is_published'),
-    isDraft: pickBoolean(row, false, 'isDraft', 'is_draft'),
+    isPublished: pickBoolean(row, true, 'isPublished', 'is_published', 'is_active'),
+    isDraft: pickBoolean(row, row.is_active === false, 'isDraft', 'is_draft'),
     isFeaturedOnHome: pickBoolean(row, false, 'isFeaturedOnHome', 'is_featured_on_home'),
     isPremium: pickBoolean(row, false, 'isPremium', 'is_premium'),
     isPromo: pickBoolean(row, false, 'isPromo', 'is_promo'),
@@ -251,7 +278,13 @@ export function mapProduct(row: ProductRow): Product {
       'flash_sale_discount_percent',
     ),
     publishedOnMobile: pickBoolean(row, false, 'publishedOnMobile', 'published_on_mobile'),
-    publishedOnWebsite: pickBoolean(row, false, 'publishedOnWebsite', 'published_on_website'),
+    publishedOnWebsite: pickBoolean(
+      row,
+      true,
+      'publishedOnWebsite',
+      'published_on_website',
+      'is_active',
+    ),
   }
 }
 
@@ -265,11 +298,15 @@ export async function fetchProducts(): Promise<Product[]> {
   if (error) {
     logSupabaseError('lecture de public.products', error)
     const codePrefix = error.code ? `[${error.code}] ` : ''
+    console.warn(`[siteSupabase] fetchProducts() erreur : ${codePrefix}${error.message}`)
     throw new Error(`Impossible de charger les produits : ${codePrefix}${error.message}`)
   }
-  if (!data?.length) return []
+  if (!data?.length) {
+    console.warn('[siteSupabase] fetchProducts() a retourné un tableau vide depuis public.products.')
+    return []
+  }
 
-  return (data as unknown as ProductRow[])
+  const products = (data as unknown as ProductRow[])
     .map(mapProduct)
     .filter(
       (product) =>
@@ -279,6 +316,14 @@ export async function fetchProducts(): Promise<Product[]> {
         !product.isDraft &&
         product.publishedOnWebsite,
     )
+
+  if (products.length === 0) {
+    console.warn(
+      `[siteSupabase] fetchProducts() : ${data.length} ligne(s) reçue(s), mais aucun produit actif/publié affichable.`,
+    )
+  }
+
+  return products
 }
 
 export async function createOrder(input: OrderInput): Promise<Order> {
