@@ -68,12 +68,12 @@ export default function Header({
     : []
 
   return (
-    <header className="sticky top-0 z-30 border-b border-gold-300/50 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-4 lg:px-8">
         <a
           href="#accueil"
           onClick={() => onNavigate('accueil')}
-          className="order-1 flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+          className="order-1 flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
           aria-label="ELECTRO-MEN, catalogue"
         >
           <Logo />
@@ -82,12 +82,12 @@ export default function Header({
         <button
           type="button"
           onClick={onCartClick}
-          className="order-2 ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-gold-300 px-3 text-sm font-semibold text-slate-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 lg:order-4"
+          className="order-2 ml-auto inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 transition-[border-color,color,transform] duration-150 hover:border-sky-500 hover:text-sky-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 lg:order-4"
           aria-label={`Ouvrir le panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`}
         >
-          <ShoppingBag size={18} />
+          <ShoppingBag size={17} />
           <span className="hidden sm:inline">Panier</span>
-          <span className="flex min-w-5 items-center justify-center rounded-full bg-gold-100 px-1.5 py-0.5 text-xs font-bold text-gold-800">
+          <span className="flex min-w-5 items-center justify-center rounded-md bg-sky-50 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-sky-700">
             {cartCount}
           </span>
         </button>
@@ -95,27 +95,27 @@ export default function Header({
         <div className="order-3 relative w-full lg:order-2 lg:ml-4 lg:min-w-48 lg:flex-1">
           <label className="relative block">
             <Search
-              size={18}
+              size={17}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
             />
             <input
               type="search"
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="Rechercher un produit, une marque ou une référence"
+              placeholder="Rechercher une référence (SKU), marque ou produit"
               aria-label="Rechercher dans le catalogue"
-              className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-500 focus:border-gold-500 focus:bg-white focus:ring-2 focus:ring-gold-500/20"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
             />
           </label>
           {normalizedSearch && (
-            <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-gold-200 bg-white p-2 shadow-xl">
+            <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
               <button
                 type="button"
                 onClick={() => onNavigate('accueil')}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-gold-50"
+                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-slate-50"
               >
                 <span className="font-medium text-slate-900">Voir le catalogue</span>
-                <span className="text-xs text-slate-500">
+                <span className="font-mono text-xs tabular-nums text-slate-500">
                   {searchResultCount} {searchResultCount === 1 ? 'produit' : 'produits'}
                 </span>
               </button>
@@ -129,9 +129,9 @@ export default function Header({
                       onSearchChange('')
                       onNavigate(page)
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-gold-50"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-sky-700"
                   >
-                    <Icon size={16} className="text-gold-600" />
+                    <Icon size={16} className="text-sky-600" />
                     {label}
                   </button>
                 ))}
@@ -140,7 +140,7 @@ export default function Header({
         </div>
 
         <nav
-          className="order-4 -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-gold-100 px-4 py-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:order-3 lg:mx-0 lg:w-auto lg:shrink-0 lg:border-0 lg:px-0 lg:py-0"
+          className="order-4 -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-slate-100 px-4 py-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:order-3 lg:mx-0 lg:w-auto lg:shrink-0 lg:border-0 lg:px-0 lg:py-0"
           aria-label="Navigation principale"
         >
           <ul className="flex min-w-max items-center gap-1">
@@ -150,10 +150,10 @@ export default function Header({
                   href={`#${page}`}
                   onClick={() => onNavigate(page)}
                   aria-current={currentPage === page ? 'page' : undefined}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition sm:px-3 sm:text-sm ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
                     currentPage === page
-                      ? 'bg-gold-50 text-gold-800 ring-1 ring-inset ring-gold-200'
-                      : 'text-slate-600 hover:bg-gold-50 hover:text-gold-800'
+                      ? 'bg-sky-50 text-sky-700'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
                   <Icon size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />

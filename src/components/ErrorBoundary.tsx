@@ -25,8 +25,8 @@ export default class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <main className="flex min-h-screen items-center justify-center bg-ivory px-6 text-obsidian">
-          <section className="max-w-md rounded-2xl border border-gold-200 bg-white p-8 text-center shadow-lg">
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 text-slate-900">
+          <section className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <h1 className="text-xl font-bold">La page n’a pas pu être affichée</h1>
             <p className="mt-3 text-sm text-slate-600">
               Une erreur inattendue est survenue. Rechargez la page pour réessayer.
@@ -34,7 +34,7 @@ export default class ErrorBoundary extends Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-6 rounded-lg bg-gold-metallic px-5 py-3 text-sm font-semibold text-obsidian transition hover:bg-gold-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+              className="mt-6 rounded-lg bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
             >
               Recharger
             </button>

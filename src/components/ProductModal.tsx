@@ -1,8 +1,22 @@
-import { Check, Copy, ImageOff, Minus, Plus, Share2, X } from 'lucide-react'
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  FileText,
+  MessageCircle,
+  Minus,
+  Package,
+  Plus,
+  Share2,
+  ShoppingBag,
+  X,
+  XCircle,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { getProductImageUrl, isDirectVideoUrl } from '../lib/media'
 import { logSupabaseError, supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
-import { shareProduct } from '../lib/whatsapp'
+import { createProductOrderUrl, shareProduct } from '../lib/whatsapp'
 
 interface ProductModalProps {
   product: Product
@@ -50,6 +64,12 @@ export default function ProductModal({
     setIsMarkedInStock(product.inStock)
   }, [product.id, product.inStock, product.stock])
 
+  const imageUrl = getProductImageUrl(product)
+
+  useEffect(() => {
+    setImageFailed(false)
+  }, [imageUrl])
+
   useEffect(() => {
     const client = supabase
     if (!client) return
@@ -75,6 +95,7 @@ export default function ProductModal({
         data.stock >= 0
       ) {
         setAvailableStock(data.stock)
+        setIsMarkedInStock(data.stock > 0)
       }
     }
 
@@ -141,7 +162,10 @@ export default function ProductModal({
   const detailItems = product.details.filter(
     (item): item is string => typeof item === 'string' && item.trim().length > 0,
   )
+  const directVideoUrl = isDirectVideoUrl(product.videoUrl)
   const productVideoUrl = validResourceUrl(product.videoUrl, product.youtubeUrl)
+  const categoryBadge = (product.categoryLabel || product.category || '').trim()
+
   const copyRef = async () => {
     try {
       if (!navigator.clipboard?.writeText) {
@@ -185,16 +209,10 @@ export default function ProductModal({
   }, [onClose])
 
   const isInStock = isMarkedInStock && availableStock > 0
-  const stockStatusLabel =
-    product.stockStatus === 'in_stock'
-      ? 'En stock'
-      : product.stockStatus === 'out_of_stock'
-        ? 'Rupture'
-        : product.stockStatus
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-neutral-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -203,120 +221,124 @@ export default function ProductModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="product-dialog-title"
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-gold-200 bg-white shadow-2xl sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gold-200 bg-white px-5 py-4 sm:px-7">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-neutral-800">
-              Détails du produit
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {categoryBadge && (
+                <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                  {categoryBadge}
+                </span>
+              )}
               {product.ref && (
-                <>
-                  <button
-                    type="button"
-                    onClick={copyRef}
-                    aria-label={`Copier la référence ${product.ref}`}
-                    className="inline-flex items-center gap-2 rounded-md border border-gold-200 bg-gold-50 px-2.5 py-1 text-xs font-bold text-gold-800 transition hover:bg-gold-100"
-                  >
-                    <span>Réf.</span>
-                    <span className="font-mono">{product.ref}</span>
-                    {refCopyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
-                  </button>
-                  <span className="text-xs text-neutral-800" aria-live="polite">
-                    {refCopyState === 'copied'
-                      ? 'Copié'
-                      : refCopyState === 'error'
-                        ? 'Copie impossible'
-                        : ''}
-                  </span>
-                </>
+                <button
+                  type="button"
+                  onClick={copyRef}
+                  aria-label={`Copier la référence ${product.ref}`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <span>SKU</span>
+                  <span className="font-mono font-semibold tabular-nums">{product.ref}</span>
+                  {refCopyState === 'copied' ? <Check size={12} /> : <Copy size={12} />}
+                </button>
               )}
               <button
                 type="button"
                 onClick={() => void handleShare()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-gold-200 px-2.5 py-1 text-xs font-semibold text-gold-800 transition hover:border-gold-400 hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
               >
-                <Share2 size={14} />
+                <Share2 size={12} />
                 Partager
               </button>
-              <span aria-live="polite" className="text-xs text-slate-500">
-                {shareFeedback}
-              </span>
+              {(refCopyState !== 'idle' || shareFeedback) && (
+                <span aria-live="polite" className="text-[11px] font-medium text-sky-700">
+                  {refCopyState === 'copied'
+                    ? 'Réf. copiée'
+                    : refCopyState === 'error'
+                      ? 'Copie impossible'
+                      : shareFeedback}
+                </span>
+              )}
             </div>
-            <h2 id="product-dialog-title" className="mt-1 pr-3 text-lg font-bold text-neutral-950">
+            <h2
+              id="product-dialog-title"
+              className="mt-2 text-lg font-bold leading-snug text-slate-900 sm:text-xl"
+            >
               {product.name}
             </h2>
+            {product.brand && (
+              <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {product.brand}
+              </p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-neutral-800 hover:bg-off-white hover:text-neutral-950"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
             aria-label="Fermer les détails du produit"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] sm:p-7">
-          <div>
-            {product.hasRealPhoto && product.image && (
-              <div className="product-image-stage overflow-hidden rounded-xl border border-gold-100">
-                {imageFailed ? (
-                  <span className="flex aspect-[4/3] flex-col items-center justify-center gap-2 text-slate-400">
-                    <ImageOff size={28} strokeWidth={1.5} />
-                    <span className="text-xs">Image indisponible</span>
+        <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:p-7">
+          <div className="space-y-4">
+            <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-4">
+              {imageUrl && !imageFailed ? (
+                <img
+                  src={imageUrl}
+                  alt={product.name}
+                  loading="eager"
+                  decoding="sync"
+                  referrerPolicy="no-referrer"
+                  onError={() => setImageFailed(true)}
+                  className="h-auto max-h-full w-auto max-w-full select-none object-contain"
+                />
+              ) : (
+                <span className="flex flex-col items-center justify-center gap-2 text-slate-400">
+                  <Package size={32} strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-slate-500">
+                    Visuel non disponible
                   </span>
-                ) : (
-                  <img
-                    src={product.image}
-                    alt=""
-                    onError={() => setImageFailed(true)}
-                    className="aspect-[4/3] w-full object-contain p-5 sm:p-7"
-                  />
-                )}
-              </div>
+                </span>
+              )}
+            </div>
+
+            {directVideoUrl ? (
+              <video
+                src={directVideoUrl}
+                poster={imageUrl || undefined}
+                controls
+                muted
+                playsInline
+                preload="metadata"
+                className="w-full rounded-xl border border-slate-200 bg-white"
+              />
+            ) : (
+              productVideoUrl && (
+                <a
+                  href={productVideoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex text-sm font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-800"
+                >
+                  Voir la vidéo du produit
+                </a>
+              )
             )}
-            {(product.brand || product.categoryLabel) && (
-              <div className="mt-4 flex items-center justify-between gap-3">
-                {product.brand && (
-                  <span className="text-sm font-medium text-neutral-800">{product.brand}</span>
-                )}
-                {product.categoryLabel && (
-                  <span className="rounded-full border border-gold-500/40 bg-gold-50 px-3 py-1 text-xs font-semibold text-gold-800">
-                    {product.categoryLabel}
-                  </span>
-                )}
-              </div>
-            )}
-            {product.description && (
-              <p className="mt-3 text-sm leading-relaxed text-neutral-800">{product.description}</p>
-            )}
-            {product.price > 0 && (
-              <p className="mt-5 text-2xl font-bold text-neutral-950">
-                {product.price.toLocaleString('fr-FR')}{' '}
-                <span className="text-sm font-semibold text-neutral-800">FCFA</span>
-                {product.oldPrice !== null && product.oldPrice > product.price && (
-                  <span className="ml-2 text-base font-medium text-slate-400 line-through">
-                    {product.oldPrice.toLocaleString('fr-FR')} FCFA
-                  </span>
-                )}
-              </p>
-            )}
-            {product.stockStatus && (
-              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                {stockStatusLabel}
-              </p>
-            )}
+
             {(datasheetUrl || pdfUrl) && (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2">
                 {datasheetUrl && (
                   <a
                     href={datasheetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex rounded-lg border border-gold-500 px-4 py-2 text-sm font-semibold text-gold-800 transition hover:bg-gold-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700"
                   >
+                    <FileText size={14} />
                     Fiche technique
                   </a>
                 )}
@@ -325,58 +347,156 @@ export default function ProductModal({
                     href={pdfUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex rounded-lg border border-gold-500 px-4 py-2 text-sm font-semibold text-gold-800 transition hover:bg-gold-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700"
                   >
+                    <FileText size={14} />
                     Document PDF
                   </a>
                 )}
               </div>
             )}
-            {productVideoUrl && (
-              <a
-                href={productVideoUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 block text-sm font-semibold text-gold-800 underline"
-              >
-                Vidéo du produit
-              </a>
-            )}
           </div>
 
-          <div>
+          <div className="flex flex-col gap-5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                {product.price > 0 ? (
+                  <div>
+                    <p className="text-2xl font-bold tracking-tight tabular-nums text-slate-900">
+                      {product.price.toLocaleString('fr-FR')}{' '}
+                      <span className="text-sm font-semibold text-slate-500">FCFA</span>
+                    </p>
+                    {product.oldPrice !== null && product.oldPrice > product.price && (
+                      <p className="mt-0.5 text-sm font-medium tabular-nums text-slate-400 line-through">
+                        {product.oldPrice.toLocaleString('fr-FR')} FCFA
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-base font-semibold text-slate-700">Prix sur demande</p>
+                )}
+
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${
+                    isInStock ? 'text-emerald-700' : 'text-slate-500'
+                  }`}
+                >
+                  {isInStock ? (
+                    <>
+                      <CheckCircle2 size={15} />
+                      En stock ({availableStock})
+                    </>
+                  ) : (
+                    <>
+                      <XCircle size={15} />
+                      Rupture de stock
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white">
+                  <button
+                    type="button"
+                    disabled={!isInStock || quantity <= 1}
+                    onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                    className="flex size-10 items-center justify-center text-slate-700 hover:text-sky-700 disabled:text-slate-300"
+                    aria-label="Diminuer la quantité"
+                  >
+                    <Minus size={15} />
+                  </button>
+                  <span className="min-w-8 text-center text-sm font-semibold tabular-nums">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!isInStock || quantity >= availableStock}
+                    onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
+                    className="flex size-10 items-center justify-center text-slate-700 hover:text-sky-700 disabled:text-slate-300"
+                    aria-label="Augmenter la quantité"
+                  >
+                    <Plus size={15} />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!isInStock}
+                  onClick={() => {
+                    onAdd({ ...product, stock: availableStock }, quantity)
+                    onClose()
+                  }}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 transition-[border-color,color,background-color,transform] duration-150 hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                >
+                  <ShoppingBag size={15} />
+                  Ajouter au panier
+                </button>
+              </div>
+
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+                <a
+                  href={isInStock ? createProductOrderUrl(product) : 'https://wa.me/22650656417'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-emerald-700 active:scale-[0.98]"
+                >
+                  <MessageCircle size={16} />
+                  WhatsApp direct
+                </a>
+                <button
+                  type="button"
+                  disabled={!isInStock}
+                  onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
+                  className="inline-flex h-11 items-center justify-center rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-sky-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Commander
+                </button>
+              </div>
+            </div>
+
+            {product.description && (
+              <div>
+                <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Description
+                </h3>
+                <p className="text-sm leading-relaxed text-slate-700">{product.description}</p>
+              </div>
+            )}
+
             {detailItems.length > 0 && (
-              <div className="mb-5">
-                <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-800">
+              <div>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   Détails
                 </h3>
-                <ul className="list-disc space-y-1.5 pl-5 text-sm text-neutral-800">
+                <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
                   {detailItems.map((detail, index) => (
                     <li key={`${detail}-${index}`}>{detail}</li>
                   ))}
                 </ul>
               </div>
             )}
+
             {product.specs.length > 0 && (
-              <>
-                <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-neutral-800">
+              <div>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   Caractéristiques techniques
                 </h3>
-                <div className="overflow-hidden rounded-lg border border-gold-200">
+                <div className="overflow-hidden rounded-xl border border-slate-200">
                   <table className="w-full table-fixed border-collapse text-sm">
                     <tbody>
                       {product.specs.map((spec, index) => (
                         <tr
                           key={`${spec.key}-${index}`}
-                          className={index % 2 === 0 ? 'bg-off-white' : 'bg-white'}
+                          className={index % 2 === 0 ? 'bg-slate-50' : 'bg-white'}
                         >
                           <th
                             scope="row"
-                            className="w-[40%] break-words border-b border-r border-gold-100 px-3 py-3 text-left align-top font-semibold text-neutral-800"
+                            className="w-[42%] break-words border-b border-r border-slate-200 px-3 py-2.5 text-left align-top font-semibold text-slate-800"
                           >
                             {spec.key}
                           </th>
-                          <td className="break-words border-b border-gold-100 px-3 py-3 align-top text-neutral-800">
+                          <td className="break-words border-b border-slate-200 px-3 py-2.5 align-top tabular-nums text-slate-700">
                             {spec.value}
                           </td>
                         </tr>
@@ -384,50 +504,8 @@ export default function ProductModal({
                     </tbody>
                   </table>
                 </div>
-              </>
-            )}
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <div className="inline-flex h-10 items-center rounded-lg border border-neutral-800/15">
-                <button
-                  type="button"
-                  disabled={!isInStock || quantity <= 1}
-                  onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
-                  aria-label="Diminuer la quantité"
-                >
-                  <Minus size={16} />
-                </button>
-                <span className="min-w-8 text-center text-sm font-semibold">{quantity}</span>
-                <button
-                  type="button"
-                  disabled={!isInStock || quantity >= availableStock}
-                  onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
-                  className="flex size-10 items-center justify-center text-neutral-800 hover:text-gold-600 disabled:text-neutral-800/40"
-                  aria-label="Augmenter la quantité"
-                >
-                  <Plus size={16} />
-                </button>
               </div>
-              <button
-                type="button"
-                disabled={!isInStock}
-                onClick={() => {
-                  onAdd({ ...product, stock: availableStock }, quantity)
-                  onClose()
-                }}
-                className="h-10 flex-1 rounded-lg bg-gold-500 px-4 text-sm font-semibold text-obsidian transition hover:bg-gold-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-off-white disabled:text-neutral-800/50"
-              >
-                Panier
-              </button>
-              <button
-                type="button"
-                disabled={!isInStock}
-                onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
-                className="h-10 w-full rounded-lg border border-gold-500 px-4 text-sm font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Commander
-              </button>
-            </div>
+            )}
           </div>
         </div>
       </section>

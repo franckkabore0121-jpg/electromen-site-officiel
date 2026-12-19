@@ -2,21 +2,35 @@ import type { Product } from '../types/product'
 
 const directVideoExtensionPattern = /\.(mp4|webm|ogg|mov|m4v)$/i
 const externalVideoHostPattern = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/i
+const blockedSchemesPattern = /^(blob:|data:|javascript:|vbscript:|file:)/i
+const localHostPattern = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|::1|\[::1\])(\b|$)/i
 
-export function isDirectVideoUrl(value: string | null | undefined): string | null {
+function isValidRemoteMediaUrl(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
   if (!trimmed) return null
-  if (
-    !trimmed.startsWith('http://') &&
-    !trimmed.startsWith('https://') &&
-    !trimmed.startsWith('/')
-  ) {
+  if (blockedSchemesPattern.test(trimmed)) return null
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
     return null
   }
 
   try {
-    const parsed = new URL(trimmed, window.location.origin)
+    const parsed = new URL(trimmed)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    if (localHostPattern.test(parsed.hostname) || parsed.hostname.endsWith('.local')) {
+      return null
+    }
+    return parsed.href
+  } catch {
+    return null
+  }
+}
+
+export function isDirectVideoUrl(value: string | null | undefined): string | null {
+  const valid = isValidRemoteMediaUrl(value)
+  if (!valid) return null
+
+  try {
+    const parsed = new URL(valid)
     if (externalVideoHostPattern.test(parsed.hostname)) return null
     if (!directVideoExtensionPattern.test(parsed.pathname)) return null
     return parsed.href
@@ -25,18 +39,19 @@ export function isDirectVideoUrl(value: string | null | undefined): string | nul
   }
 }
 
-export function getProductImageUrl(product: Product): string {
-  if (!product.hasRealPhoto) return ''
-  const candidate = (product.image || product.images[0] || '').trim()
-  if (!candidate) return ''
-  if (
-    !candidate.startsWith('http://') &&
-    !candidate.startsWith('https://') &&
-    !candidate.startsWith('/')
-  ) {
-    return ''
+export function getProductImageUrl(
+  product: Pick<Product, 'image' | 'images'> & { image_url?: string | null },
+): string {
+  const candidates = [
+    product.image_url,
+    product.image,
+    Array.isArray(product.images) ? product.images[0] : null,
+  ]
+  for (const candidate of candidates) {
+    const valid = isValidRemoteMediaUrl(candidate)
+    if (valid) return valid
   }
-  return candidate
+  return ''
 }
 
 export function pickFeaturedProduct(products: Product[]): Product | null {

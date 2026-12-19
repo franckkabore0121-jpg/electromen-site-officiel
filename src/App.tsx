@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { RotateCcw, SlidersHorizontal } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
@@ -11,6 +11,7 @@ import {
   fallbackInvestmentAxes,
   fallbackStores,
 } from './data/publicSpaces'
+import { fetchOperations, type OperationsState } from './lib/investorApi'
 import { pickFeaturedProduct } from './lib/media'
 import { useScrollReveal } from './lib/useScrollReveal'
 import AcademicPage from './pages/AcademicPage'
@@ -108,6 +109,24 @@ export default function App() {
   )
   const [investmentAxes, setInvestmentAxes] = useState<InvestmentAxis[]>(fallbackInvestmentAxes)
   const [isPublicContentLoading, setIsPublicContentLoading] = useState(Boolean(supabase))
+  const [operations, setOperations] = useState<OperationsState | null>(null)
+  const [isOperationsLoading, setIsOperationsLoading] = useState(false)
+
+  const refreshOperations = useCallback(async () => {
+    setIsOperationsLoading(true)
+    try {
+      const next = await fetchOperations()
+      setOperations(next)
+    } catch {
+      // Keep UI responsive if remote operations API is unreachable.
+    } finally {
+      setIsOperationsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshOperations()
+  }, [refreshOperations])
 
   useEffect(() => {
     const updatePage = () => setCurrentPage(getPageFromHash())
@@ -343,6 +362,25 @@ export default function App() {
     [catalog.products],
   )
 
+  const hasActiveFilters =
+    search.trim().length > 0 ||
+    activeCategory !== 'Toutes' ||
+    activeDomain !== 'Tous' ||
+    activeFlag !== 'all' ||
+    activeBrand !== 'Toutes' ||
+    onlyInStock ||
+    priceSort !== 'featured'
+
+  const resetFilters = () => {
+    setSearch('')
+    setActiveCategory('Toutes')
+    setActiveDomain('Tous')
+    setActiveFlag('all')
+    setActiveBrand('Toutes')
+    setOnlyInStock(false)
+    setPriceSort('featured')
+  }
+
   const addToCart = (product: Product, quantity = 1) => {
     if (!product.inStock || product.stock <= 0 || quantity <= 0) return
     setCartItems((currentItems) => {
@@ -413,7 +451,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-ivory text-obsidian">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <Header
         currentPage={currentPage}
         onNavigate={navigateTo}
@@ -455,16 +493,21 @@ export default function App() {
         <InvestmentPage
           axes={investmentAxes}
           isLoading={isPublicContentLoading}
+          operations={operations}
+          isOperationsLoading={isOperationsLoading}
+          onRefreshOperations={() => void refreshOperations()}
           onNavigate={navigateTo}
         />
       ) : (
       <>
-      <main id="accueil" className="catalog-page mx-auto max-w-7xl px-4 pb-20 pt-9 sm:px-6 sm:pb-24 sm:pt-12 lg:px-8">
+      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6 sm:pb-24 sm:pt-8 lg:px-8">
         <HeroShowcase
           featuredProduct={featuredProduct}
           isLoading={isLoading}
           productCount={catalog.products.length}
+          operations={operations}
           onInspectProduct={setSelectedProduct}
+          onOpenInvest={() => navigateTo('investissement')}
           onExploreCatalog={() => {
             catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
           }}
@@ -473,27 +516,63 @@ export default function App() {
         <section ref={catalogSectionRef} aria-label="Catalogue produits">
           <div
             ref={catalogHeaderReveal.ref}
-            className={`lusion-reveal ${catalogHeaderReveal.isVisible ? 'lusion-reveal-visible' : ''} mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-gold-200 pb-6 sm:mb-9 sm:pb-8`}
+            className={`catalog-reveal ${catalogHeaderReveal.isVisible ? 'catalog-reveal-visible' : ''} mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4`}
           >
-            <div className="flex items-start gap-4">
-              <span aria-hidden="true" className="mt-1 h-12 w-1 rounded-full bg-gradient-to-b from-gold-bright to-gold-700 sm:h-14" />
-              <h1 className="text-4xl font-semibold tracking-[-0.045em] text-obsidian sm:text-5xl">
-                Catalogue
+            <div>
+              <h1 className="text-2xl font-bold tracking-[-0.025em] text-slate-900 sm:text-3xl">
+                Catalogue matériel
               </h1>
             </div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-gold-200 bg-white/80 px-4 py-2 text-sm font-medium text-slate-700 shadow-sm">
-              <span className="size-1.5 rounded-full bg-gold-bright" />
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'résultat' : 'résultats'}
+            <span className="font-mono text-xs font-medium tabular-nums text-slate-600">
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'référence' : 'références'}
             </span>
           </div>
 
-          <div className="catalog-toolbar mb-7 flex flex-wrap items-center gap-2.5 rounded-2xl border border-gold-200/80 bg-white/85 p-3 shadow-sm backdrop-blur-sm sm:mb-8 sm:gap-3 sm:p-4">
+          {catalog.categories.length > 0 && (
+            <div
+              role="tablist"
+              aria-label="Filtrer rapidement par rayon"
+              className="mb-4 flex gap-2 overflow-x-auto pb-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCategory === 'Toutes'}
+                onClick={() => setActiveCategory('Toutes')}
+                className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                  activeCategory === 'Toutes'
+                    ? 'border-sky-600 bg-sky-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700'
+                }`}
+              >
+                Tous les rayons
+              </button>
+              {catalog.categories.map((category) => (
+                <button
+                  key={category.slug}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === category.slug}
+                  onClick={() => setActiveCategory(category.slug)}
+                  className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                    activeCategory === category.slug
+                      ? 'border-sky-600 bg-sky-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:text-sky-700'
+                  }`}
+                >
+                  {category.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mb-6 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:gap-3">
             <label>
               <span className="sr-only">Filtrer par catégorie</span>
               <select
                 value={activeCategory}
                 onChange={(event) => setActiveCategory(event.target.value)}
-                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
               >
                 <option value="Toutes">Toutes catégories</option>
                 {catalog.categories.map((category) => (
@@ -508,7 +587,7 @@ export default function App() {
               <select
                 value={activeDomain}
                 onChange={(event) => setActiveDomain(event.target.value)}
-                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
               >
                 <option value="Tous">Tous les domaines</option>
                 {domains.map((domain) => (
@@ -523,7 +602,7 @@ export default function App() {
               <select
                 value={activeBrand}
                 onChange={(event) => setActiveBrand(event.target.value)}
-                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
               >
                 <option value="Toutes">Toutes les marques</option>
                 {brands.map((brand) => (
@@ -538,7 +617,7 @@ export default function App() {
               <select
                 value={activeFlag}
                 onChange={(event) => setActiveFlag(event.target.value as ProductFlag)}
-                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
               >
                 <option value="all">Tous les produits</option>
                 <option value="promo">Promotions</option>
@@ -552,36 +631,46 @@ export default function App() {
               <select
                 value={priceSort}
                 onChange={(event) => setPriceSort(event.target.value as PriceSort)}
-                className="h-11 min-w-36 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition focus:border-gold-bright focus:ring-4 focus:ring-gold-100/70"
+                className="h-10 min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/20"
               >
                 <option value="featured">Tri par défaut</option>
                 <option value="price-ascending">Prix croissant</option>
                 <option value="price-descending">Prix décroissant</option>
               </select>
             </label>
-            <label className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-700 transition hover:border-gold-300">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 transition hover:border-sky-300 hover:bg-sky-50">
               <input
                 type="checkbox"
                 checked={onlyInStock}
                 onChange={(event) => setOnlyInStock(event.target.checked)}
-                className="accent-gold-600"
+                className="accent-sky-600"
               />
               En stock
             </label>
-            <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-500">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-50"
+              >
+                <RotateCcw size={14} />
+                Réinitialiser
+              </button>
+            )}
+            <span className="ml-auto hidden items-center gap-1.5 px-2 font-mono text-xs text-slate-500 sm:inline-flex">
               <SlidersHorizontal size={14} />
               Prix en FCFA
             </span>
           </div>
 
           {catalogError && !isLoading && (
-            <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-slate-700">
+            <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-slate-700">
               <p>{catalogError}</p>
               {supabase && (
                 <button
                   type="button"
                   onClick={() => setCatalogRetryKey((current) => current + 1)}
-                  className="rounded-lg border border-gold-300 px-3 py-2 text-xs font-semibold text-gold-800 transition hover:border-gold-bright hover:bg-gold-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-bright focus-visible:ring-offset-2"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-sky-500 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
                 >
                   Réessayer
                 </button>
@@ -590,12 +679,12 @@ export default function App() {
           )}
 
           {isLoading ? (
-            <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-neutral-800/15 bg-white px-6 py-10 text-center">
-              <span className="size-8 animate-spin rounded-full border-2 border-neutral-800/15 border-t-gold-500" />
-              <p className="text-sm font-semibold text-neutral-800">Chargement du catalogue…</p>
+            <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
+              <span className="size-8 animate-spin rounded-full border-2 border-slate-200 border-t-sky-600" />
+              <p className="text-sm font-semibold text-slate-800">Chargement du catalogue…</p>
             </div>
           ) : filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
@@ -607,8 +696,8 @@ export default function App() {
               ))}
             </div>
           ) : catalogError && catalog.products.length === 0 ? null : (
-            <div className="rounded-2xl border border-dashed border-gold-300 bg-white/80 px-6 py-16 text-center shadow-sm">
-              <p className="font-semibold text-obsidian">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
+              <p className="font-semibold text-slate-900">
                 {catalog.products.length === 0
                   ? 'Aucun produit publié pour le moment.'
                   : 'Aucun produit ne correspond à ces critères.'}
@@ -618,16 +707,8 @@ export default function App() {
                   <p className="mt-1 text-sm text-slate-500">Ajustez vos filtres ou votre recherche.</p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearch('')
-                      setActiveCategory('Toutes')
-                      setActiveDomain('Tous')
-                      setActiveFlag('all')
-                      setActiveBrand('Toutes')
-                      setOnlyInStock(false)
-                      setPriceSort('featured')
-                    }}
-                    className="mt-4 text-sm font-semibold text-gold-700 underline decoration-gold-500 decoration-2 underline-offset-4 hover:text-gold-800"
+                    onClick={resetFilters}
+                    className="mt-4 text-sm font-semibold text-sky-700 underline decoration-sky-500 decoration-2 underline-offset-4 hover:text-sky-800"
                   >
                     Réinitialiser les filtres
                   </button>
