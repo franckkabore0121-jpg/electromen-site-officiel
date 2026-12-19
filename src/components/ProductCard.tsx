@@ -40,6 +40,14 @@ export default function ProductCard({
   )
 
   useEffect(() => {
+    setImageFailed(false)
+  }, [imageUrl])
+
+  useEffect(() => {
+    setVideoFailed(false)
+  }, [directVideoUrl])
+
+  useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     }

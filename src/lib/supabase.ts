@@ -285,9 +285,60 @@ export async function createOrder(input: OrderInput): Promise<Order> {
   const client = requireSupabase()
   if (input.items.length === 0) throw new Error('La commande doit contenir au moins un article.')
 
+  const customer_name = input.customer_name.trim()
+  const customer_phone = input.customer_phone.trim()
+  const city = input.city.trim()
+  if (customer_name.length < 2 || customer_name.length > 120) {
+    throw new Error('Le nom complet doit contenir entre 2 et 120 caractères.')
+  }
+  if (customer_phone.length < 6 || customer_phone.length > 32) {
+    throw new Error('Le numéro de téléphone doit contenir entre 6 et 32 caractères.')
+  }
+  if (city.length < 2 || city.length > 120) {
+    throw new Error('L’adresse de livraison doit contenir entre 2 et 120 caractères.')
+  }
+  if (input.delivery_mode !== 'pickup' && input.delivery_mode !== 'delivery') {
+    throw new Error('Le mode de réception est invalide.')
+  }
+
+  const seenSkus = new Set<string>()
+  let expectedTotal = 0
+  const sanitizedItems = input.items.map((item) => {
+    const sku = item.sku.trim()
+    if (!sku) {
+      throw new Error('Chaque article de la commande doit avoir une référence (ref ou id).')
+    }
+    if (seenSkus.has(sku)) {
+      throw new Error(`Référence en double dans la commande : ${sku}.`)
+    }
+    seenSkus.add(sku)
+
+    if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+      throw new Error(`Quantité invalide pour l’article : ${sku}.`)
+    }
+    if (!Number.isFinite(item.price_fcfa) || item.price_fcfa < 0) {
+      throw new Error(`Prix invalide pour l’article : ${sku}.`)
+    }
+
+    expectedTotal += item.price_fcfa * item.quantity
+    return { sku, quantity: item.quantity, price_fcfa: item.price_fcfa }
+  })
+
+  if (!Number.isFinite(expectedTotal) || expectedTotal <= 0) {
+    throw new Error('Le total de la commande doit être supérieur à zéro.')
+  }
+  if (expectedTotal !== input.total_fcfa) {
+    throw new Error('Le total de la commande ne correspond pas aux articles sélectionnés.')
+  }
+
   const order: Order = {
-    ...input,
     order_code: `EM-${crypto.randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`,
+    customer_name,
+    customer_phone,
+    city,
+    delivery_mode: input.delivery_mode,
+    items: sanitizedItems,
+    total_fcfa: expectedTotal,
     status: 'pending',
   }
   const { error } = await client.from('orders').insert(order)

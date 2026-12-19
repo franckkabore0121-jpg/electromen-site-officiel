@@ -48,9 +48,15 @@ export default function HeroShowcase({
 
   useEffect(() => {
     setVideoFailed(false)
-    setImageFailed(false)
     setIsPlaying(!prefersReducedMotion)
-  }, [featuredProduct?.id, prefersReducedMotion])
+    if (prefersReducedMotion && videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause()
+    }
+  }, [featuredProduct?.id, directVideoUrl, prefersReducedMotion])
+
+  useEffect(() => {
+    setImageFailed(false)
+  }, [featuredProduct?.id, imageUrl])
 
   useEffect(() => {
     return () => {
