@@ -45,7 +45,7 @@ export default function ProductCard({
   const imageUrl = getProductImageUrl(product)
   const isAvailable = product.inStock && product.stock > 0
   const boutiqueName = resolveBoutiqueName(product)
-  const revealDelayMs = prefersReducedMotion ? 0 : Math.min((index % 4) * 35, 105)
+  const revealDelayMs = prefersReducedMotion ? 0 : Math.min((index % 8) * 45, 315)
 
   useEffect(() => {
     setImageFailed(false)
@@ -70,11 +70,15 @@ export default function ProductCard({
         : Package
 
   const topBadge = product.isFlashSale
-    ? { label: 'FLASH', className: 'bg-[#0B0D10] text-[#E5C168] border-[#D4AF37]/60' }
+    ? { label: 'FLASH', className: 'bg-[#0B0D10] text-[#FFF0B3] border-[#F0C75E]/80' }
     : product.isPromo
-      ? { label: 'PROMO', className: 'bg-rose-600 text-white border-rose-600' }
+      ? { label: 'PROMO', className: 'bg-rose-600 text-white border-rose-500' }
       : product.isPremium
-        ? { label: 'PREMIUM', className: 'bg-[#D4AF37] text-[#0B0D10] border-[#D4AF37]' }
+        ? {
+            label: 'PREMIUM',
+            className:
+              'bg-gradient-to-r from-[#FFF3BF] via-[#F7D469] to-[#E2B33C] text-[#1A1407] border-[#FCE694]',
+          }
         : { label: 'INFO', className: 'bg-[#FAF8F3] text-[#8F671E] border-[#E6DEC8]' }
 
   const availabilityBadge = !isAvailable
@@ -95,18 +99,27 @@ export default function ProductCard({
   return (
     <div
       ref={revealRef}
-      style={{ transitionDelay: `${revealDelayMs}ms` }}
-      className={`catalog-reveal ${isVisible ? 'catalog-reveal-visible' : ''} h-full`}
+      style={{
+        transitionDelay: `${revealDelayMs}ms`,
+        animationDelay: `${revealDelayMs}ms`,
+      }}
+      className={`catalog-reveal card-filter-enter ${isVisible ? 'catalog-reveal-visible' : ''} h-full`}
     >
-      <article className="group flex h-full flex-col rounded-2xl border border-[#E6DEC8] bg-[#ffffff] p-3 text-slate-900 transition-[border-color,box-shadow] duration-200 ease-out hover:border-[#D4AF37] hover:shadow-md hover:shadow-slate-900/[0.06]">
+      <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#E6DEC8] bg-[#ffffff] p-3 text-slate-900 transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#F2CB57] hover:shadow-[0_14px_30px_-10px_rgba(217,167,58,0.34)]">
+        {/* Subtle top gold highlight line revealed on hover */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F7D469] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+        />
+
         <button
           type="button"
           onClick={() => onDetails(product)}
           aria-label={`Voir la fiche de ${product.name}`}
-          className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#ECE6D6] bg-[#ffffff] p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+          className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#ECE6D6] bg-[#ffffff] p-3 text-left transition-colors duration-300 group-hover:border-[#F0C75E]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2CB57]"
         >
           <span
-            className={`absolute left-2 top-2 z-10 inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${topBadge.className}`}
+            className={`absolute left-2 top-2 z-10 inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider shadow-xs ${topBadge.className}`}
           >
             {topBadge.label}
           </span>
@@ -119,14 +132,14 @@ export default function ProductCard({
               decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setImageFailed(true)}
-              className="size-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-105"
+              className="size-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.06]"
             />
           ) : (
             <span className="flex size-full flex-col items-center justify-center gap-2 rounded-lg bg-[#0B0D10] px-3 text-center">
-              <span className="flex size-11 items-center justify-center rounded-lg border border-[#D4AF37]/50 bg-[#14171D] text-[#E5C168]">
+              <span className="flex size-11 items-center justify-center rounded-lg border border-[#F0C75E]/60 bg-[#14171D] text-[#F7D469]">
                 <DomainIcon size={22} strokeWidth={1.6} />
               </span>
-              <span className="line-clamp-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E5C168]">
+              <span className="line-clamp-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FFF0B3]">
                 {product.categoryLabel || 'ELECTRO-MEN'}
               </span>
             </span>
@@ -137,7 +150,7 @@ export default function ProductCard({
           <button
             type="button"
             onClick={() => onDetails(product)}
-            className="line-clamp-2 min-h-[2.45rem] text-left text-sm font-bold leading-snug text-slate-900 transition-colors hover:text-[#8F671E]"
+            className="line-clamp-2 min-h-[2.45rem] text-left text-sm font-bold leading-snug text-slate-900 transition-colors duration-200 group-hover:text-[#8F6518]"
           >
             {product.name}
           </button>
@@ -172,7 +185,7 @@ export default function ProductCard({
                 }
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-emerald-700"
+                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/70 bg-emerald-600 px-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-xs transition-[background-color,border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-[#F7D469] hover:bg-emerald-700 hover:shadow-[0_6px_16px_-4px_rgba(242,203,87,0.45)]"
               >
                 <MessageCircle size={14} />
                 ACHETER
@@ -186,7 +199,9 @@ export default function ProductCard({
                 }}
                 aria-label={`Ajouter ${product.name} au panier`}
                 title={addedFeedback ? 'Ajouté au panier' : 'Ajouter au panier'}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-[#E6DEC8] bg-[#FAF8F3] text-slate-900 transition hover:border-[#D4AF37] hover:bg-[#D4AF37]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40 ${
+                  isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
+                }`}
               >
                 <ShoppingBag size={15} />
               </button>

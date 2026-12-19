@@ -14,12 +14,18 @@ export default function Logo({ className = '' }: LogoProps) {
           src="/electromen.jpeg"
           alt=""
           aria-hidden="true"
-          className="h-9 w-12 object-contain"
+          className="h-9 w-11 rounded-md border border-[#E6BE53]/35 object-contain shadow-xs"
           onError={() => setHasLogo(false)}
         />
       ) : null}
-      <span className="ml-2 whitespace-nowrap text-[15px] font-bold tracking-[0.06em] text-slate-900 sm:text-base">
-        ELECTRO<span className="text-sky-600">-MEN</span>
+      <span className="ml-2.5 whitespace-nowrap text-[15px] font-extrabold tracking-[0.07em] sm:text-[17px]">
+        <span className="bg-gradient-to-b from-[#1A1D24] via-[#414957] to-[#1A1D24] bg-clip-text text-transparent">
+          ELECTRO
+        </span>
+        <span className="text-[#C8962E]">-</span>
+        <span className="bg-gradient-to-b from-[#F2CC63] via-[#C8962E] to-[#8F6518] bg-clip-text text-transparent">
+          MEN
+        </span>
       </span>
     </span>
   )

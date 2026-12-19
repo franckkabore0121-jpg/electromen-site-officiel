@@ -400,7 +400,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#FAF7EE] text-[#1A1A1A]">
       <Header
         currentPage={currentPage}
         onNavigate={navigateTo}
@@ -501,10 +501,8 @@ export default function App() {
                       setActiveFlag(filter.id)
                       if (filter.id === 'all') setActiveCategory('Toutes')
                     }}
-                    className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg border px-3.5 text-xs font-bold transition ${
-                      selected
-                        ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
-                        : 'border-[#E6DEC8] bg-[#FAF8F3] text-slate-700 hover:border-[#D4AF37]'
+                    className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3.5 text-xs font-bold ${
+                      selected ? 'btn-gold-bright' : 'btn-gold-outline'
                     }`}
                   >
                     {filter.label}
@@ -520,7 +518,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCatalogRetryKey((current) => current + 1)}
-                className="rounded-lg border border-[#E6DEC8] bg-white px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-[#D4AF37]"
+                className="btn-gold-bright rounded-lg px-3.5 py-2 text-xs font-bold"
               >
                 Réessayer
               </button>
@@ -533,7 +531,10 @@ export default function App() {
               <p className="text-sm font-semibold text-slate-800">Chargement du catalogue…</p>
             </div>
           ) : filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+            <div
+              key={`${activeFlag}-${activeCategory}`}
+              className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
+            >
               {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
@@ -572,7 +573,7 @@ export default function App() {
           type="button"
           onClick={() => navigateTo('boutiques')}
           aria-label="Accès rapide aux boutiques"
-          className="fixed bottom-5 right-5 z-30 inline-flex h-12 items-center gap-2 rounded-full border border-[#D4AF37] bg-[#0B0D10] px-4 text-xs font-bold text-[#E5C168] shadow-lg transition hover:bg-[#14171D]"
+          className="btn-gold-bright fixed bottom-5 right-5 z-30 inline-flex h-12 items-center gap-2 rounded-full px-5 text-xs font-extrabold uppercase tracking-wider shadow-[0_12px_28px_-6px_rgba(217,167,58,0.6)]"
         >
           <Store size={16} />
           Boutiques

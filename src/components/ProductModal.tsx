@@ -227,7 +227,7 @@ export default function ProductModal({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {categoryBadge && (
-                <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                <span className="inline-flex items-center rounded-md border border-[#E6BE53]/60 bg-[#FFF6D6] px-2 py-0.5 text-[11px] font-semibold text-[#8F6518]">
                   {categoryBadge}
                 </span>
               )}
@@ -236,7 +236,7 @@ export default function ProductModal({
                   type="button"
                   onClick={copyRef}
                   aria-label={`Copier la référence ${product.ref}`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#E6DEC8] bg-[#FAF7EE] px-2 py-0.5 text-[11px] font-medium text-stone-700 transition-colors hover:border-[#E6BE53] hover:bg-[#FFF6D6] hover:text-[#1A1407]"
                 >
                   <span>SKU</span>
                   <span className="font-mono font-semibold tabular-nums">{product.ref}</span>
@@ -246,13 +246,13 @@ export default function ProductModal({
               <button
                 type="button"
                 onClick={() => void handleShare()}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E6DEC8] px-2 py-0.5 text-[11px] font-medium text-stone-600 transition-colors hover:border-[#E6BE53] hover:bg-[#FFF6D6] hover:text-[#1A1407]"
               >
                 <Share2 size={12} />
                 Partager
               </button>
               {(refCopyState !== 'idle' || shareFeedback) && (
-                <span aria-live="polite" className="text-[11px] font-medium text-sky-700">
+                <span aria-live="polite" className="text-[11px] font-medium text-[#8F6518]">
                   {refCopyState === 'copied'
                     ? 'Réf. copiée'
                     : refCopyState === 'error'
@@ -322,7 +322,7 @@ export default function ProductModal({
                   href={productVideoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex text-sm font-semibold text-sky-700 underline underline-offset-4 hover:text-sky-800"
+                  className="inline-flex text-sm font-semibold text-[#8F6518] underline decoration-[#E6BE53] underline-offset-4 hover:text-[#1A1407]"
                 >
                   Voir la vidéo du produit
                 </a>
@@ -336,7 +336,7 @@ export default function ProductModal({
                     href={datasheetUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700"
+                    className="btn-gold-outline inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
                   >
                     <FileText size={14} />
                     Fiche technique
@@ -347,7 +347,7 @@ export default function ProductModal({
                     href={pdfUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700"
+                    className="btn-gold-outline inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
                   >
                     <FileText size={14} />
                     Document PDF
@@ -401,7 +401,7 @@ export default function ProductModal({
                     type="button"
                     disabled={!isInStock || quantity <= 1}
                     onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                    className="flex size-10 items-center justify-center text-slate-700 hover:text-sky-700 disabled:text-slate-300"
+                    className="flex size-10 items-center justify-center text-stone-700 hover:text-[#8F6518] disabled:text-stone-300"
                     aria-label="Diminuer la quantité"
                   >
                     <Minus size={15} />
@@ -413,7 +413,7 @@ export default function ProductModal({
                     type="button"
                     disabled={!isInStock || quantity >= availableStock}
                     onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
-                    className="flex size-10 items-center justify-center text-slate-700 hover:text-sky-700 disabled:text-slate-300"
+                    className="flex size-10 items-center justify-center text-stone-700 hover:text-[#8F6518] disabled:text-stone-300"
                     aria-label="Augmenter la quantité"
                   >
                     <Plus size={15} />
@@ -427,7 +427,7 @@ export default function ProductModal({
                     onAdd({ ...product, stock: availableStock }, quantity)
                     onClose()
                   }}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 transition-[border-color,color,background-color,transform] duration-150 hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                  className="btn-gold-outline inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <ShoppingBag size={15} />
                   Ajouter au panier
@@ -448,7 +448,7 @@ export default function ProductModal({
                   type="button"
                   disabled={!isInStock}
                   onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
-                  className="inline-flex h-11 items-center justify-center rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-sky-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="btn-gold-bright inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Commander
                 </button>

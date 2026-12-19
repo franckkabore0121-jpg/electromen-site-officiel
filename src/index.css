@@ -10,8 +10,8 @@
 :root {
   color-scheme: light;
   font-family: var(--font-sans);
-  color: #0f172a;
-  background: #f8fafc;
+  color: #1a1a1a;
+  background: #faf7ee;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -31,8 +31,8 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background: #f8fafc;
-  color: #0f172a;
+  background: #faf7ee;
+  color: #1a1a1a;
 }
 
 button,
@@ -48,23 +48,107 @@ select {
 }
 
 ::selection {
-  color: #0f172a;
-  background: #bae6fd;
+  color: #1a1407;
+  background: #fceeb8;
 }
 
-/* Entrée sobre des cartes produits : fade + translateY(10px) sur 240ms */
+/* Entrée sobre et fluide des cartes produits */
 .catalog-reveal {
   opacity: 0;
-  transform: translate3d(0, 10px, 0);
+  transform: translate3d(0, 14px, 0) scale(0.985);
   transition:
-    opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: opacity, transform;
 }
 
 .catalog-reveal-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+@layer components {
+/* Boutons or brillant et clair (contraste élevé garanti avec texte #1A1407) */
+.btn-gold-bright {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #fce694;
+  background: linear-gradient(135deg, #fff3bf 0%, #f7d469 44%, #e2b33c 100%);
+  color: #1a1407;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 6px 18px -6px rgba(217, 167, 58, 0.55);
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms ease,
+    filter 180ms ease;
+}
+
+.btn-gold-bright::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-120%, 0, 0);
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.btn-gold-bright:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 24px -6px rgba(226, 179, 60, 0.65);
+}
+
+.btn-gold-bright:hover:not(:disabled)::after {
+  transform: translate3d(120%, 0, 0);
+}
+
+.btn-gold-bright:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+.btn-gold-outline {
+  border: 1px solid #e6be53;
+  background: linear-gradient(180deg, #ffffff 0%, #fffbf0 100%);
+  color: #5c420c;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-gold-outline:hover:not(:disabled) {
+  border-color: #f4cf68;
+  background: linear-gradient(135deg, #fffbe8 0%, #fceeb8 100%);
+  color: #1a1407;
+  box-shadow: 0 4px 12px -4px rgba(226, 179, 60, 0.42);
+}
+}
+
+/* Entrée en cascade lors du changement de filtre */
+@keyframes card-filter-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.card-filter-enter {
+  animation: card-filter-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -72,10 +156,16 @@ select {
     scroll-behavior: auto;
   }
 
-  .catalog-reveal {
+  .catalog-reveal,
+  .card-filter-enter {
     opacity: 1;
     transform: none;
     transition: none;
+    animation: none;
+  }
+
+  .btn-gold-bright::after {
+    display: none;
   }
 
   * {

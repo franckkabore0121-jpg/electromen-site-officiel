@@ -13,15 +13,15 @@ export default function AcademicPage({ resources, isLoading, onNavigate }: Acade
       <button
         type="button"
         onClick={() => onNavigate('accueil')}
-        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-600 transition-colors hover:text-sky-700"
+        className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-stone-600 transition-colors hover:text-[#8F6518]"
       >
         <ArrowLeft size={16} />
         Retour à l’accueil
       </button>
 
-      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+      <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6DEC8] pb-6">
         <div>
-          <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-sky-700">
+          <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#8F6518]">
             ELECTRO-MEN / Espaces
           </p>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
@@ -56,23 +56,23 @@ export default function AcademicPage({ resources, isLoading, onNavigate }: Acade
             {resources.map((resource, index) => (
               <article
                 key={resource.id}
-                className="rounded-xl border border-slate-200 bg-white p-5 transition-[border-color,box-shadow] duration-200 hover:border-sky-300 hover:shadow-md hover:shadow-slate-900/[0.05] sm:p-6"
+                className="rounded-xl border border-[#E6DEC8] bg-white p-5 transition-[border-color,box-shadow] duration-200 hover:border-[#F2CB57] hover:shadow-md hover:shadow-[#8F6518]/[0.08] sm:p-6"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">
+                  <span className="rounded-md border border-[#E6BE53]/60 bg-[#FFF6D6] px-2 py-0.5 text-xs font-semibold text-[#8F6518]">
                     {resource.subject}
                   </span>
-                  <span className="font-mono text-xs tabular-nums text-slate-400">
+                  <span className="font-mono text-xs tabular-nums text-stone-400">
                     0{index + 1}
                   </span>
                 </div>
-                <h3 className="mt-4 text-lg font-semibold tracking-tight text-slate-900">
+                <h3 className="mt-4 text-lg font-semibold tracking-tight text-[#1A1A1A]">
                   {resource.title}
                 </h3>
-                <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">{resource.summary}</p>
-                <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+                <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-stone-600">{resource.summary}</p>
+                <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#E6DEC8]/60 pt-4 text-xs text-stone-600">
                   <span className="inline-flex items-center gap-1.5">
-                    <BookOpenCheck size={14} className="text-sky-600" />
+                    <BookOpenCheck size={14} className="text-[#C8962E]" />
                     {resource.format}
                   </span>
                   <span>{resource.level}</span>

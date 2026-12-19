@@ -115,7 +115,7 @@ export default function CartDrawer({
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-[#FFF6D6] text-[#8F6518]">
               <ShoppingBag size={20} />
             </span>
             <div>
@@ -149,7 +149,7 @@ export default function CartDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="mt-5 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
+              className="btn-gold-bright mt-5 rounded-lg px-4 py-2.5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2"
             >
               Continuer les achats
             </button>
@@ -190,7 +190,7 @@ export default function CartDrawer({
                           disabled={quantity <= 1}
                           onClick={() => onQuantityChange(product.id, quantity - 1)}
                           aria-label={`Diminuer la quantité de ${product.name}`}
-                          className="flex size-8 items-center justify-center text-slate-700 hover:text-sky-700 disabled:text-slate-300"
+                          className="flex size-8 items-center justify-center text-stone-700 hover:text-[#8F6518] disabled:text-stone-300"
                         >
                           <Minus size={14} />
                         </button>
@@ -202,7 +202,7 @@ export default function CartDrawer({
                           disabled={quantity >= product.stock}
                           onClick={() => onQuantityChange(product.id, quantity + 1)}
                           aria-label={`Augmenter la quantité de ${product.name}`}
-                          className="flex size-8 items-center justify-center text-slate-700 hover:text-sky-700 disabled:text-slate-300"
+                          className="flex size-8 items-center justify-center text-stone-700 hover:text-[#8F6518] disabled:text-stone-300"
                         >
                           <Plus size={14} />
                         </button>
@@ -254,7 +254,7 @@ export default function CartDrawer({
                   placeholder="Nom complet"
                   aria-label="Nom complet"
                   autoComplete="name"
-                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                  className="h-10 rounded-lg border border-[#E6DEC8] bg-white px-3 text-sm text-[#1A1A1A] outline-none focus:border-[#E6BE53] focus:ring-2 focus:ring-[#F2CB57]/25"
                 />
                 <input
                   required
@@ -267,7 +267,7 @@ export default function CartDrawer({
                   onChange={(event) => setCustomer({ ...customer, customer_phone: event.target.value })}
                   placeholder="Numéro de téléphone"
                   aria-label="Numéro de téléphone"
-                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                  className="h-10 rounded-lg border border-[#E6DEC8] bg-white px-3 text-sm text-[#1A1A1A] outline-none focus:border-[#E6BE53] focus:ring-2 focus:ring-[#F2CB57]/25"
                 />
                 <input
                   required
@@ -278,13 +278,13 @@ export default function CartDrawer({
                   placeholder="Quartier / adresse à Ouagadougou"
                   aria-label="Quartier ou adresse de livraison à Ouagadougou"
                   autoComplete="street-address"
-                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                  className="h-10 rounded-lg border border-[#E6DEC8] bg-white px-3 text-sm text-[#1A1A1A] outline-none focus:border-[#E6BE53] focus:ring-2 focus:ring-[#F2CB57]/25"
                 />
                 <select
                   value={customer.delivery_mode}
                   onChange={(event) => setCustomer({ ...customer, delivery_mode: event.target.value as OrderCustomer['delivery_mode'] })}
                   aria-label="Mode de réception"
-                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                  className="h-10 rounded-lg border border-[#E6DEC8] bg-white px-3 text-sm text-[#1A1A1A] outline-none focus:border-[#E6BE53] focus:ring-2 focus:ring-[#F2CB57]/25"
                 >
                   <option value="pickup">Retrait</option>
                   <option value="delivery">Livraison (À négocier avec le vendeur)</option>

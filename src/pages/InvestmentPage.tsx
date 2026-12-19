@@ -84,7 +84,7 @@ function getFundStatusBadge(status: string) {
     return { label: 'Refusé', className: 'border-rose-200 bg-rose-50 text-rose-700' }
   }
   if (s.includes('process') || s.includes('traitement') || s.includes('cours')) {
-    return { label: 'En cours de traitement', className: 'border-sky-200 bg-sky-50 text-sky-700' }
+    return { label: 'En cours de traitement', className: 'border-[#E6BE53]/70 bg-[#FFF6D6] text-[#8F6518]' }
   }
   return { label: 'En attente', className: 'border-amber-200 bg-amber-50 text-amber-800' }
 }
@@ -1175,18 +1175,18 @@ export default function InvestmentPage({
             {axes.map((axis, index) => (
               <article
                 key={axis.id}
-                className="flex min-h-60 flex-col rounded-xl border border-slate-200 bg-white p-5 transition-[border-color,box-shadow] duration-200 hover:border-sky-300 hover:shadow-md hover:shadow-slate-900/[0.05] sm:p-6"
+                className="flex min-h-60 flex-col rounded-xl border border-[#E6DEC8] bg-white p-5 transition-[border-color,box-shadow] duration-200 hover:border-[#F2CB57] hover:shadow-md hover:shadow-[#8F6518]/[0.08] sm:p-6"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-semibold tabular-nums text-sky-700">
+                  <span className="font-mono text-xs font-semibold tabular-nums text-[#8F6518]">
                     0{index + 1}
                   </span>
-                  <MoveUpRight size={17} className="text-slate-400" />
+                  <MoveUpRight size={17} className="text-stone-400" />
                 </div>
-                <h3 className="mt-6 text-lg font-semibold tracking-tight text-slate-900">{axis.title}</h3>
-                <p className="mt-2 line-clamp-3 flex-1 text-sm leading-6 text-slate-600">{axis.description}</p>
-                <div className="mt-6 inline-flex items-center gap-2 border-t border-slate-100 pt-4 text-xs font-medium text-slate-600">
-                  <CheckCircle2 size={15} className="text-sky-600" />
+                <h3 className="mt-6 text-lg font-semibold tracking-tight text-[#1A1A1A]">{axis.title}</h3>
+                <p className="mt-2 line-clamp-3 flex-1 text-sm leading-6 text-stone-600">{axis.description}</p>
+                <div className="mt-6 inline-flex items-center gap-2 border-t border-[#E6DEC8]/60 pt-4 text-xs font-medium text-stone-600">
+                  <CheckCircle2 size={15} className="text-[#C8962E]" />
                   {axis.signal}
                 </div>
               </article>
