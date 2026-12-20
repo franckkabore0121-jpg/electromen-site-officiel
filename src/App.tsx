@@ -558,7 +558,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="mt-4 text-sm font-semibold text-[#8F671E] underline decoration-[#D4AF37] decoration-2 underline-offset-4 hover:text-[#0B0D10]"
+                    className="mt-4 text-sm font-semibold text-[#8F6518] underline decoration-[#E6BE53] decoration-2 underline-offset-4 hover:text-[#1A1407]"
                   >
                     Réinitialiser les filtres
                   </button>

@@ -169,7 +169,7 @@ export default function CartDrawer({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex justify-end bg-[#1A1A1A]/35 ${
+      className={`fixed inset-0 z-50 flex justify-end bg-[#FFFFFF]/65 backdrop-blur-[3px] ${
         isClosing ? 'cart-backdrop-out' : 'cart-backdrop-in'
       }`}
       onMouseDown={(event) => {
@@ -180,7 +180,7 @@ export default function CartDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-title"
-        className={`flex h-full w-full max-w-md flex-col border-l border-[#E6DEC8] bg-[#FAF7EE] shadow-[-18px_0_48px_-20px_rgba(26,20,7,0.28)] ${
+        className={`flex h-full w-full max-w-md flex-col border-l border-[#E6DEC8] bg-[#FFFFFF] shadow-[-18px_0_48px_-20px_rgba(143,101,24,0.22)] ${
           isClosing ? 'cart-panel-out' : 'cart-panel-in'
         }`}
       >
@@ -252,7 +252,7 @@ export default function CartDrawer({
                       isRemoving ? 'pointer-events-none translate-x-6 opacity-0' : ''
                     }`}
                   >
-                    <span className="flex size-[76px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ECE6D6] bg-[#FFFFFF] p-1.5">
+                    <span className="flex size-[76px] shrink-0 items-center justify-center bg-[#FFFFFF] p-1">
                       {showImage ? (
                         <img
                           src={imageUrl}
@@ -262,7 +262,7 @@ export default function CartDrawer({
                           onError={() =>
                             setFailedImages((prev) => ({ ...prev, [product.id]: true }))
                           }
-                          className="size-full select-none object-contain transition-transform duration-300 group-hover:scale-105"
+                          className="size-full select-none object-contain drop-shadow-[0_8px_12px_rgba(143,101,24,0.14)] transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (
                         <Package size={24} strokeWidth={1.5} className="text-[#C8962E]" />
@@ -348,13 +348,21 @@ export default function CartDrawer({
               className="border-t border-[#E6DEC8] bg-[#FFFFFF] px-4 py-4 shadow-[0_-12px_30px_-22px_rgba(26,20,7,0.22)] sm:px-5"
             >
               {!hasMissingPrice && total > 0 ? (
-                <div className="mb-3.5 flex items-center justify-between rounded-xl border border-[#E6BE53]/55 bg-gradient-to-r from-[#FFFDF4] via-[#FAF7EE] to-[#FFF6D6] px-4 py-2.5">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#5C420C]">
-                    Total général
-                  </span>
-                  <span className="font-mono text-lg font-extrabold tabular-nums text-[#1A1407]">
-                    {total.toLocaleString('fr-FR')} FCFA
-                  </span>
+                <div className="mb-3.5 space-y-1.5 rounded-xl border border-[#E6BE53]/55 bg-gradient-to-br from-[#FFFFFF] via-[#FAF7EE] to-[#FFF6D6] px-4 py-3">
+                  <div className="flex items-center justify-between text-xs text-stone-600">
+                    <span>Sous-total ({totalCount} article{totalCount > 1 ? 's' : ''})</span>
+                    <span className="font-mono font-semibold tabular-nums text-[#1A1A1A]">
+                      {total.toLocaleString('fr-FR')} FCFA
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[#E6DEC8]/80 pt-1.5">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#5C420C]">
+                      Total net
+                    </span>
+                    <span className="font-mono text-lg font-extrabold tabular-nums text-[#1A1407]">
+                      {total.toLocaleString('fr-FR')} FCFA
+                    </span>
+                  </div>
                 </div>
               ) : (
                 <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">

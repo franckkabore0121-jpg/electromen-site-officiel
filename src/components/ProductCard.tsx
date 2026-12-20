@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'react'
 import { getProductImageUrl } from '../lib/media'
 import { usePrefersReducedMotion, useScrollReveal } from '../lib/useScrollReveal'
+import { useTiltMotion } from '../lib/useTiltMotion'
 import { createProductOrderUrl } from '../lib/whatsapp'
 import type { Product } from '../types/product'
 
@@ -28,7 +29,7 @@ function resolveBoutiqueName(product: Product): string {
   if (hay.includes('electrotechnique')) return 'Boutique Électrotechnique'
   if (hay.includes('informatique')) return 'Boutique Informatique'
   if (hay.includes('electronique')) return 'Boutique Électronique'
-  return product.categoryLabel || 'Boutique ELECTRO-MEN'
+  return product.categoryLabel || ''
 }
 
 export default function ProductCard({
@@ -41,6 +42,7 @@ export default function ProductCard({
   const [addedFeedback, setAddedFeedback] = useState(false)
   const prefersReducedMotion = usePrefersReducedMotion()
   const { ref: revealRef, isVisible } = useScrollReveal<HTMLDivElement>()
+  const tiltRef = useTiltMotion<HTMLButtonElement>({ maxRotateDeg: 7, maxScrollShiftPx: 9 })
 
   const imageUrl = getProductImageUrl(product)
   const isAvailable = product.inStock && product.stock > 0
@@ -69,17 +71,21 @@ export default function ProductCard({
         ? Cpu
         : Package
 
+  // Show badge strictly when a real product flag exists (zero invented default badge)
   const topBadge = product.isFlashSale
-    ? { label: 'FLASH', className: 'bg-[#0B0D10] text-[#FFF0B3] border-[#F0C75E]/80' }
+    ? {
+        label: 'FLASH',
+        className:
+          'bg-gradient-to-r from-[#FFF3BF] via-[#F7D469] to-[#E2B33C] text-[#1A1407] border-[#FCE694]',
+      }
     : product.isPromo
       ? { label: 'PROMO', className: 'bg-rose-600 text-white border-rose-500' }
       : product.isPremium
         ? {
             label: 'PREMIUM',
-            className:
-              'bg-gradient-to-r from-[#FFF3BF] via-[#F7D469] to-[#E2B33C] text-[#1A1407] border-[#FCE694]',
+            className: 'bg-[#FFF8DF] text-[#8F6518] border-[#E6BE53]',
           }
-        : { label: 'INFO', className: 'bg-[#FAF8F3] text-[#8F671E] border-[#E6DEC8]' }
+        : null
 
   const availabilityBadge = !isAvailable
     ? {
@@ -105,64 +111,74 @@ export default function ProductCard({
       }}
       className={`catalog-reveal card-filter-enter ${isVisible ? 'catalog-reveal-visible' : ''} h-full`}
     >
-      <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#E6DEC8] bg-[#ffffff] p-3 text-slate-900 transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#F2CB57] hover:shadow-[0_14px_30px_-10px_rgba(217,167,58,0.34)]">
-        {/* Subtle top gold highlight line revealed on hover */}
+      <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#EFE9D8] bg-[#FFFFFF] p-3.5 text-[#1A1A1A] shadow-[0_8px_24px_-18px_rgba(143,101,24,0.22)] transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#F2CB57] hover:shadow-[0_18px_36px_-16px_rgba(217,167,58,0.38)]">
+        {/* Subtle luminous gold accent bar revealed on hover */}
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F7D469] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
         />
 
+        {/* Frameless pure white image stage with soft floating shadow & screen-reactive tilt */}
         <button
+          ref={tiltRef}
           type="button"
           onClick={() => onDetails(product)}
           aria-label={`Voir la fiche de ${product.name}`}
-          className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#ECE6D6] bg-[#ffffff] p-3 text-left transition-colors duration-300 group-hover:border-[#F0C75E]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2CB57]"
+          className="tilt-stage relative flex aspect-square w-full items-center justify-center bg-[#FFFFFF] p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
         >
-          <span
-            className={`absolute left-2 top-2 z-10 inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider shadow-xs ${topBadge.className}`}
-          >
-            {topBadge.label}
-          </span>
+          {topBadge && (
+            <span
+              className={`absolute left-1 top-1 z-10 inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider shadow-xs ${topBadge.className}`}
+            >
+              {topBadge.label}
+            </span>
+          )}
 
           {imageUrl && !imageFailed ? (
-            <img
-              src={imageUrl}
-              alt={product.name}
-              loading={index < 4 ? 'eager' : 'lazy'}
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
-              className="size-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.06]"
-            />
+            <span className="tilt-media flex size-full items-center justify-center">
+              <img
+                src={imageUrl}
+                alt={product.name}
+                loading={index < 4 ? 'eager' : 'lazy'}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setImageFailed(true)}
+                className="size-full select-none object-contain drop-shadow-[0_12px_18px_rgba(143,101,24,0.14)] transition-transform duration-300 ease-out group-hover:scale-[1.06]"
+              />
+            </span>
           ) : (
-            <span className="flex size-full flex-col items-center justify-center gap-2 rounded-lg bg-[#0B0D10] px-3 text-center">
-              <span className="flex size-11 items-center justify-center rounded-lg border border-[#F0C75E]/60 bg-[#14171D] text-[#F7D469]">
-                <DomainIcon size={22} strokeWidth={1.6} />
+            <span className="tilt-media flex size-full flex-col items-center justify-center gap-2 bg-[#FFFFFF] px-3 text-center">
+              <span className="flex size-12 items-center justify-center rounded-2xl border border-[#F0C75E]/65 bg-[#FFF9E6] text-[#C8962E] shadow-[0_8px_18px_-10px_rgba(217,167,58,0.45)]">
+                <DomainIcon size={24} strokeWidth={1.6} />
               </span>
-              <span className="line-clamp-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FFF0B3]">
-                {product.categoryLabel || 'ELECTRO-MEN'}
-              </span>
+              {product.categoryLabel && (
+                <span className="line-clamp-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8F6518]">
+                  {product.categoryLabel}
+                </span>
+              )}
             </span>
           )}
         </button>
 
-        <div className="mt-3 flex flex-1 flex-col">
+        <div className="mt-2.5 flex flex-1 flex-col">
           <button
             type="button"
             onClick={() => onDetails(product)}
-            className="line-clamp-2 min-h-[2.45rem] text-left text-sm font-bold leading-snug text-slate-900 transition-colors duration-200 group-hover:text-[#8F6518]"
+            className="line-clamp-2 min-h-[2.45rem] text-left text-sm font-bold leading-snug text-[#1A1A1A] transition-colors duration-200 group-hover:text-[#8F6518]"
           >
             {product.name}
           </button>
 
-          <p className="mt-1 inline-flex items-center gap-1 truncate text-[11px] font-medium text-[#8F671E]">
-            <Store size={12} className="shrink-0" />
-            <span className="truncate">{boutiqueName}</span>
-          </p>
+          {boutiqueName && (
+            <p className="mt-1 inline-flex items-center gap-1 truncate text-[11px] font-medium text-[#8F671E]">
+              <Store size={12} className="shrink-0 text-[#C8962E]" />
+              <span className="truncate">{boutiqueName}</span>
+            </p>
+          )}
 
           <div className="mt-auto pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#ECE6D6] pt-2.5">
-              <p className="font-mono text-base font-bold leading-none tabular-nums text-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F0E9D6] pt-2.5">
+              <p className="font-mono text-base font-bold leading-none tabular-nums text-[#1A1A1A]">
                 {product.price > 0
                   ? `${product.price.toLocaleString('fr-FR')} FCFA`
                   : 'Sur devis'}

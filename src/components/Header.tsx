@@ -8,6 +8,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { StorefrontPage } from '../types/publicSpaces'
 import Logo from './Logo'
+import MobileAppButton from './MobileAppButton'
 
 interface HeaderProps {
   currentPage: StorefrontPage
@@ -84,18 +85,22 @@ export default function Header({
           <Logo />
         </a>
 
-        <button
-          type="button"
-          onClick={onCartClick}
-          className="order-2 ml-auto inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-white px-3.5 text-sm font-semibold text-[#1A1A1A] transition-[border-color,color,transform,background-color] duration-150 hover:border-[#F2CB57] hover:bg-[#FAF7EE] hover:text-[#8F6518] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2 lg:order-4"
-          aria-label={`Ouvrir le panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`}
-        >
-          <ShoppingBag size={17} />
-          <span className="hidden sm:inline">Panier</span>
-          <span className="flex min-w-5 items-center justify-center rounded-md bg-gradient-to-br from-[#FFF3BF] to-[#F7D469] px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-[#1A1407]">
-            {cartCount}
-          </span>
-        </button>
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-2 lg:order-4">
+          <MobileAppButton />
+
+          <button
+            type="button"
+            onClick={onCartClick}
+            className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-white px-3.5 text-sm font-semibold text-[#1A1A1A] transition-[border-color,color,transform,background-color] duration-150 hover:border-[#F2CB57] hover:bg-[#FAF7EE] hover:text-[#8F6518] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2"
+            aria-label={`Ouvrir le panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`}
+          >
+            <ShoppingBag size={17} />
+            <span className="hidden sm:inline">Panier</span>
+            <span className="flex min-w-5 items-center justify-center rounded-md bg-gradient-to-br from-[#FFF3BF] to-[#F7D469] px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-[#1A1407]">
+              {cartCount}
+            </span>
+          </button>
+        </div>
 
         {currentPage !== 'boutiques' && (
           <div className="order-3 relative w-full lg:order-2 lg:ml-4 lg:min-w-48 lg:flex-1">

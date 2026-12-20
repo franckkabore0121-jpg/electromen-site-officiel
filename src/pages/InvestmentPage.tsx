@@ -300,7 +300,7 @@ export default function InvestmentPage({
           href={rulesUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4AF37] bg-[#FAF8F3] px-4 text-xs font-semibold text-[#8F671E] transition hover:bg-[#0B0D10] hover:text-[#E5C168]"
+          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#D4AF37] bg-[#FAF8F3] px-4 text-xs font-semibold text-[#8F671E] transition hover:bg-[#FFF6D6] hover:text-[#1A1407]"
         >
           <FileText size={15} />
           {OFFICIAL_RULES_META.filename} ({OFFICIAL_RULES_META.pages} p., {OFFICIAL_RULES_META.sizeLabel})
@@ -347,7 +347,7 @@ export default function InvestmentPage({
                     return 'Déconnecté.'
                   })
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B0D10] px-3 text-xs font-semibold text-[#E5C168]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg btn-gold-bright px-3 text-xs font-bold"
               >
                 <LogOut size={13} />
                 Déconnexion
@@ -388,7 +388,7 @@ export default function InvestmentPage({
                   }}
                   className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                     authMode === id
-                      ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                      ? 'btn-gold-bright'
                       : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700 hover:border-[#D4AF37]'
                   }`}
                 >
@@ -429,7 +429,7 @@ export default function InvestmentPage({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-[#0B0D10] disabled:opacity-60"
+                  className="h-10 rounded-lg btn-gold-bright px-4 text-sm font-bold disabled:opacity-60"
                 >
                   {isSubmitting ? 'Connexion…' : 'Se connecter'}
                 </button>
@@ -489,7 +489,7 @@ export default function InvestmentPage({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-[#0B0D10] disabled:opacity-60 sm:col-span-2"
+                  className="h-10 rounded-lg btn-gold-bright px-4 text-sm font-bold disabled:opacity-60 sm:col-span-2"
                 >
                   {isSubmitting ? 'Création…' : 'Créer un compte'}
                 </button>
@@ -521,7 +521,7 @@ export default function InvestmentPage({
                       placeholder="Email du compte"
                       className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                     />
-                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168]">
+                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg btn-gold-bright px-4 text-sm font-bold">
                       Envoyer le code à 6 chiffres
                     </button>
                   </form>
@@ -553,7 +553,7 @@ export default function InvestmentPage({
                       placeholder="Code OTP à 6 chiffres"
                       className="h-10 rounded-lg border border-[#E6DEC8] px-3 font-mono text-sm tracking-widest"
                     />
-                    <button type="submit" disabled={isSubmitting || forgotOtp.length !== 6} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-sm font-semibold text-[#E5C168] disabled:opacity-50">
+                    <button type="submit" disabled={isSubmitting || forgotOtp.length !== 6} className="h-10 rounded-lg btn-gold-bright px-4 text-sm font-bold disabled:opacity-50">
                       Vérifier le code
                     </button>
                   </form>
@@ -588,7 +588,7 @@ export default function InvestmentPage({
                       placeholder="Nouveau mot de passe (8 car. min.)"
                       className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                     />
-                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-semibold text-[#0B0D10]">
+                    <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg btn-gold-bright px-4 text-sm font-bold">
                       Confirmer le nouveau mot de passe
                     </button>
                   </form>
@@ -612,7 +612,7 @@ export default function InvestmentPage({
                   }}
                   className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
                     activeTab === tab.id
-                      ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                      ? 'btn-gold-bright'
                       : 'border-[#E6DEC8] bg-[#ffffff] text-slate-700 hover:border-[#D4AF37]'
                   }`}
                 >
@@ -622,7 +622,7 @@ export default function InvestmentPage({
               <button
                 type="button"
                 onClick={() => setShowWalletModal(true)}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37] bg-[#ffffff] px-3.5 py-2 text-xs font-semibold text-[#8F671E] hover:bg-[#0B0D10] hover:text-[#E5C168]"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37] bg-[#ffffff] px-3.5 py-2 text-xs font-semibold text-[#8F671E] hover:bg-[#FFF6D6] hover:text-[#1A1407]"
               >
                 <Wallet size={14} />
                 Portefeuille
@@ -641,7 +641,7 @@ export default function InvestmentPage({
                         onClick={() => setSectorFilter(sector)}
                         className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
                           sectorFilter === sector
-                            ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                            ? 'btn-gold-bright'
                             : 'border-[#E6DEC8] bg-[#ffffff] text-slate-700'
                         }`}
                       >
@@ -679,7 +679,7 @@ export default function InvestmentPage({
                               <button
                                 type="button"
                                 onClick={() => setSelectedOfferId(offer.id)}
-                                className="rounded-md bg-[#0B0D10] px-2.5 py-1 text-[11px] font-semibold text-[#E5C168]"
+                                className="rounded-md btn-gold-bright px-2.5 py-1 text-[11px] font-bold"
                               >
                                 Sélectionner
                               </button>
@@ -722,7 +722,7 @@ export default function InvestmentPage({
                             return 'Clause officielle acceptée.'
                           })
                         }}
-                        className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#D4AF37] px-4 text-xs font-bold text-[#0B0D10] disabled:opacity-50"
+                        className="inline-flex h-10 items-center gap-2 rounded-lg btn-gold-bright px-4 text-xs font-bold disabled:opacity-50"
                       >
                         <ShieldCheck size={15} />
                         Signer et déverrouiller la souscription
@@ -790,7 +790,7 @@ export default function InvestmentPage({
                   <button
                     type="submit"
                     disabled={isSubmitting || !available || !hasAcceptedClause}
-                    className="h-10 rounded-lg bg-[#D4AF37] px-4 text-sm font-bold text-[#0B0D10] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="h-10 rounded-lg btn-gold-bright px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {!hasAcceptedClause
                       ? 'Acceptez d’abord la clause officielle'
@@ -887,7 +887,7 @@ export default function InvestmentPage({
                     placeholder="Nouveau mot de passe (8 car. min.)"
                     className="h-10 rounded-lg border border-[#E6DEC8] px-3 text-sm"
                   />
-                  <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg bg-[#0B0D10] px-4 text-xs font-semibold text-[#E5C168]">
+                  <button type="submit" disabled={isSubmitting} className="h-10 rounded-lg btn-gold-bright px-4 text-xs font-bold">
                     Mettre à jour
                   </button>
                 </form>
@@ -908,7 +908,7 @@ export default function InvestmentPage({
                     href={rulesUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B0D10] px-3.5 text-xs font-semibold text-[#E5C168]"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg btn-gold-bright px-3.5 text-xs font-bold"
                   >
                     Consulter le PDF
                     <ExternalLink size={13} />
@@ -923,7 +923,7 @@ export default function InvestmentPage({
                   <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {operations?.activities.map((activity) => (
                       <article key={activity.id} className="overflow-hidden rounded-xl border border-[#E6DEC8] bg-[#ffffff]">
-                        <div className="aspect-video w-full overflow-hidden bg-[#0B0D10]">
+                        <div className="aspect-video w-full overflow-hidden bg-[#FAF7EE]">
                           {activity.imageUrl ? (
                             <img
                               src={activity.imageUrl}
@@ -980,7 +980,7 @@ export default function InvestmentPage({
                       onClick={() => setMsgKind('message')}
                       className={`h-9 rounded-lg border text-xs font-semibold ${
                         msgKind === 'message'
-                          ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                          ? 'btn-gold-bright'
                           : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700'
                       }`}
                     >
@@ -991,7 +991,7 @@ export default function InvestmentPage({
                       onClick={() => setMsgKind('custom_order')}
                       className={`h-9 rounded-lg border text-xs font-semibold ${
                         msgKind === 'custom_order'
-                          ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                          ? 'btn-gold-bright'
                           : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700'
                       }`}
                     >
@@ -1014,7 +1014,7 @@ export default function InvestmentPage({
                     placeholder="Décrivez votre besoin ou référence sur mesure…"
                     className="w-full rounded-lg border border-[#E6DEC8] p-3 text-sm"
                   />
-                  <button type="submit" disabled={isSubmitting} className="h-10 w-full rounded-lg bg-[#D4AF37] text-xs font-bold text-[#0B0D10]">
+                  <button type="submit" disabled={isSubmitting} className="h-10 w-full rounded-lg btn-gold-bright text-xs font-bold">
                     Envoyer
                   </button>
                 </form>
@@ -1049,7 +1049,7 @@ export default function InvestmentPage({
           role="dialog"
           aria-modal="true"
           aria-label="Portefeuille investisseur"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#FFFFFF]/70 backdrop-blur-[3px] p-4"
           onClick={() => setShowWalletModal(false)}
         >
           <div
@@ -1081,7 +1081,7 @@ export default function InvestmentPage({
                     onClick={() => setFundType(t)}
                     className={`h-9 rounded-lg border text-xs font-semibold ${
                       fundType === t
-                        ? 'border-[#D4AF37] bg-[#0B0D10] text-[#E5C168]'
+                        ? 'btn-gold-bright'
                         : 'border-[#ECE6D6] bg-[#FAF8F3] text-slate-700'
                     }`}
                   >
@@ -1127,7 +1127,7 @@ export default function InvestmentPage({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="h-10 w-full rounded-lg bg-[#D4AF37] text-sm font-bold text-[#0B0D10]"
+                className="h-10 w-full rounded-lg btn-gold-bright text-sm font-bold"
               >
                 Soumettre la demande
               </button>

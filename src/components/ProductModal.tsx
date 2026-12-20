@@ -212,7 +212,7 @@ export default function ProductModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#FFFFFF]/70 p-0 backdrop-blur-[3px] sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -221,9 +221,9 @@ export default function ProductModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="product-dialog-title"
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl border border-[#E6DEC8] bg-[#FFFFFF] shadow-[0_24px_60px_-20px_rgba(143,101,24,0.28)] sm:rounded-2xl"
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[#E6DEC8] bg-[#FFFFFF] px-5 py-4 sm:px-7">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {categoryBadge && (
@@ -285,7 +285,7 @@ export default function ProductModal({
 
         <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:p-7">
           <div className="space-y-4">
-            <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-[#FFFFFF] p-4">
               {imageUrl && !imageFailed ? (
                 <img
                   src={imageUrl}
@@ -294,7 +294,7 @@ export default function ProductModal({
                   decoding="sync"
                   referrerPolicy="no-referrer"
                   onError={() => setImageFailed(true)}
-                  className="h-auto max-h-full w-auto max-w-full select-none object-contain"
+                  className="h-auto max-h-full w-auto max-w-full select-none object-contain drop-shadow-[0_12px_20px_rgba(143,101,24,0.16)]"
                 />
               ) : (
                 <span className="flex flex-col items-center justify-center gap-2 text-slate-400">

@@ -13,8 +13,8 @@ const links: { page: StorefrontPage; label: string }[] = [
 
 export default function SiteFooter({ onNavigate }: SiteFooterProps) {
   return (
-    <footer className="border-t border-[#E6DEC8] bg-white">
-      <div className="mx-auto flex max-w-7xl justify-center px-4 py-6 sm:px-6 lg:px-8">
+    <footer className="border-t border-[#E6DEC8] bg-[#FFFFFF]">
+      <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-6 sm:px-6 lg:px-8">
         <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2" aria-label="Navigation de pied de page">
           {links.map(({ page, label }) => (
             <a

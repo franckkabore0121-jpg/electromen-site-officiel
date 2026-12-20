@@ -151,45 +151,74 @@ select {
   animation: card-filter-enter 340ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-/* Effet miroir lumineux & reflet clair pour Ventes Flash */
+/* Effet de balancement / inclinaison fluide lié à l'écran */
+.tilt-stage {
+  perspective: 900px;
+}
+
+.tilt-media {
+  transform: perspective(900px)
+    rotateX(var(--tilt-rx, 0deg))
+    rotateY(var(--tilt-ry, 0deg))
+    translate3d(var(--tilt-tx, 0px), var(--tilt-ty, 0px), 0);
+  transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+
+/* Effet miroir blanc pur traversé par un fil doré très discret */
 .flash-mirror-reflection {
   transform: scaleY(-1);
-  opacity: 0.24;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, transparent 72%);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, transparent 72%);
+  opacity: 0.22;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, transparent 74%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, transparent 74%);
   pointer-events: none;
 }
 
 @keyframes flash-mirror-sheen {
   0% {
-    transform: translate3d(-135%, 0, 0) skewX(-22deg);
+    transform: translate3d(-150%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
-  20% {
+  18% {
     opacity: 0.62;
   }
-  65% {
-    opacity: 0.32;
+  55% {
+    opacity: 0.42;
+  }
+  88% {
+    opacity: 0;
   }
   100% {
-    transform: translate3d(210%, 0, 0) skewX(-22deg);
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
 }
 
 .flash-mirror-sheen {
   position: absolute;
-  inset: -10% auto -10% 0;
-  width: 42%;
+  inset: -14% auto -14% 0;
+  width: 38%;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.55) 42%,
-    rgba(255, 243, 191, 0.42) 56%,
+    rgba(255, 255, 255, 0.72) 42%,
+    rgba(255, 255, 255, 0.88) 49.2%,
+    rgba(226, 179, 60, 0.22) 50.6%,
+    rgba(255, 255, 255, 0.35) 54%,
     transparent 100%
   );
-  animation: flash-mirror-sheen 1.45s cubic-bezier(0.22, 0.61, 0.36, 1) 1 forwards;
+  animation: flash-mirror-sheen 7.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
   pointer-events: none;
+}
+
+.hero-overlay-glass {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.hero-text-halo {
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.95), 0 0 2px rgba(255, 255, 255, 0.9);
 }
 
 /* Animations fluides du tiroir Panier (CartDrawer) */
@@ -285,6 +314,7 @@ select {
     scroll-behavior: auto;
   }
 
+  .tilt-media,
   .catalog-reveal,
   .card-filter-enter,
   .cart-backdrop-in,

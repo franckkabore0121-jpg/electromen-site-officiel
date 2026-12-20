@@ -2,6 +2,7 @@ import { Cpu, Laptop, Package, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { getProductImageUrl } from '../lib/media'
 import { usePrefersReducedMotion } from '../lib/useScrollReveal'
+import { useTiltMotion } from '../lib/useTiltMotion'
 import type { Product } from '../types/product'
 
 interface HeroShowcaseProps {
@@ -28,11 +29,13 @@ export default function HeroShowcase({
   products = [],
   featuredProduct,
   onInspectProduct,
+  onExploreCatalog,
 }: HeroShowcaseProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
   const [activeIndex, setActiveIndex] = useState(0)
   const [isPaused, setIsPaused] = useState(false)
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({})
+  const tiltRef = useTiltMotion<HTMLDivElement>({ maxRotateDeg: 4, maxScrollShiftPx: 8 })
 
   const slides = useMemo(() => {
     const flagged = products.filter(
@@ -62,13 +65,14 @@ export default function HeroShowcase({
   return (
     <section aria-label="Ventes Flash" className="mb-6 sm:mb-8">
       <div
+        ref={tiltRef}
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
         onFocus={() => setIsPaused(true)}
         onBlur={() => setIsPaused(false)}
-        className="relative overflow-hidden rounded-2xl border border-[#E6DEC8] bg-[#FFFFFF] shadow-[0_10px_30px_-18px_rgba(143,101,24,0.22)]"
+        className="tilt-stage relative overflow-hidden rounded-2xl border border-[#E6DEC8] bg-[#FFFFFF] shadow-[0_16px_40px_-24px_rgba(143,101,24,0.3)]"
       >
-        <div className="relative h-[22rem] w-full sm:h-80 lg:h-[24rem]">
+        <div className="relative h-[22rem] w-full sm:h-[25rem] lg:h-[27rem]">
           {slides.map((product, index) => {
             const isActive = index === activeIndex
             const imageUrl = getProductImageUrl(product)
@@ -79,7 +83,7 @@ export default function HeroShowcase({
               <div
                 key={product.id}
                 aria-hidden={!isActive}
-                className={`absolute inset-0 grid grid-rows-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] sm:grid-rows-1 ${
+                className={`absolute inset-0 size-full ${
                   prefersReducedMotion
                     ? isActive
                       ? 'z-[2] opacity-100'
@@ -89,17 +93,17 @@ export default function HeroShowcase({
                       }`
                 }`}
               >
-                {/* Luminous image area filling 100% of its reserved space with soft mirror reflection */}
+                {/* Full-size luminous pure-white mirror stage */}
                 <button
                   type="button"
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => onInspectProduct(product)}
                   aria-label={product.name}
-                  className="relative flex size-full flex-col overflow-hidden bg-gradient-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#FAF7EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E6BE53]"
+                  className="relative flex size-full flex-col overflow-hidden bg-[#FFFFFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E6BE53]"
                 >
                   {showImage ? (
-                    <>
-                      <div className="relative flex min-h-0 flex-1 w-full items-center justify-center px-3 pt-2">
+                    <div className="tilt-media flex size-full flex-col items-center justify-center px-6 pb-8 pt-4 sm:pb-6">
+                      <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
                         <img
                           src={imageUrl}
                           alt={product.name}
@@ -109,7 +113,7 @@ export default function HeroShowcase({
                           onError={() =>
                             setFailedImages((prev) => ({ ...prev, [product.id]: true }))
                           }
-                          className={`max-h-full w-full select-none object-contain object-center ${
+                          className={`max-h-full w-full select-none object-contain object-center drop-shadow-[0_14px_24px_rgba(143,101,24,0.12)] ${
                             prefersReducedMotion
                               ? ''
                               : `transition-transform duration-[4200ms] ease-out ${
@@ -118,10 +122,15 @@ export default function HeroShowcase({
                           }`}
                         />
                       </div>
-                      {/* Subtle mirror reflection fading smoothly into luminous ivory */}
+
+                      {/* Hair-thin mirror line + soft white reflection */}
+                      <span
+                        aria-hidden="true"
+                        className="h-px w-2/3 max-w-md bg-gradient-to-r from-transparent via-[#E6BE53]/30 to-transparent"
+                      />
                       <div
                         aria-hidden="true"
-                        className="relative h-14 w-full shrink-0 overflow-hidden px-3 sm:h-16"
+                        className="relative h-14 w-full shrink-0 overflow-hidden sm:h-16"
                       >
                         <img
                           src={imageUrl}
@@ -132,20 +141,20 @@ export default function HeroShowcase({
                           className="flash-mirror-reflection size-full select-none object-contain object-bottom"
                         />
                       </div>
-                    </>
+                    </div>
                   ) : (
-                    <span className="flex size-full flex-col items-center justify-center bg-[#FAF7EE] text-[#C8962E]">
-                      <DomainIcon size={48} strokeWidth={1.3} />
+                    <span className="tilt-media flex size-full flex-col items-center justify-center bg-[#FFFFFF] text-[#C8962E]">
+                      <DomainIcon size={54} strokeWidth={1.3} />
                       <DomainIcon
-                        size={40}
-                        strokeWidth={1.2}
+                        size={46}
+                        strokeWidth={1.15}
                         aria-hidden="true"
                         className="flash-mirror-reflection -mt-1"
                       />
                     </span>
                   )}
 
-                  {/* Delicate diagonal luminous mirror sheen on active slide change */}
+                  {/* Pure-white mirror reflection with discreet thin golden thread */}
                   {isActive && !prefersReducedMotion && (
                     <span
                       key={`sheen-${product.id}-${activeIndex}`}
@@ -156,14 +165,14 @@ export default function HeroShowcase({
                   )}
                 </button>
 
-                {/* Minimal text area: exclusively product name + Voir offre button */}
-                <div className="flex flex-col items-start justify-center border-t border-[#E6DEC8] bg-[#FAF7EE] px-5 py-4 sm:border-l sm:border-t-0 sm:px-8 sm:py-8 lg:px-10">
+                {/* Ultra-transparent corner typography + discreet CTA without any blocking frame */}
+                <div className="pointer-events-none absolute inset-x-4 bottom-3 z-10 flex items-end justify-between gap-4 sm:inset-x-6 sm:bottom-4">
                   <h2
-                    className={`line-clamp-2 text-lg font-bold leading-snug text-[#1A1A1A] sm:line-clamp-3 sm:text-2xl lg:text-[1.75rem] ${
+                    className={`hero-text-halo pointer-events-none max-w-[68%] truncate text-sm font-medium tracking-tight text-[#1A1A1A]/80 sm:text-base ${
                       prefersReducedMotion
                         ? ''
                         : `transition-all duration-700 ease-out ${
-                            isActive ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'
+                            isActive ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'
                           }`
                     }`}
                   >
@@ -173,10 +182,10 @@ export default function HeroShowcase({
                   <button
                     type="button"
                     tabIndex={isActive ? 0 : -1}
-                    onClick={() => onInspectProduct(product)}
-                    className="btn-gold-bright mt-4 inline-flex h-10 shrink-0 items-center justify-center rounded-lg px-5 text-xs font-extrabold uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2 sm:mt-6"
+                    onClick={() => onExploreCatalog()}
+                    className="hero-text-halo pointer-events-auto inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-[#E6BE53]/50 bg-[#FFFFFF]/40 px-3 text-[11px] font-semibold tracking-wide text-[#6E4F12]/90 backdrop-blur-[2px] transition-colors hover:border-[#E6BE53] hover:bg-[#FFFFFF]/75 hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-1"
                   >
-                    Voir offre
+                    Voir nos offres
                   </button>
                 </div>
               </div>
