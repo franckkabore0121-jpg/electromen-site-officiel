@@ -89,42 +89,84 @@ export default function HeroShowcase({
                       }`
                 }`}
               >
-                {/* Luminous image area filling 100% of its reserved space */}
+                {/* Luminous image area filling 100% of its reserved space with soft mirror reflection */}
                 <button
                   type="button"
                   tabIndex={isActive ? 0 : -1}
                   onClick={() => onInspectProduct(product)}
                   aria-label={product.name}
-                  className="relative size-full overflow-hidden bg-[#FFFFFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E6BE53]"
+                  className="relative flex size-full flex-col overflow-hidden bg-gradient-to-b from-[#FFFFFF] via-[#FFFFFF] to-[#FAF7EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E6BE53]"
                 >
                   {showImage ? (
-                    <img
-                      src={imageUrl}
-                      alt={product.name}
-                      loading={index === 0 ? 'eager' : 'lazy'}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setFailedImages((prev) => ({ ...prev, [product.id]: true }))
-                      }
-                      className={`size-full select-none object-contain object-center ${
-                        prefersReducedMotion
-                          ? ''
-                          : `transition-transform duration-[4500ms] ease-out ${
-                              isActive && !isPaused ? 'scale-[1.03]' : 'scale-100'
-                            }`
-                      }`}
-                    />
+                    <>
+                      <div className="relative flex min-h-0 flex-1 w-full items-center justify-center px-3 pt-2">
+                        <img
+                          src={imageUrl}
+                          alt={product.name}
+                          loading={index === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedImages((prev) => ({ ...prev, [product.id]: true }))
+                          }
+                          className={`max-h-full w-full select-none object-contain object-center ${
+                            prefersReducedMotion
+                              ? ''
+                              : `transition-transform duration-[4200ms] ease-out ${
+                                  isActive && !isPaused ? 'scale-[1.03]' : 'scale-100'
+                                }`
+                          }`}
+                        />
+                      </div>
+                      {/* Subtle mirror reflection fading smoothly into luminous ivory */}
+                      <div
+                        aria-hidden="true"
+                        className="relative h-14 w-full shrink-0 overflow-hidden px-3 sm:h-16"
+                      >
+                        <img
+                          src={imageUrl}
+                          alt=""
+                          aria-hidden="true"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="flash-mirror-reflection size-full select-none object-contain object-bottom"
+                        />
+                      </div>
+                    </>
                   ) : (
-                    <span className="flex size-full items-center justify-center bg-[#FAF7EE] text-[#C8962E]">
+                    <span className="flex size-full flex-col items-center justify-center bg-[#FAF7EE] text-[#C8962E]">
                       <DomainIcon size={48} strokeWidth={1.3} />
+                      <DomainIcon
+                        size={40}
+                        strokeWidth={1.2}
+                        aria-hidden="true"
+                        className="flash-mirror-reflection -mt-1"
+                      />
                     </span>
+                  )}
+
+                  {/* Delicate diagonal luminous mirror sheen on active slide change */}
+                  {isActive && !prefersReducedMotion && (
+                    <span
+                      key={`sheen-${product.id}-${activeIndex}`}
+                      aria-hidden="true"
+                      style={{ animationPlayState: isPaused ? 'paused' : 'running' }}
+                      className="flash-mirror-sheen"
+                    />
                   )}
                 </button>
 
                 {/* Minimal text area: exclusively product name + Voir offre button */}
                 <div className="flex flex-col items-start justify-center border-t border-[#E6DEC8] bg-[#FAF7EE] px-5 py-4 sm:border-l sm:border-t-0 sm:px-8 sm:py-8 lg:px-10">
-                  <h2 className="line-clamp-2 text-lg font-bold leading-snug text-[#1A1A1A] sm:line-clamp-3 sm:text-2xl lg:text-[1.75rem]">
+                  <h2
+                    className={`line-clamp-2 text-lg font-bold leading-snug text-[#1A1A1A] sm:line-clamp-3 sm:text-2xl lg:text-[1.75rem] ${
+                      prefersReducedMotion
+                        ? ''
+                        : `transition-all duration-700 ease-out ${
+                            isActive ? 'translate-y-0 opacity-100' : 'translate-y-1.5 opacity-0'
+                          }`
+                    }`}
+                  >
                     {product.name}
                   </h2>
 
