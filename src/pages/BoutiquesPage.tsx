@@ -32,8 +32,8 @@ export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
     categoryKey: 'electronique',
     shortTitle: 'Électronique',
     title: 'Boutique Composants Électroniques',
-    location: 'Ouagadougou, Burkina Faso',
-    subtitle: 'Composants, IoT & Capteurs',
+    location: 'Ouagadougou',
+    subtitle: 'Composants, IoT, Prototypage & Capteurs',
     icon: 'memory',
     whatsapp: '22665484738',
   },
@@ -42,8 +42,8 @@ export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
     categoryKey: 'electrotechnique',
     shortTitle: 'Électrotechnique',
     title: 'Boutique Électrotechnique Industrielle',
-    location: 'Ouagadougou, Burkina Faso',
-    subtitle: 'Puissance, Protection & Variateurs 380V',
+    location: 'Ouagadougou',
+    subtitle: 'Appareillage Industriel, Puissance & Variateurs',
     icon: 'bolt',
     whatsapp: '22607315734',
   },
@@ -52,8 +52,8 @@ export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
     categoryKey: 'informatique',
     shortTitle: 'Informatique',
     title: 'Boutique Équipements Informatiques',
-    location: 'Ouagadougou, Burkina Faso',
-    subtitle: 'Postes, Composants PC & Réseaux',
+    location: 'Ouagadougou',
+    subtitle: 'Matériels & Réseaux, Serveurs & Périphériques',
     icon: 'laptop_mac',
     whatsapp: '22656283526',
   },
@@ -101,6 +101,28 @@ function BoutiqueIcon({ icon, size = 20 }: { icon: MarketplaceBoutique['icon']; 
   if (icon === 'bolt') return <Zap size={size} strokeWidth={1.8} />
   if (icon === 'laptop_mac') return <Laptop size={size} strokeWidth={1.8} />
   return <Cpu size={size} strokeWidth={1.8} />
+}
+
+function BoutiqueLogoMedallion({ icon }: { icon: MarketplaceBoutique['icon'] }) {
+  const [logoFailed, setLogoFailed] = useState(false)
+
+  return (
+    <span className="flex size-[4.75rem] items-center justify-center rounded-2xl border border-[#F0E9D6] bg-[#FFFFFF] p-2 shadow-[0_10px_26px_-18px_rgba(143,101,24,0.34)] transition-transform duration-300 ease-out group-hover:scale-105">
+      {!logoFailed ? (
+        <img
+          src="/electromen.jpeg"
+          alt=""
+          aria-hidden="true"
+          onError={() => setLogoFailed(true)}
+          className="size-full rounded-xl object-contain"
+        />
+      ) : (
+        <span className="flex size-full items-center justify-center rounded-xl bg-[#FFFBF0] text-[#B8841E]">
+          <BoutiqueIcon icon={icon} size={26} />
+        </span>
+      )}
+    </span>
+  )
 }
 
 function BoutiqueProductImage({
@@ -307,22 +329,25 @@ export default function BoutiquesPage({
                     }
                   }}
                   style={{ animationDelay: `${index * 60}ms` }}
-                  className="card-filter-enter group flex min-h-60 cursor-pointer flex-col items-center justify-center rounded-2xl border border-[#E6DEC8] bg-[#FFFFFF] px-6 py-8 text-center shadow-[0_10px_28px_-22px_rgba(143,101,24,0.28)] transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#F2CB57] hover:shadow-[0_18px_36px_-18px_rgba(217,167,58,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                  className="card-filter-enter group relative flex min-h-60 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#E6DEC8] bg-[#FFFFFF] px-6 py-8 text-center shadow-[0_10px_28px_-22px_rgba(143,101,24,0.26)] transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#EFC95C] hover:shadow-[0_18px_36px_-18px_rgba(217,167,58,0.38)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
                 >
-                  <span className="flex size-16 items-center justify-center rounded-2xl border border-[#E6DEC8] bg-[#FFFBF0] text-[#B8841E] shadow-[0_8px_20px_-14px_rgba(217,167,58,0.5)] transition-transform duration-300 group-hover:scale-105">
-                    <BoutiqueIcon icon={boutique.icon} size={28} />
-                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F0C75E] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+                  />
 
-                  <h2 className="mt-4 text-lg font-bold tracking-tight text-[#1A1A1A] transition-colors group-hover:text-[#8F6518]">
-                    {boutique.title}
+                  <BoutiqueLogoMedallion icon={boutique.icon} />
+
+                  <h2 className="mt-4 text-lg font-extrabold tracking-tight text-[#1A1A1A] transition-colors duration-200 group-hover:text-[#8F6518]">
+                    {boutique.shortTitle}
                   </h2>
 
-                  <p className="mt-2 inline-flex items-center justify-center gap-1 text-xs font-medium text-[#8F6518]">
-                    <MapPin size={13} strokeWidth={1.8} className="shrink-0 text-[#C8962E]" />
+                  <p className="mt-1.5 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-stone-600">
+                    <MapPin size={15} strokeWidth={1.8} className="shrink-0 text-stone-400" />
                     <span>{boutique.location}</span>
                   </p>
 
-                  <p className="mt-2 max-w-xs text-sm leading-relaxed text-stone-600">
+                  <p className="mt-3 max-w-[16rem] text-[13px] leading-snug text-stone-600">
                     {boutique.subtitle}
                   </p>
                 </article>

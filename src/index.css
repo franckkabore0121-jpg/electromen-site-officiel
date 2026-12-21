@@ -176,20 +176,20 @@ select {
 
 @keyframes flash-mirror-sheen {
   0% {
-    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+    transform: translate3d(-160%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
-  18% {
-    opacity: 0.62;
+  20% {
+    opacity: 0.48;
   }
-  55% {
-    opacity: 0.42;
+  50% {
+    opacity: 0.34;
   }
-  88% {
+  80% {
     opacity: 0;
   }
   100% {
-    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    transform: translate3d(280%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
 }
@@ -197,17 +197,17 @@ select {
 .flash-mirror-sheen {
   position: absolute;
   inset: -14% auto -14% 0;
-  width: 38%;
+  width: 36%;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.72) 42%,
-    rgba(255, 255, 255, 0.88) 49.2%,
-    rgba(226, 179, 60, 0.22) 50.6%,
-    rgba(255, 255, 255, 0.35) 54%,
+    rgba(255, 255, 255, 0.56) 43%,
+    rgba(255, 255, 255, 0.78) 49.4%,
+    rgba(226, 179, 60, 0.16) 50.6%,
+    rgba(255, 255, 255, 0.28) 54%,
     transparent 100%
   );
-  animation: flash-mirror-sheen 7.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+  animation: flash-mirror-sheen 9.5s ease-in-out infinite;
   pointer-events: none;
 }
 

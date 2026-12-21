@@ -88,7 +88,7 @@ export default function HeroShowcase({
                     ? isActive
                       ? 'z-[2] opacity-100'
                       : 'pointer-events-none z-0 opacity-0'
-                    : `transition-opacity duration-700 ease-in-out ${
+                    : `transition-opacity duration-[1200ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
                         isActive ? 'z-[2] opacity-100' : 'pointer-events-none z-0 opacity-0'
                       }`
                 }`}
@@ -153,16 +153,6 @@ export default function HeroShowcase({
                       />
                     </span>
                   )}
-
-                  {/* Pure-white mirror reflection with discreet thin golden thread */}
-                  {isActive && !prefersReducedMotion && (
-                    <span
-                      key={`sheen-${product.id}-${activeIndex}`}
-                      aria-hidden="true"
-                      style={{ animationPlayState: isPaused ? 'paused' : 'running' }}
-                      className="flash-mirror-sheen"
-                    />
-                  )}
                 </button>
 
                 {/* Ultra-transparent corner typography + discreet CTA without any blocking frame */}
@@ -191,6 +181,15 @@ export default function HeroShowcase({
               </div>
             )
           })}
+
+          {/* Single continuous white mirror reflection with discreet golden thread (never resets on slide change) */}
+          {!prefersReducedMotion && (
+            <span
+              aria-hidden="true"
+              style={{ animationPlayState: isPaused ? 'paused' : 'running' }}
+              className="flash-mirror-sheen z-[5]"
+            />
+          )}
         </div>
       </div>
     </section>

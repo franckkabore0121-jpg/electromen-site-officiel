@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Store } from 'lucide-react'
+import { Search } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
@@ -449,7 +449,7 @@ export default function App() {
         />
       ) : (
       <>
-      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-24 pt-5 sm:px-6 sm:pb-28 sm:pt-7 lg:px-8">
+      <main id="accueil" className="mx-auto max-w-7xl px-4 pb-14 pt-5 sm:px-6 sm:pb-16 sm:pt-7 lg:px-8">
         <HeroShowcase
           products={catalog.products}
           featuredProduct={featuredProduct}
@@ -567,17 +567,6 @@ export default function App() {
             </div>
           )}
         </section>
-
-        {/* Floating quick-access Boutiques button */}
-        <button
-          type="button"
-          onClick={() => navigateTo('boutiques')}
-          aria-label="Accès rapide aux boutiques"
-          className="btn-gold-bright fixed bottom-5 right-5 z-30 inline-flex h-12 items-center gap-2 rounded-full px-5 text-xs font-extrabold uppercase tracking-wider shadow-[0_12px_28px_-6px_rgba(217,167,58,0.6)]"
-        >
-          <Store size={16} />
-          Boutiques
-        </button>
       </main>
       </>
       )}
