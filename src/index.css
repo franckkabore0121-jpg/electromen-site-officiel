@@ -309,6 +309,42 @@ select {
   animation: cart-qty-bump 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Animations éditoriales & vitrine lumineuse Académie */
+@keyframes academy-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes academy-aura-pulse {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.015);
+  }
+}
+
+.academy-rise {
+  animation: academy-rise 680ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.academy-rise-delay {
+  animation: academy-rise 760ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
+}
+
+.academy-empty-glow {
+  animation: academy-aura-pulse 5.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -322,7 +358,10 @@ select {
   .cart-panel-in,
   .cart-panel-out,
   .cart-item-enter,
-  .cart-qty-bump {
+  .cart-qty-bump,
+  .academy-rise,
+  .academy-rise-delay,
+  .academy-empty-glow {
     opacity: 1;
     transform: none;
     transition: none;
