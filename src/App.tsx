@@ -3,35 +3,38 @@ import { Search } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
+import { InvestorRedirectModal } from './components/InvestorRedirectModal'
 import ProductCard from './components/ProductCard'
 import ProductModal from './components/ProductModal'
 import SiteFooter from './components/SiteFooter'
 import {
   fallbackAcademicResources,
-  fallbackInvestmentAxes,
   fallbackStores,
 } from './data/publicSpaces'
+import { APK_DOWNLOAD_URL } from './lib/appConfig'
 import {
   fetchCatalogProducts,
   fetchOperations,
-  type InvestorSession,
   type OperationsState,
 } from './lib/investorApi'
+import {
+  DEFAULT_INVESTOR_DEEP_LINK,
+  triggerInvestorAppRedirect,
+} from './lib/investorRedirect'
 import { pickFeaturedProduct } from './lib/media'
 import { useScrollReveal } from './lib/useScrollReveal'
 import AcademicPage from './pages/AcademicPage'
 import BoutiquesPage from './pages/BoutiquesPage'
-import InvestmentPage from './pages/InvestmentPage'
 import {
   fetchAcademicResources,
-  fetchInvestmentAxes,
   fetchPublicStores,
+  fetchSiteSettings,
 } from './lib/publicSpaces'
 import { createOrder, fetchProducts, supabase } from './lib/supabase'
 import type { CartItem, Category, Product } from './types/product'
 import type {
   AcademicResource,
-  InvestmentAxis,
+  SiteSettings,
   Store as StoreSection,
   StorefrontPage,
 } from './types/publicSpaces'
@@ -82,9 +85,22 @@ function readSavedCart(): CartItem[] {
   }
 }
 
+function persistCart(items: CartItem[]) {
+  try {
+    localStorage.setItem(cartStorageKey, JSON.stringify(items))
+  } catch (error) {
+    console.error('Impossible d’enregistrer le panier sur cet appareil.', error)
+  }
+}
+
 function getPageFromHash(): StorefrontPage {
   const hash = window.location.hash.slice(1)
-  if (hash === 'boutiques' || hash === 'academique' || hash === 'investissement') return hash
+  if (hash === 'boutiques' || hash === 'academique') return hash
+  if (hash === 'investissement') {
+    // No investment page on the website: rewrite hash back to accueil cleanly.
+    window.history.replaceState(window.history.state, '', '#accueil')
+    return 'accueil'
+  }
   return 'accueil'
 }
 
@@ -107,21 +123,41 @@ export default function App() {
   const [academicResources, setAcademicResources] = useState<AcademicResource[]>(
     fallbackAcademicResources,
   )
-  const [investmentAxes, setInvestmentAxes] = useState<InvestmentAxis[]>(fallbackInvestmentAxes)
   const [isPublicContentLoading, setIsPublicContentLoading] = useState(Boolean(supabase))
   const [operations, setOperations] = useState<OperationsState | null>(null)
-  const [isOperationsLoading, setIsOperationsLoading] = useState(false)
-  const [investorSession, setInvestorSession] = useState<InvestorSession | null>(null)
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null)
+  const [isInvestorFallbackOpen, setIsInvestorFallbackOpen] = useState(false)
+  const cancelInvestorRedirectRef = useRef<(() => void) | null>(null)
+
+  const investmentsOpen = siteSettings
+    ? siteSettings.investmentsOpen
+    : Boolean(operations?.isInvestmentsOpen)
+  const investorDeepLink = siteSettings?.investorDeepLink || DEFAULT_INVESTOR_DEEP_LINK
+  const investorFallbackApkUrl = siteSettings?.latestApkUrl || APK_DOWNLOAD_URL
+
+  const handleInvestorClick = useCallback(() => {
+    if (!investmentsOpen) return
+    cancelInvestorRedirectRef.current?.()
+    cancelInvestorRedirectRef.current = triggerInvestorAppRedirect({
+      deepLink: investorDeepLink,
+      onFallback: () => {
+        setIsInvestorFallbackOpen(true)
+      },
+    })
+  }, [investmentsOpen, investorDeepLink])
+
+  useEffect(() => {
+    return () => {
+      cancelInvestorRedirectRef.current?.()
+    }
+  }, [])
 
   const refreshOperations = useCallback(async () => {
-    setIsOperationsLoading(true)
     try {
       const next = await fetchOperations()
       setOperations(next)
     } catch {
       // Keep UI responsive if remote operations API is unreachable.
-    } finally {
-      setIsOperationsLoading(false)
     }
   }, [])
 
@@ -152,6 +188,10 @@ export default function App() {
   }, [catalog.products, isLoading])
 
   const navigateTo = (page: StorefrontPage) => {
+    if (page === 'investissement') {
+      handleInvestorClick()
+      return
+    }
     if (window.location.hash !== `#${page}`) window.location.hash = page
     setCurrentPage(page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -162,10 +202,10 @@ export default function App() {
 
     let isMounted = true
     const loadPublicContent = async () => {
-      const [storeResult, academicResult, investmentResult] = await Promise.allSettled([
+      const [storeResult, academicResult, settingsResult] = await Promise.allSettled([
         fetchPublicStores(),
         fetchAcademicResources(),
-        fetchInvestmentAxes(),
+        fetchSiteSettings(),
       ])
 
       if (!isMounted) return
@@ -182,10 +222,8 @@ export default function App() {
         console.error('Impossible de charger les ressources académiques.', academicResult.reason)
       }
 
-      if (investmentResult.status === 'fulfilled') {
-        setInvestmentAxes(investmentResult.value)
-      } else {
-        console.error('Impossible de charger les axes d’investissement.', investmentResult.reason)
+      if (settingsResult.status === 'fulfilled') {
+        setSiteSettings(settingsResult.value)
       }
 
       setIsPublicContentLoading(false)
@@ -218,7 +256,7 @@ export default function App() {
           )
           .on(
             'postgres_changes',
-            { event: '*', schema: 'public', table: 'investment_axes' },
+            { event: '*', schema: 'public', table: 'site_settings' },
             scheduleSpacesRefresh,
           )
           .subscribe((status, error) => {
@@ -265,6 +303,15 @@ export default function App() {
           ).values(),
         ],
       })
+      if (activeProducts.length > 0) {
+        const activeIds = new Set(activeProducts.map((product) => product.id))
+        setCartItems((currentItems) => {
+          const nextItems = currentItems.filter((item) => activeIds.has(item.product.id))
+          if (nextItems.length === currentItems.length) return currentItems
+          persistCart(nextItems)
+          return nextItems
+        })
+      }
     }
 
     const loadCatalog = async () => {
@@ -327,11 +374,7 @@ export default function App() {
   }, [catalogRetryKey])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(cartStorageKey, JSON.stringify(cartItems))
-    } catch (error) {
-      console.error('Impossible d’enregistrer le panier sur cet appareil.', error)
-    }
+    persistCart(cartItems)
   }, [cartItems])
 
   const filteredProducts = useMemo(() => {
@@ -382,13 +425,13 @@ export default function App() {
       const currentQuantity = existingItem?.quantity ?? 0
       const nextQuantity = Math.min(product.stock, currentQuantity + quantity)
 
-      if (existingItem) {
-        return currentItems.map((item) =>
-          item.product.id === product.id ? { ...item, quantity: nextQuantity } : item,
-        )
-      }
-
-      return [...currentItems, { product, quantity: nextQuantity }]
+      const nextItems = existingItem
+        ? currentItems.map((item) =>
+            item.product.id === product.id ? { ...item, product, quantity: nextQuantity } : item,
+          )
+        : [...currentItems, { product, quantity: nextQuantity }]
+      persistCart(nextItems)
+      return nextItems
     })
   }
 
@@ -398,22 +441,31 @@ export default function App() {
     setIsCartOpen(true)
   }
 
+  const removeFromCart = (productId: string) => {
+    setCartItems((currentItems) => {
+      const nextItems = currentItems.filter((item) => item.product.id !== productId)
+      persistCart(nextItems)
+      return nextItems
+    })
+  }
+
   const updateCartQuantity = (productId: string, quantity: number) => {
     const product = catalog.products.find((item) => item.id === productId)
-    if (!product) return
-
     if (quantity <= 0) {
-      setCartItems((items) => items.filter((item) => item.product.id !== productId))
+      removeFromCart(productId)
       return
     }
+    if (!product) return
 
-    setCartItems((items) =>
-      items.map((item) =>
+    setCartItems((items) => {
+      const nextItems = items.map((item) =>
         item.product.id === productId
           ? { ...item, quantity: Math.min(quantity, product.stock) }
           : item,
-      ),
-    )
+      )
+      persistCart(nextItems)
+      return nextItems
+    })
   }
 
   const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0)
@@ -440,6 +492,7 @@ export default function App() {
       })),
       total_fcfa: cartItems.reduce((total, item) => total + item.product.price * item.quantity, 0),
     })
+    persistCart([])
     setCartItems([])
     return order.order_code
   }
@@ -452,6 +505,8 @@ export default function App() {
         search={search}
         searchResultCount={filteredProducts.length}
         cartCount={cartCount}
+        investmentsOpen={investmentsOpen}
+        onInvestorClick={handleInvestorClick}
         onSearchChange={setSearch}
         onCartClick={() => setIsCartOpen(true)}
       />
@@ -479,17 +534,6 @@ export default function App() {
         <AcademicPage
           resources={academicResources}
           isLoading={isPublicContentLoading}
-          onNavigate={navigateTo}
-        />
-      ) : currentPage === 'investissement' ? (
-        <InvestmentPage
-          axes={investmentAxes}
-          isLoading={isPublicContentLoading}
-          operations={operations}
-          isOperationsLoading={isOperationsLoading}
-          session={investorSession}
-          onSessionChange={setInvestorSession}
-          onRefreshOperations={() => void refreshOperations()}
           onNavigate={navigateTo}
         />
       ) : (
@@ -630,9 +674,16 @@ export default function App() {
           onClose={() => setIsCartOpen(false)}
           onCheckout={submitOrder}
           onQuantityChange={updateCartQuantity}
-          onRemove={(productId) => setCartItems((items) => items.filter((item) => item.product.id !== productId))}
+          onRemove={removeFromCart}
         />
       )}
+      <InvestorRedirectModal
+        open={isInvestorFallbackOpen}
+        onClose={() => setIsInvestorFallbackOpen(false)}
+        deepLink={investorDeepLink}
+        fallbackApkUrl={investorFallbackApkUrl}
+        onRetryOpenApp={handleInvestorClick}
+      />
       <SiteFooter onNavigate={navigateTo} />
     </div>
   )

@@ -26,3 +26,11 @@ export interface InvestmentAxis {
   signal: string
   sort_order: number
 }
+
+export interface SiteSettings {
+  investmentsOpen: boolean
+  investorDeepLink: string
+  latestApkUrl: string | null
+  updatedAt: string | null
+}
+

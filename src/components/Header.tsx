@@ -16,7 +16,8 @@ interface HeaderProps {
   search: string
   searchResultCount: number
   cartCount: number
-  hideInvestmentsNav?: boolean
+  investmentsOpen?: boolean
+  onInvestorClick?: () => void
   onSearchChange: (search: string) => void
   onCartClick: () => void
 }
@@ -45,12 +46,6 @@ const navigation: {
     icon: BookOpenCheck,
     keywords: 'formation apprentissage ressources cours guides',
   },
-  {
-    page: 'investissement',
-    label: 'Investissement',
-    icon: TrendingUp,
-    keywords: 'projets partenaires développement',
-  },
 ]
 
 export default function Header({
@@ -59,16 +54,14 @@ export default function Header({
   search,
   searchResultCount,
   cartCount,
-  hideInvestmentsNav = false,
+  investmentsOpen = false,
+  onInvestorClick,
   onSearchChange,
   onCartClick,
 }: HeaderProps) {
-  const visibleNavigation = hideInvestmentsNav
-    ? navigation.filter((item) => item.page !== 'investissement')
-    : navigation
   const normalizedSearch = search.trim().toLocaleLowerCase('fr')
   const matchingSpaces = normalizedSearch
-    ? visibleNavigation.filter(({ label, keywords }) =>
+    ? navigation.filter(({ label, keywords }) =>
         `${label} ${keywords}`.toLocaleLowerCase('fr').includes(normalizedSearch),
       )
     : []
@@ -107,7 +100,7 @@ export default function Header({
             <label className="relative block">
               <Search
                 size={17}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
               />
               <input
                 type="search"
@@ -156,7 +149,7 @@ export default function Header({
           aria-label="Navigation principale"
         >
           <ul className="flex min-w-max items-center gap-1">
-            {visibleNavigation.map(({ page, label, icon: Icon }) => (
+            {navigation.map(({ page, label, icon: Icon }) => (
               <li key={page} className="shrink-0">
                 <a
                   href={`#${page}`}
@@ -173,6 +166,18 @@ export default function Header({
                 </a>
               </li>
             ))}
+            {investmentsOpen && onInvestorClick && (
+              <li className="shrink-0">
+                <button
+                  type="button"
+                  onClick={onInvestorClick}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] px-2.5 text-xs font-semibold text-[#8F6518] transition-colors hover:border-[#D4BE83] hover:bg-[#FFF6D6] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3 sm:text-sm"
+                >
+                  <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
+                  Investissement
+                </button>
+              </li>
+            )}
           </ul>
         </nav>
       </div>

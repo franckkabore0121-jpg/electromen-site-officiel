@@ -108,3 +108,39 @@ export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
   }
   return readRows(data, isInvestmentAxis, 'investment_axes')
 }
+
+export async function fetchSiteSettings(): Promise<import('../types/publicSpaces').SiteSettings | null> {
+  if (!supabase) return null
+
+  const { data, error } = await supabase
+    .from('site_settings')
+    .select('investments_open, investor_deep_link, latest_apk_url, updated_at')
+    .eq('id', 'global')
+    .maybeSingle()
+
+  if (error) {
+    const code = typeof error.code === 'string' ? error.code : ''
+    // Table not created yet or schema cache pending: stay silent and fall back gracefully.
+    if (code === '42P01' || code === 'PGRST205') {
+      return null
+    }
+    logSupabaseError('lecture de public.site_settings', error)
+    return null
+  }
+
+  if (!data || !isRecord(data)) return null
+
+  return {
+    investmentsOpen: data.investments_open === true,
+    investorDeepLink:
+      typeof data.investor_deep_link === 'string' && data.investor_deep_link.trim()
+        ? data.investor_deep_link.trim()
+        : 'electromen://investor',
+    latestApkUrl:
+      typeof data.latest_apk_url === 'string' && data.latest_apk_url.trim()
+        ? data.latest_apk_url.trim()
+        : null,
+    updatedAt: typeof data.updated_at === 'string' ? data.updated_at : null,
+  }
+}
+
