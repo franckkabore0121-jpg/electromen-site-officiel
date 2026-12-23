@@ -5,6 +5,7 @@ import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
 import { InvestorRedirectModal } from './components/InvestorRedirectModal'
 import ProductCard from './components/ProductCard'
+import ProductGridSkeleton from './components/ProductCardSkeleton'
 import ProductModal from './components/ProductModal'
 import SiteFooter from './components/SiteFooter'
 import {
@@ -12,6 +13,13 @@ import {
   fallbackStores,
 } from './data/publicSpaces'
 import { APK_DOWNLOAD_URL } from './lib/appConfig'
+import {
+  buildCategoriesFromProducts,
+  readCachedCatalog,
+  readCachedPublicSpaces,
+  writeCachedCatalog,
+  writeCachedPublicSpaces,
+} from './lib/catalogCache'
 import {
   fetchCatalogProducts,
   fetchOperations,
@@ -22,7 +30,6 @@ import {
   triggerInvestorAppRedirect,
 } from './lib/investorRedirect'
 import { pickFeaturedProduct } from './lib/media'
-import { useScrollReveal } from './lib/useScrollReveal'
 import AcademicPage from './pages/AcademicPage'
 import BoutiquesPage from './pages/BoutiquesPage'
 import {
@@ -105,11 +112,18 @@ function getPageFromHash(): StorefrontPage {
 }
 
 export default function App() {
-  const [catalog, setCatalog] = useState<{ categories: Category[]; products: Product[] }>({
-    categories: [],
-    products: [],
-  })
-  const [isLoading, setIsLoading] = useState(true)
+  const initialCatalogRef = useRef(readCachedCatalog())
+  const initialSpacesRef = useRef(readCachedPublicSpaces())
+
+  const [catalog, setCatalog] = useState<{ categories: Category[]; products: Product[] }>(() =>
+    initialCatalogRef.current
+      ? {
+          categories: initialCatalogRef.current.categories,
+          products: initialCatalogRef.current.products,
+        }
+      : { categories: [], products: [] },
+  )
+  const [isLoading, setIsLoading] = useState(() => !initialCatalogRef.current)
   const [catalogError, setCatalogError] = useState<string | null>(null)
   const [catalogRetryKey, setCatalogRetryKey] = useState(0)
   const [search, setSearch] = useState('')
@@ -119,13 +133,21 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [isCartOpen, setIsCartOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState<StorefrontPage>(getPageFromHash)
-  const [stores, setStores] = useState<StoreSection[]>(fallbackStores)
-  const [academicResources, setAcademicResources] = useState<AcademicResource[]>(
-    fallbackAcademicResources,
+  const [stores, setStores] = useState<StoreSection[]>(() =>
+    initialSpacesRef.current?.stores.length ? initialSpacesRef.current.stores : fallbackStores,
   )
-  const [isPublicContentLoading, setIsPublicContentLoading] = useState(Boolean(supabase))
+  const [academicResources, setAcademicResources] = useState<AcademicResource[]>(() =>
+    initialSpacesRef.current?.academicResources.length
+      ? initialSpacesRef.current.academicResources
+      : fallbackAcademicResources,
+  )
+  const [isPublicContentLoading, setIsPublicContentLoading] = useState(
+    () => Boolean(supabase) && !initialSpacesRef.current,
+  )
   const [operations, setOperations] = useState<OperationsState | null>(null)
-  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null)
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(
+    () => initialSpacesRef.current?.siteSettings ?? null,
+  )
   const [isInvestorFallbackOpen, setIsInvestorFallbackOpen] = useState(false)
   const cancelInvestorRedirectRef = useRef<(() => void) | null>(null)
 
@@ -212,18 +234,21 @@ export default function App() {
 
       if (storeResult.status === 'fulfilled') {
         setStores(storeResult.value)
+        writeCachedPublicSpaces({ stores: storeResult.value })
       } else {
         console.error('Impossible de charger les boutiques publiques.', storeResult.reason)
       }
 
       if (academicResult.status === 'fulfilled') {
         setAcademicResources(academicResult.value)
+        writeCachedPublicSpaces({ academicResources: academicResult.value })
       } else {
         console.error('Impossible de charger les ressources académiques.', academicResult.reason)
       }
 
       if (settingsResult.status === 'fulfilled') {
         setSiteSettings(settingsResult.value)
+        writeCachedPublicSpaces({ siteSettings: settingsResult.value })
       }
 
       setIsPublicContentLoading(false)
@@ -283,26 +308,19 @@ export default function App() {
     let latestRequest = 0
     let refreshTimer: number | undefined
     const controller = new AbortController()
-    setIsLoading(true)
+    const hasWarmCache = catalogRetryKey === 0 && Boolean(initialCatalogRef.current?.products.length)
+    if (!hasWarmCache) {
+      setIsLoading(true)
+    }
     setCatalogError(null)
 
     const applyProducts = (remoteProducts: Product[]) => {
       const activeProducts = remoteProducts.filter(
         (product) => !product.isDeleted && !product.deletedAt,
       )
-      setCatalog({
-        products: activeProducts,
-        categories: [
-          ...new Map(
-            activeProducts
-              .filter((product) => product.category && product.categoryLabel)
-              .map((product) => [
-                product.category,
-                { name: product.categoryLabel, slug: product.category },
-              ]),
-          ).values(),
-        ],
-      })
+      const categories = buildCategoriesFromProducts(activeProducts)
+      setCatalog({ products: activeProducts, categories })
+      writeCachedCatalog(activeProducts, categories)
       if (activeProducts.length > 0) {
         const activeIds = new Set(activeProducts.map((product) => product.id))
         setCartItems((currentItems) => {
@@ -331,7 +349,9 @@ export default function App() {
       } catch (error) {
         if (!isMounted || requestId !== latestRequest || controller.signal.aborted) return
         console.error('Impossible de charger le catalogue.', error)
-        applyProducts([])
+        if (!initialCatalogRef.current?.products.length) {
+          applyProducts([])
+        }
         setCatalogError(null)
       } finally {
         if (isMounted && requestId === latestRequest) setIsLoading(false)
@@ -409,7 +429,6 @@ export default function App() {
     () => pickFeaturedProduct(catalog.products),
     [catalog.products],
   )
-  const catalogHeaderReveal = useScrollReveal<HTMLDivElement>()
   const catalogSectionRef = useRef<HTMLElement | null>(null)
 
   const resetFilters = () => {
@@ -551,10 +570,7 @@ export default function App() {
         />
 
         <section ref={catalogSectionRef} aria-label="Catalogue produits">
-          <div
-            ref={catalogHeaderReveal.ref}
-            className={`catalog-reveal ${catalogHeaderReveal.isVisible ? 'catalog-reveal-visible' : ''} mb-4 flex flex-col gap-3 rounded-2xl border border-[#E6DEC8] bg-[#ffffff] p-3.5 sm:flex-row sm:items-center sm:justify-between`}
-          >
+          <div className="mb-4 flex flex-col gap-3 rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
             <label className="relative flex-1">
               <span className="sr-only">Rechercher un produit ou une boutique</span>
               <Search
@@ -614,11 +630,8 @@ export default function App() {
             </div>
           )}
 
-          {isLoading ? (
-            <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-[#E6DEC8] bg-white px-6 py-12 text-center">
-              <span className="size-8 animate-spin rounded-full border-2 border-[#E6DEC8] border-t-[#D4AF37]" />
-              <p className="text-sm font-semibold text-slate-800">Chargement du catalogue…</p>
-            </div>
+          {isLoading && catalog.products.length === 0 ? (
+            <ProductGridSkeleton count={8} />
           ) : filteredProducts.length > 0 ? (
             <div
               key={`${activeFlag}-${activeCategory}`}

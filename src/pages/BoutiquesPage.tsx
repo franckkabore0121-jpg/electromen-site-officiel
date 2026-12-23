@@ -10,9 +10,9 @@ import {
   Zap,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import ProductGridSkeleton from '../components/ProductCardSkeleton'
 import { resolveCountryInfo } from '../lib/countries'
 import { getProductImageUrl } from '../lib/media'
-import { useTiltMotion } from '../lib/useTiltMotion'
 import type { Category, Product } from '../types/product'
 import type { Store, StorefrontPage } from '../types/publicSpaces'
 
@@ -108,11 +108,15 @@ function BoutiqueLogoMedallion({ icon }: { icon: MarketplaceBoutique['icon'] }) 
   const [logoFailed, setLogoFailed] = useState(false)
 
   return (
-    <span className="flex size-[4.75rem] items-center justify-center rounded-2xl border border-[#F0E9D6] bg-[#FFFFFF] p-2 shadow-[0_10px_26px_-18px_rgba(143,101,24,0.34)] transition-transform duration-300 ease-out group-hover:scale-105">
+    <span className="flex size-[4.75rem] items-center justify-center rounded-2xl border border-[#F0E9D6] bg-white p-2 shadow-[0_10px_26px_-18px_rgba(143,101,24,0.3)] transition-transform duration-200 ease-out group-hover:scale-105">
       {!logoFailed ? (
         <img
           src="/electromen.jpeg"
           alt=""
+          width={64}
+          height={64}
+          decoding="async"
+          fetchPriority="high"
           aria-hidden="true"
           onError={() => setLogoFailed(true)}
           className="size-full rounded-xl object-contain"
@@ -129,20 +133,18 @@ function BoutiqueLogoMedallion({ icon }: { icon: MarketplaceBoutique['icon'] }) 
 function BoutiqueProductImage({
   product,
   fallbackIcon,
+  isPriority,
 }: {
   product: Product
   fallbackIcon: MarketplaceBoutique['icon']
+  isPriority: boolean
 }) {
   const [failed, setFailed] = useState(false)
-  const tiltRef = useTiltMotion<HTMLSpanElement>({ maxRotateDeg: 6, maxScrollShiftPx: 7 })
   const src = getProductImageUrl(product)
 
   if (!src || failed) {
     return (
-      <span
-        ref={tiltRef}
-        className="tilt-media flex size-full flex-col items-center justify-center gap-1.5 bg-[#FFFFFF] p-2 text-center"
-      >
+      <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-white p-2 text-center">
         <span className="flex size-10 items-center justify-center rounded-xl border border-[#F0C75E]/65 bg-[#FFF9E6] text-[#C8962E]">
           <BoutiqueIcon icon={fallbackIcon} size={18} />
         </span>
@@ -156,16 +158,31 @@ function BoutiqueProductImage({
   }
 
   return (
-    <span ref={tiltRef} className="tilt-media flex size-full items-center justify-center">
+    <span className="relative flex size-full flex-col items-center justify-center">
       <img
         src={src}
         alt={product.name}
-        loading="lazy"
-        decoding="async"
+        width={320}
+        height={320}
+        loading={isPriority ? 'eager' : 'lazy'}
+        decoding={isPriority ? 'sync' : 'async'}
+        fetchPriority={isPriority ? 'high' : 'auto'}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="size-full select-none object-contain drop-shadow-[0_10px_14px_rgba(143,101,24,0.14)] transition-transform duration-300 ease-out group-hover:scale-105"
+        className="relative z-[1] h-[84%] w-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
       />
+      <span aria-hidden="true" className="em-mirror-slice relative h-[16%] w-full overflow-hidden">
+        <img
+          src={src}
+          alt=""
+          width={320}
+          height={320}
+          loading={isPriority ? 'eager' : 'lazy'}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="em-mirror-img h-[525%] w-full select-none object-contain object-bottom"
+        />
+      </span>
     </span>
   )
 }
@@ -308,52 +325,41 @@ export default function BoutiquesPage({
           </section>
 
           <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Boutiques ELECTRO-MEN">
-            {isLoading ? (
-              Array.from({ length: 3 }, (_, index) => (
-                <div
-                  key={index}
+            {MARKETPLACE_BOUTIQUES.map((boutique) => (
+              <article
+                key={boutique.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openBoutique(boutique.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    openBoutique(boutique.id)
+                  }
+                }}
+                className="em-card-shimmer group relative flex min-h-60 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white px-6 py-8 text-center shadow-[0_10px_28px_-22px_rgba(26,20,7,0.2)] transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--em-gold-bright)] hover:shadow-[0_16px_34px_-18px_rgba(217,167,58,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+              >
+                <span
                   aria-hidden="true"
-                  className="h-56 animate-pulse rounded-2xl border border-[#ECE6D6] bg-[#FFFFFF]"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
                 />
-              ))
-            ) : (
-              MARKETPLACE_BOUTIQUES.map((boutique, index) => (
-                <article
-                  key={boutique.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openBoutique(boutique.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      openBoutique(boutique.id)
-                    }
-                  }}
-                  style={{ animationDelay: `${index * 60}ms` }}
-                  className="card-filter-enter group relative flex min-h-60 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#E6DEC8] bg-[#FFFFFF] px-6 py-8 text-center shadow-[0_10px_28px_-22px_rgba(143,101,24,0.26)] transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#EFC95C] hover:shadow-[0_18px_36px_-18px_rgba(217,167,58,0.38)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F0C75E] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
-                  />
 
-                  <BoutiqueLogoMedallion icon={boutique.icon} />
+                <BoutiqueLogoMedallion icon={boutique.icon} />
 
-                  <h2 className="mt-4 text-lg font-extrabold tracking-tight text-[#1A1A1A] transition-colors duration-200 group-hover:text-[#8F6518]">
-                    {boutique.shortTitle}
-                  </h2>
+                <h2 className="mt-4 text-lg font-extrabold tracking-tight text-[#1A1A1A] transition-colors duration-150 group-hover:text-[#8F6518]">
+                  {boutique.shortTitle}
+                </h2>
 
-                  <p className="mt-1.5 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-stone-600">
-                    <MapPin size={15} strokeWidth={1.8} className="shrink-0 text-stone-400" />
-                    <span>{boutique.location}</span>
-                  </p>
+                <p className="mt-1.5 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-stone-600">
+                  <MapPin size={15} strokeWidth={1.8} className="shrink-0 text-stone-400" />
+                  <span>{boutique.location}</span>
+                </p>
 
-                  <p className="mt-3 max-w-[16rem] text-[13px] leading-snug text-stone-600">
-                    {boutique.subtitle}
-                  </p>
-                </article>
-              ))
-            )}
+                <p className="mt-3 max-w-[16rem] text-[13px] leading-snug text-stone-600">
+                  {boutique.subtitle}
+                </p>
+              </article>
+            ))}
           </section>
         </>
       ) : (
@@ -407,8 +413,10 @@ export default function BoutiquesPage({
             })}
           </div>
 
-          {displayedProducts.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#E6DEC8] bg-[#FFFFFF] px-6 py-14 text-center">
+          {isLoading && displayedProducts.length === 0 ? (
+            <ProductGridSkeleton count={8} />
+          ) : displayedProducts.length === 0 ? (
+            <div className="rounded-[16px] border border-dashed border-[var(--em-border-pearl)] bg-white px-6 py-14 text-center">
               <Package size={28} className="mx-auto text-[#C8962E]" />
               <p className="mt-2 text-sm font-semibold text-[#1A1A1A]">
                 Aucun composant ou produit dans ce groupe pour le moment.
@@ -424,68 +432,84 @@ export default function BoutiquesPage({
           ) : (
             <div
               key={`${activeBoutique.id}-${activeGroup}`}
-              className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5"
+              className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
             >
               {displayedProducts.map((product, index) => {
                 const stock = getStockBadge(product)
                 const isAvailable = product.inStock && product.stock > 0
+                const isPriority = index < 4
+                const country = resolveCountryInfo(product.countryCode)
                 return (
                   <article
                     key={product.id}
-                    style={{ animationDelay: `${Math.min((index % 10) * 35, 280)}ms` }}
-                    className="card-filter-enter group flex flex-col overflow-hidden rounded-2xl border border-[#EFE9D8] bg-[#FFFFFF] p-2.5 shadow-[0_6px_18px_-14px_rgba(143,101,24,0.2)] transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-1 hover:border-[#F2CB57] hover:shadow-[0_14px_28px_-16px_rgba(217,167,58,0.38)] sm:p-3"
+                    className={`em-card-shimmer group relative flex h-full flex-col overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 shadow-[0_8px_22px_-16px_rgba(26,20,7,0.18)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-[var(--em-gold-bright)] hover:shadow-[0_14px_28px_-16px_rgba(217,167,58,0.34)] sm:p-3.5 ${
+                      isPriority ? '' : 'em-cv-card'
+                    }`}
                   >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+                    />
                     <button
                       type="button"
                       onClick={() => onInspectProduct?.(product)}
-                      className="tilt-stage relative flex aspect-square w-full items-center justify-center bg-[#FFFFFF] p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                      className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[12px] bg-white p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
                     >
-                      {(() => {
-                        const country = resolveCountryInfo(product.countryCode)
-                        return country ? (
-                          <span
-                            title={country.name}
-                            aria-label={`Origine : ${country.name}`}
-                            className="absolute left-0.5 top-0.5 z-10 inline-flex h-5 min-w-5 items-center justify-center rounded border border-[#E6DEC8] bg-[#FFFFFF]/95 px-1 text-xs leading-none shadow-xs"
-                          >
-                            {country.flag}
-                          </span>
-                        ) : null
-                      })()}
+                      {country && (
+                        <span
+                          title={country.name}
+                          aria-label={`Origine : ${country.name}`}
+                          className="absolute left-1 top-1 z-10 inline-flex h-5 min-w-5 items-center justify-center rounded border border-[var(--em-border-pearl)] bg-white/95 px-1 text-xs leading-none shadow-xs"
+                        >
+                          {country.flag}
+                        </span>
+                      )}
                       {product.isPromo && (
-                        <span className="absolute right-0.5 top-0.5 z-10 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                        <span className="absolute right-1 top-1 z-10 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
                           PROMO
                         </span>
                       )}
-                      <BoutiqueProductImage product={product} fallbackIcon={activeBoutique.icon} />
+                      <BoutiqueProductImage
+                        product={product}
+                        fallbackIcon={activeBoutique.icon}
+                        isPriority={isPriority}
+                      />
                     </button>
 
                     <div className="mt-2 flex flex-1 flex-col">
-                      <h3 className="line-clamp-2 text-[11px] font-bold leading-snug text-[#1A1A1A] transition-colors group-hover:text-[#8F6518] sm:text-xs">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate text-[10px] font-medium text-[#8F6518]">
+                          {product.brand || activeBoutique.shortTitle}
+                        </span>
+                        <span
+                          className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[9px] font-semibold sm:text-[10px] ${stock.className}`}
+                        >
+                          {stock.label}
+                        </span>
+                      </div>
+                      <h3 className="mt-1 line-clamp-2 min-h-[2.2rem] text-[12px] font-semibold leading-snug text-[#1A1A1A] transition-colors group-hover:text-[#8F6518] sm:min-h-[2.4rem] sm:text-[13.5px]">
                         {product.name}
                       </h3>
-                      <p className="mt-1 font-mono text-[11px] font-extrabold tabular-nums text-[#1A1A1A] sm:text-sm">
+                      <p className="mt-auto border-t border-[#F0ECE2] pt-2 font-mono text-[13px] font-bold tabular-nums text-[#1A1A1A] sm:text-[15px]">
                         {product.price > 0
                           ? `${product.price.toLocaleString('fr-FR')} FCFA`
                           : 'Sur devis'}
                       </p>
-                      <span
-                        className={`mt-1 inline-flex w-fit items-center rounded border px-1.5 py-0.5 text-[9px] font-semibold sm:text-[10px] ${stock.className}`}
-                      >
-                        {stock.label}
-                      </span>
 
-                      <div className="mt-auto flex items-center gap-1.5 pt-2.5">
+                      <div className="mt-2 flex items-center gap-1.5">
                         <a
                           href={`https://wa.me/${activeBoutique.whatsapp}?text=${encodeURIComponent(
                             `Bonjour ${activeBoutique.title}, je souhaite commander : ${product.name}${product.ref ? ` (${product.ref})` : ''}`,
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-1.5 text-[10px] font-bold text-white transition hover:bg-emerald-700 sm:text-xs"
+                          className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-600/80 bg-emerald-600 px-2 text-[10.5px] font-bold text-white transition-colors hover:border-[#F2CB57] hover:bg-emerald-700 sm:gap-1.5 sm:text-[11.5px]"
                         >
-                          <MessageCircle size={12} />
-                          <span className="hidden sm:inline">WA</span>
+                          <MessageCircle size={13} className="shrink-0" />
+                          <span className="truncate">
+                            <span className="sm:hidden">WhatsApp</span>
+                            <span className="hidden sm:inline">Commander WhatsApp</span>
+                          </span>
                         </a>
                         {onAddToCart && (
                           <button
@@ -493,11 +517,11 @@ export default function BoutiquesPage({
                             disabled={!isAvailable}
                             onClick={() => onAddToCart(product)}
                             aria-label={`Ajouter ${product.name} au panier`}
-                            className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg disabled:opacity-40 ${
+                            className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg disabled:opacity-40 ${
                               isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
                             }`}
                           >
-                            <ShoppingBag size={13} />
+                            <ShoppingBag size={14} />
                           </button>
                         )}
                       </div>

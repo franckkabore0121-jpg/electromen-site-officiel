@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/jpeg" href="/electromen.jpeg" />
+    <link rel="preload" as="image" href="/electromen.jpeg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -18,7 +19,11 @@
     <title>ELECTRO-MEN — Matériel Informatique, Électronique &amp; Électrotechnique</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;background:#faf7ee;">
+        <div style="height:65px;background:#ffffff;border-bottom:1px solid #e8e6e1;"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

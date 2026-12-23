@@ -10,8 +10,6 @@ import {
 import { useEffect, useState } from 'react'
 import { resolveCountryInfo } from '../lib/countries'
 import { getProductImageUrl } from '../lib/media'
-import { usePrefersReducedMotion, useScrollReveal } from '../lib/useScrollReveal'
-import { useTiltMotion } from '../lib/useTiltMotion'
 import { createProductOrderUrl } from '../lib/whatsapp'
 import type { Product } from '../types/product'
 
@@ -27,10 +25,10 @@ function resolveBoutiqueName(product: Product): string {
     .toLocaleLowerCase('fr')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-  if (hay.includes('electrotechnique')) return 'Boutique Électrotechnique'
-  if (hay.includes('informatique')) return 'Boutique Informatique'
-  if (hay.includes('electronique')) return 'Boutique Électronique'
-  return product.categoryLabel || ''
+  if (hay.includes('electrotechnique')) return 'Électrotechnique'
+  if (hay.includes('informatique')) return 'Informatique'
+  if (hay.includes('electronique')) return 'Électronique'
+  return product.brand || product.categoryLabel || ''
 }
 
 export default function ProductCard({
@@ -41,15 +39,15 @@ export default function ProductCard({
 }: ProductCardProps) {
   const [imageFailed, setImageFailed] = useState(false)
   const [addedFeedback, setAddedFeedback] = useState(false)
-  const prefersReducedMotion = usePrefersReducedMotion()
-  const { ref: revealRef, isVisible } = useScrollReveal<HTMLDivElement>()
-  const tiltRef = useTiltMotion<HTMLButtonElement>({ maxRotateDeg: 7, maxScrollShiftPx: 9 })
 
   const imageUrl = getProductImageUrl(product)
   const country = resolveCountryInfo(product.countryCode)
   const isAvailable = product.inStock && product.stock > 0
+  const isPriority = index < 4
   const boutiqueName = resolveBoutiqueName(product)
-  const revealDelayMs = prefersReducedMotion ? 0 : Math.min((index % 8) * 45, 315)
+  const metaLabel = product.brand
+    ? `${boutiqueName ? `${boutiqueName} · ` : ''}${product.brand}`
+    : boutiqueName
 
   useEffect(() => {
     setImageFailed(false)
@@ -57,7 +55,7 @@ export default function ProductCard({
 
   useEffect(() => {
     if (!addedFeedback) return
-    const timer = window.setTimeout(() => setAddedFeedback(false), 1800)
+    const timer = window.setTimeout(() => setAddedFeedback(false), 1600)
     return () => window.clearTimeout(timer)
   }, [addedFeedback])
 
@@ -73,30 +71,29 @@ export default function ProductCard({
         ? Cpu
         : Package
 
-  // Show badge strictly when a real product flag exists (zero invented default badge)
   const topBadge = product.isFlashSale
     ? {
         label: 'FLASH',
         className:
-          'bg-gradient-to-r from-[#FFF3BF] via-[#F7D469] to-[#E2B33C] text-[#1A1407] border-[#FCE694]',
+          'border-[#FCE694] bg-gradient-to-r from-[#FFF3BF] via-[#F7D469] to-[#E2B33C] text-[#1A1407]',
       }
     : product.isPromo
-      ? { label: 'PROMO', className: 'bg-rose-600 text-white border-rose-500' }
+      ? { label: 'PROMO', className: 'border-rose-500 bg-rose-600 text-white' }
       : product.isPremium
         ? {
             label: 'PREMIUM',
-            className: 'bg-[#FFF8DF] text-[#8F6518] border-[#E6BE53]',
+            className: 'border-[#E6BE53] bg-[#FFF8DF] text-[#8F6518]',
           }
         : null
 
   const availabilityBadge = !isAvailable
     ? {
-        label: 'Disponible sur commande',
+        label: 'Sur commande',
         className: 'border-amber-200 bg-amber-50 text-amber-800',
       }
     : product.stock <= 3
       ? {
-          label: `Stock faible (${product.stock})`,
+          label: `Stock : ${product.stock}`,
           className: 'border-amber-200 bg-amber-50 text-amber-800',
         }
       : {
@@ -104,139 +101,157 @@ export default function ProductCard({
           className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
         }
 
+  const whatsappUrl = isAvailable
+    ? createProductOrderUrl(product)
+    : `https://wa.me/22650656417?text=${encodeURIComponent(
+        `Bonjour ELECTRO-MEN, je souhaite commander sur demande : ${product.name}`,
+      )}`
+
   return (
-    <div
-      ref={revealRef}
-      style={{
-        transitionDelay: `${revealDelayMs}ms`,
-        animationDelay: `${revealDelayMs}ms`,
-      }}
-      className={`catalog-reveal card-filter-enter ${isVisible ? 'catalog-reveal-visible' : ''} h-full`}
+    <article
+      className={`em-card-shimmer group relative flex h-full flex-col overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-[var(--em-surface-white)] p-2.5 text-[#1A1A1A] shadow-[0_8px_24px_-18px_rgba(26,20,7,0.18)] transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--em-gold-bright)] hover:shadow-[0_14px_30px_-16px_rgba(217,167,58,0.34)] sm:p-3.5 ${
+        isPriority ? '' : 'em-cv-card'
+      }`}
     >
-      <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#EFE9D8] bg-[#FFFFFF] p-3.5 text-[#1A1A1A] shadow-[0_8px_24px_-18px_rgba(143,101,24,0.22)] transition-[border-color,box-shadow,transform] duration-300 ease-out hover:-translate-y-1 hover:border-[#F2CB57] hover:shadow-[0_18px_36px_-16px_rgba(217,167,58,0.38)]">
-        {/* Subtle luminous gold accent bar revealed on hover */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F7D469] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
-        />
+      {/* Subtle champagne accent bar revealed on hover */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+      />
 
-        {/* Frameless pure white image stage with soft floating shadow & screen-reactive tilt */}
-        <button
-          ref={tiltRef}
-          type="button"
-          onClick={() => onDetails(product)}
-          aria-label={`Voir la fiche de ${product.name}`}
-          className="tilt-stage relative flex aspect-square w-full items-center justify-center bg-[#FFFFFF] p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
-        >
-          {country && (
-            <span
-              title={country.name}
-              aria-label={`Origine : ${country.name}`}
-              className="absolute left-1 top-1 z-10 inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[#E6DEC8] bg-[#FFFFFF]/95 px-1 text-sm leading-none shadow-xs backdrop-blur-[2px]"
-            >
-              {country.flag}
-            </span>
-          )}
+      {/* Pure white image stage with subtle 17% bottom mirror reflection */}
+      <button
+        type="button"
+        onClick={() => onDetails(product)}
+        aria-label={`Voir la fiche de ${product.name}`}
+        className="relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-[12px] bg-[var(--em-surface-white)] p-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:p-3"
+      >
+        {country && (
+          <span
+            title={country.name}
+            aria-label={`Origine : ${country.name}`}
+            className="absolute left-1 top-1 z-10 inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-[var(--em-border-pearl)] bg-white/95 px-1 text-xs leading-none shadow-xs sm:h-6 sm:min-w-6 sm:text-sm"
+          >
+            {country.flag}
+          </span>
+        )}
 
-          {topBadge && (
-            <span
-              className={`absolute right-1 top-1 z-10 inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider shadow-xs ${topBadge.className}`}
-            >
-              {topBadge.label}
-            </span>
-          )}
+        {topBadge && (
+          <span
+            className={`absolute right-1 top-1 z-10 inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider shadow-xs sm:text-[10px] ${topBadge.className}`}
+          >
+            {topBadge.label}
+          </span>
+        )}
 
-          {imageUrl && !imageFailed ? (
-            <span className="tilt-media flex size-full items-center justify-center">
+        {imageUrl && !imageFailed ? (
+          <div className="relative flex size-full flex-col items-center justify-center">
+            <img
+              src={imageUrl}
+              alt={product.name}
+              width={360}
+              height={360}
+              loading={isPriority ? 'eager' : 'lazy'}
+              decoding={isPriority ? 'sync' : 'async'}
+              fetchPriority={isPriority ? 'high' : 'auto'}
+              referrerPolicy="no-referrer"
+              onError={() => setImageFailed(true)}
+              className="relative z-[1] h-[84%] w-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+            />
+            {/* Lightweight bottom mirror reflection (17% height, soft fade) */}
+            <div aria-hidden="true" className="em-mirror-slice relative h-[16%] w-full overflow-hidden">
               <img
                 src={imageUrl}
-                alt={product.name}
-                loading={index < 4 ? 'eager' : 'lazy'}
+                alt=""
+                width={360}
+                height={360}
+                loading={isPriority ? 'eager' : 'lazy'}
                 decoding="async"
                 referrerPolicy="no-referrer"
-                onError={() => setImageFailed(true)}
-                className="size-full select-none object-contain drop-shadow-[0_12px_18px_rgba(143,101,24,0.14)] transition-transform duration-300 ease-out group-hover:scale-[1.06]"
+                className="em-mirror-img h-[525%] w-full select-none object-contain object-bottom"
               />
-            </span>
-          ) : (
-            <span className="tilt-media flex size-full flex-col items-center justify-center gap-2 bg-[#FFFFFF] px-3 text-center">
-              <span className="flex size-12 items-center justify-center rounded-2xl border border-[#F0C75E]/65 bg-[#FFF9E6] text-[#C8962E] shadow-[0_8px_18px_-10px_rgba(217,167,58,0.45)]">
-                <DomainIcon size={24} strokeWidth={1.6} />
-              </span>
-              {product.categoryLabel && (
-                <span className="line-clamp-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8F6518]">
-                  {product.categoryLabel}
-                </span>
-              )}
-            </span>
-          )}
-        </button>
-
-        <div className="mt-2.5 flex flex-1 flex-col">
-          <button
-            type="button"
-            onClick={() => onDetails(product)}
-            className="line-clamp-2 min-h-[2.45rem] text-left text-sm font-bold leading-snug text-[#1A1A1A] transition-colors duration-200 group-hover:text-[#8F6518]"
-          >
-            {product.name}
-          </button>
-
-          {boutiqueName && (
-            <p className="mt-1 inline-flex items-center gap-1 truncate text-[11px] font-medium text-[#8F671E]">
-              <Store size={12} className="shrink-0 text-[#C8962E]" />
-              <span className="truncate">{boutiqueName}</span>
-            </p>
-          )}
-
-          <div className="mt-auto pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F0E9D6] pt-2.5">
-              <p className="font-mono text-base font-bold leading-none tabular-nums text-[#1A1A1A]">
-                {product.price > 0
-                  ? `${product.price.toLocaleString('fr-FR')} FCFA`
-                  : 'Sur devis'}
-              </p>
-              <span
-                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${availabilityBadge.className}`}
-              >
-                {availabilityBadge.label}
-              </span>
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-1.5">
-              <a
-                href={
-                  isAvailable
-                    ? createProductOrderUrl(product)
-                    : `https://wa.me/22650656417?text=${encodeURIComponent(
-                        `Bonjour ELECTRO-MEN, je souhaite commander sur demande : ${product.name}`,
-                      )}`
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/70 bg-emerald-600 px-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-xs transition-[background-color,border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-[#F7D469] hover:bg-emerald-700 hover:shadow-[0_6px_16px_-4px_rgba(242,203,87,0.45)]"
-              >
-                <MessageCircle size={14} />
-                ACHETER
-              </a>
-              <button
-                type="button"
-                disabled={!isAvailable}
-                onClick={() => {
-                  onAdd(product)
-                  setAddedFeedback(true)
-                }}
-                aria-label={`Ajouter ${product.name} au panier`}
-                title={addedFeedback ? 'Ajouté au panier' : 'Ajouter au panier'}
-                className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40 ${
-                  isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
-                }`}
-              >
-                <ShoppingBag size={15} />
-              </button>
             </div>
           </div>
+        ) : (
+          <div className="flex size-full flex-col items-center justify-center gap-2 bg-white px-3 text-center">
+            <span className="flex size-11 items-center justify-center rounded-2xl border border-[#F0C75E]/60 bg-[#FFF9E6] text-[#B8841E] sm:size-12">
+              <DomainIcon size={22} strokeWidth={1.6} />
+            </span>
+            {product.categoryLabel && (
+              <span className="line-clamp-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8F6518]">
+                {product.categoryLabel}
+              </span>
+            )}
+          </div>
+        )}
+      </button>
+
+      {/* Strict editorial hierarchy */}
+      <div className="mt-2 flex flex-1 flex-col sm:mt-2.5">
+        <div className="flex items-center justify-between gap-1.5">
+          {metaLabel ? (
+            <p className="inline-flex min-w-0 items-center gap-1 truncate text-[10px] font-medium text-[#8F6518] sm:text-[11px]">
+              <Store size={11} className="shrink-0 text-[#C8962E]" />
+              <span className="truncate">{metaLabel}</span>
+            </p>
+          ) : (
+            <span />
+          )}
+          <span
+            className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[9px] font-semibold sm:text-[10px] ${availabilityBadge.className}`}
+          >
+            {availabilityBadge.label}
+          </span>
         </div>
-      </article>
-    </div>
+
+        <button
+          type="button"
+          onClick={() => onDetails(product)}
+          className="mt-1 line-clamp-2 min-h-[2.25rem] text-left text-[12px] font-semibold leading-snug text-[#1A1A1A] transition-colors duration-150 group-hover:text-[#8F6518] sm:min-h-[2.45rem] sm:text-[13.5px]"
+        >
+          {product.name}
+        </button>
+
+        <div className="mt-auto pt-2.5">
+          <div className="border-t border-[#F0ECE2] pt-2">
+            <p className="font-mono text-[13px] font-bold leading-none tabular-nums text-[#1A1A1A] sm:text-[15px]">
+              {product.price > 0
+                ? `${product.price.toLocaleString('fr-FR')} FCFA`
+                : 'Sur devis'}
+            </p>
+          </div>
+
+          <div className="mt-2 flex items-center gap-1.5">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-600/80 bg-emerald-600 px-2 text-[10.5px] font-bold text-white shadow-xs transition-[background-color,border-color] duration-150 hover:border-[#F2CB57] hover:bg-emerald-700 sm:gap-1.5 sm:text-[11.5px]"
+            >
+              <MessageCircle size={13} className="shrink-0" />
+              <span className="truncate">
+                <span className="sm:hidden">WhatsApp</span>
+                <span className="hidden sm:inline">Commander WhatsApp</span>
+              </span>
+            </a>
+            <button
+              type="button"
+              disabled={!isAvailable}
+              onClick={() => {
+                onAdd(product)
+                setAddedFeedback(true)
+              }}
+              aria-label={`Ajouter ${product.name} au panier`}
+              title={addedFeedback ? 'Ajouté au panier' : 'Ajouter au panier'}
+              className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40 ${
+                isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
+              }`}
+            >
+              <ShoppingBag size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
   )
 }
