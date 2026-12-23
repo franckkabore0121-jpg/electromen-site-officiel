@@ -30,6 +30,7 @@ export type AcademyHeroAnimation =
 
 export interface AcademySettings {
   heroImageUrl: string | null
+  heroImages: string[]
   heroAnimation: AcademyHeroAnimation
   heroTitle: string | null
   heroSubtitle: string | null

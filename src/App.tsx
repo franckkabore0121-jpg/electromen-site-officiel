@@ -3,7 +3,6 @@ import { Search } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
-import { InvestorRedirectModal } from './components/InvestorRedirectModal'
 import ProductCard from './components/ProductCard'
 import ProductGridSkeleton from './components/ProductCardSkeleton'
 import ProductModal from './components/ProductModal'
@@ -12,7 +11,7 @@ import {
   fallbackAcademicResources,
   fallbackStores,
 } from './data/publicSpaces'
-import { APK_DOWNLOAD_URL } from './lib/appConfig'
+import { APP_INVEST_URL } from './lib/appConfig'
 import {
   buildCategoriesFromProducts,
   readCachedCatalog,
@@ -25,10 +24,6 @@ import {
   fetchOperations,
   type OperationsState,
 } from './lib/investorApi'
-import {
-  DEFAULT_INVESTOR_DEEP_LINK,
-  triggerInvestorAppRedirect,
-} from './lib/investorRedirect'
 import { pickFeaturedProduct } from './lib/media'
 import AcademicPage from './pages/AcademicPage'
 import BoutiquesPage from './pages/BoutiquesPage'
@@ -152,31 +147,15 @@ export default function App() {
   )
   const [academySettings, setAcademySettings] = useState<AcademySettings | null>(null)
   const [isAcademySettingsLoading, setIsAcademySettingsLoading] = useState(Boolean(supabase))
-  const [isInvestorFallbackOpen, setIsInvestorFallbackOpen] = useState(false)
-  const cancelInvestorRedirectRef = useRef<(() => void) | null>(null)
 
   const investmentsOpen = siteSettings
     ? siteSettings.investmentsOpen
     : Boolean(operations?.isInvestmentsOpen)
-  const investorDeepLink = siteSettings?.investorDeepLink || DEFAULT_INVESTOR_DEEP_LINK
-  const investorFallbackApkUrl = siteSettings?.latestApkUrl || APK_DOWNLOAD_URL
 
   const handleInvestorClick = useCallback(() => {
     if (!investmentsOpen) return
-    cancelInvestorRedirectRef.current?.()
-    cancelInvestorRedirectRef.current = triggerInvestorAppRedirect({
-      deepLink: investorDeepLink,
-      onFallback: () => {
-        setIsInvestorFallbackOpen(true)
-      },
-    })
-  }, [investmentsOpen, investorDeepLink])
-
-  useEffect(() => {
-    return () => {
-      cancelInvestorRedirectRef.current?.()
-    }
-  }, [])
+    window.location.assign(APP_INVEST_URL)
+  }, [investmentsOpen])
 
   const refreshOperations = useCallback(async () => {
     try {
@@ -564,6 +543,7 @@ export default function App() {
         searchResultCount={filteredProducts.length}
         cartCount={cartCount}
         investmentsOpen={investmentsOpen}
+        investorUrl={APP_INVEST_URL}
         onInvestorClick={handleInvestorClick}
         onSearchChange={setSearch}
         onCartClick={() => setIsCartOpen(true)}
@@ -731,13 +711,6 @@ export default function App() {
           onRemove={removeFromCart}
         />
       )}
-      <InvestorRedirectModal
-        open={isInvestorFallbackOpen}
-        onClose={() => setIsInvestorFallbackOpen(false)}
-        deepLink={investorDeepLink}
-        fallbackApkUrl={investorFallbackApkUrl}
-        onRetryOpenApp={handleInvestorClick}
-      />
       <SiteFooter onNavigate={navigateTo} />
     </div>
   )

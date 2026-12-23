@@ -29,3 +29,11 @@ export const MOBILE_CANONICAL_APP_URL = 'https://electro-men-six.vercel.app'
  * URL d'accès direct à l'installation guidée de la PWA mobile.
  */
 export const MOBILE_INSTALL_APP_URL = `${MOBILE_CANONICAL_APP_URL}/?install=1`
+
+const rawInvestUrl = (import.meta.env.VITE_APP_INVEST_URL as string | undefined)?.trim()
+
+/**
+ * URL directe de la vue Investissement dans l'application ELECTRO-MEN.
+ * Configurable via VITE_APP_INVEST_URL avec repli propre vers l'URL canonique de l'app.
+ */
+export const APP_INVEST_URL = validateHttpUrl(rawInvestUrl) ?? MOBILE_CANONICAL_APP_URL

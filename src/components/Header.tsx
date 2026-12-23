@@ -17,6 +17,7 @@ interface HeaderProps {
   searchResultCount: number
   cartCount: number
   investmentsOpen?: boolean
+  investorUrl?: string
   onInvestorClick?: () => void
   onSearchChange: (search: string) => void
   onCartClick: () => void
@@ -55,6 +56,7 @@ export default function Header({
   searchResultCount,
   cartCount,
   investmentsOpen = false,
+  investorUrl,
   onInvestorClick,
   onSearchChange,
   onCartClick,
@@ -166,16 +168,28 @@ export default function Header({
                 </a>
               </li>
             ))}
-            {investmentsOpen && onInvestorClick && (
+            {investmentsOpen && (investorUrl || onInvestorClick) && (
               <li className="shrink-0">
-                <button
-                  type="button"
-                  onClick={onInvestorClick}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] px-2.5 text-xs font-semibold text-[#8F6518] transition-colors hover:border-[#D4BE83] hover:bg-[#FFF6D6] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3 sm:text-sm"
-                >
-                  <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
-                  Investissement
-                </button>
+                {investorUrl ? (
+                  <a
+                    href={investorUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] px-2.5 text-xs font-semibold text-[#8F6518] transition-colors hover:border-[#D4BE83] hover:bg-[#FFF6D6] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3 sm:text-sm"
+                  >
+                    <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
+                    Investir
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onInvestorClick}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] px-2.5 text-xs font-semibold text-[#8F6518] transition-colors hover:border-[#D4BE83] hover:bg-[#FFF6D6] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3 sm:text-sm"
+                  >
+                    <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
+                    Investir
+                  </button>
+                )}
               </li>
             )}
           </ul>

@@ -2,6 +2,8 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpenCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Cpu,
   GraduationCap,
@@ -11,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { usePrefersReducedMotion } from '../lib/useScrollReveal'
 import type {
   AcademicResource,
   AcademyHeroAnimation,
@@ -126,18 +129,58 @@ export default function AcademicPage({
 }: AcademicPageProps) {
   const [selectedDomain, setSelectedDomain] = useState<AcademyDomainFilter>('all')
   const [activeResource, setActiveResource] = useState<AcademicResource | null>(null)
-  const [failedHeroSrc, setFailedHeroSrc] = useState<string | null>(null)
+  const [failedHeroSrcs, setFailedHeroSrcs] = useState<Record<string, boolean>>({})
   const [failedCardImages, setFailedCardImages] = useState<Record<string, boolean>>({})
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0)
+  const [isCarouselPaused, setIsCarouselPaused] = useState(false)
+  const prefersReducedMotion = usePrefersReducedMotion()
   const catalogRef = useRef<HTMLElement | null>(null)
 
-  const remoteHeroUrl = academySettings?.heroImageUrl?.trim() || null
   const heroAnimation: AcademyHeroAnimation = academySettings?.heroAnimation ?? 'gold_shimmer'
-  const heroSrc = remoteHeroUrl && failedHeroSrc !== remoteHeroUrl ? remoteHeroUrl : null
+  const rawHeroImages = useMemo(() => {
+    if (academySettings?.heroImages && academySettings.heroImages.length > 0) {
+      return academySettings.heroImages
+    }
+    const single = academySettings?.heroImageUrl?.trim()
+    return single ? [single] : []
+  }, [academySettings?.heroImages, academySettings?.heroImageUrl])
 
-  // Reset failure tracking whenever Admin updates hero_image_url.
+  const heroImagesKey = rawHeroImages.join('|')
+
+  // Reset failure tracking and slide index whenever Admin updates the poster list.
   useEffect(() => {
-    setFailedHeroSrc(null)
-  }, [remoteHeroUrl])
+    setFailedHeroSrcs({})
+    setActiveSlideIndex(0)
+  }, [heroImagesKey])
+
+  const visibleHeroImages = useMemo(
+    () => rawHeroImages.filter((url) => !failedHeroSrcs[url]),
+    [rawHeroImages, failedHeroSrcs],
+  )
+
+  const hasMultipleSlides = visibleHeroImages.length > 1
+  const currentSlideIndex =
+    visibleHeroImages.length > 0 ? activeSlideIndex % visibleHeroImages.length : 0
+
+  useEffect(() => {
+    if (!hasMultipleSlides || isCarouselPaused || prefersReducedMotion) return
+    const timer = window.setInterval(() => {
+      setActiveSlideIndex((prev) => (prev + 1) % visibleHeroImages.length)
+    }, 5500)
+    return () => window.clearInterval(timer)
+  }, [hasMultipleSlides, isCarouselPaused, prefersReducedMotion, visibleHeroImages.length])
+
+  const goPrevSlide = () => {
+    if (!hasMultipleSlides) return
+    setActiveSlideIndex(
+      (prev) => (prev - 1 + visibleHeroImages.length) % visibleHeroImages.length,
+    )
+  }
+
+  const goNextSlide = () => {
+    if (!hasMultipleSlides) return
+    setActiveSlideIndex((prev) => (prev + 1) % visibleHeroImages.length)
+  }
 
   useEffect(() => {
     if (!activeResource) return
@@ -240,42 +283,113 @@ export default function AcademicPage({
             )}
           </div>
 
-          {/* Affiche Hero issue exclusivement de siteSupabase (academy_settings / app_contents) */}
+          {/* Carrousel d'affiches Hero (fixe si 1 seule affiche, défilement fluide si 2+) — 100 % visible sans coupure */}
           <div className="mt-8 sm:mt-10">
-            <div className="relative mx-auto max-w-5xl overflow-hidden rounded-[22px] border border-[#E6DEC8] bg-gradient-to-b from-white via-white to-[#FAF7EE] p-1.5 shadow-[0_22px_54px_-28px_rgba(143,101,24,0.3)] sm:p-2">
+            <div
+              className="group/hero relative mx-auto max-w-5xl overflow-hidden rounded-[22px] border border-[#E6DEC8] bg-gradient-to-b from-white via-[#FCFBF6] to-[#F7F1E1] p-1.5 shadow-[0_22px_54px_-28px_rgba(143,101,24,0.3)] sm:p-2"
+              onMouseEnter={() => setIsCarouselPaused(true)}
+              onMouseLeave={() => setIsCarouselPaused(false)}
+              onFocusCapture={() => setIsCarouselPaused(true)}
+              onBlurCapture={() => setIsCarouselPaused(false)}
+            >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-8 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent opacity-80"
+                className="pointer-events-none absolute inset-x-8 top-0 z-10 h-[1.5px] bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent opacity-80"
               />
               <div
-                className={`relative aspect-[16/9] w-full overflow-hidden rounded-[16px] bg-[#FAF7EE] sm:aspect-[21/9] ${
-                  heroSrc ? animationClasses.frame : ''
+                className={`relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[16px] bg-gradient-to-br from-[#FFFFFF] via-[#FAF7EE] to-[#F5EBD0]/55 sm:aspect-[21/9] ${
+                  visibleHeroImages.length > 0 ? animationClasses.frame : ''
                 }`}
               >
-                {heroSrc ? (
+                {visibleHeroImages.length > 0 ? (
                   <>
-                    <img
-                      key={heroSrc}
-                      src={heroSrc}
-                      alt={heroTitle || 'ELECTRO-MEN ACADÉMIQUE — espace de formation pratique'}
-                      width={1280}
-                      height={550}
-                      loading="eager"
-                      decoding="sync"
-                      fetchPriority="high"
-                      referrerPolicy="no-referrer"
-                      onError={() => setFailedHeroSrc(heroSrc)}
-                      className={`size-full select-none object-cover object-center ${animationClasses.image}`}
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white/18 via-white/5 to-transparent"
-                    />
+                    {visibleHeroImages.map((src, idx) => {
+                      const isActive = idx === currentSlideIndex
+                      return (
+                        <div
+                          key={src}
+                          aria-hidden={!isActive}
+                          className={`absolute inset-0 flex items-center justify-center p-2 transition-opacity duration-700 ease-out sm:p-3 ${
+                            isActive ? 'z-[1] opacity-100' : 'pointer-events-none z-0 opacity-0'
+                          }`}
+                        >
+                          <img
+                            src={src}
+                            alt={
+                              heroTitle
+                                ? `${heroTitle}${hasMultipleSlides ? ` — affiche ${idx + 1}` : ''}`
+                                : `ELECTRO-MEN ACADÉMIQUE${hasMultipleSlides ? ` — affiche ${idx + 1}` : ''}`
+                            }
+                            width={1280}
+                            height={550}
+                            loading={idx === 0 ? 'eager' : 'lazy'}
+                            decoding={idx === 0 ? 'sync' : 'async'}
+                            fetchPriority={idx === 0 ? 'high' : 'auto'}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedHeroSrcs((prev) => ({ ...prev, [src]: true }))
+                            }
+                            className={`max-h-full max-w-full select-none rounded-[10px] object-contain object-center ${
+                              isActive ? animationClasses.image : ''
+                            }`}
+                          />
+                        </div>
+                      )
+                    })}
+
+                    {hasMultipleSlides && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={goPrevSlide}
+                          aria-label="Affiche précédente"
+                          className="absolute left-3 top-1/2 z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#E6DEC8] bg-white/90 text-stone-700 shadow-sm backdrop-blur-[2px] transition-all hover:border-[#D4B45A] hover:bg-white hover:text-[#8F6518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                        >
+                          <ChevronLeft size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={goNextSlide}
+                          aria-label="Affiche suivante"
+                          className="absolute right-3 top-1/2 z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#E6DEC8] bg-white/90 text-stone-700 shadow-sm backdrop-blur-[2px] transition-all hover:border-[#D4B45A] hover:bg-white hover:text-[#8F6518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                        >
+                          <ChevronRight size={18} />
+                        </button>
+                        <div
+                          className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#E6DEC8]/90 bg-white/90 px-2.5 py-1 shadow-xs backdrop-blur-[2px]"
+                          role="tablist"
+                          aria-label="Affiches de l’Académie"
+                        >
+                          {visibleHeroImages.map((_, idx) => {
+                            const active = idx === currentSlideIndex
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                aria-label={`Afficher l’affiche ${idx + 1}`}
+                                onClick={() => setActiveSlideIndex(idx)}
+                                className={`h-1.5 rounded-full transition-all duration-300 ${
+                                  active
+                                    ? 'w-5 bg-[#C8962E]'
+                                    : 'w-1.5 bg-[#D8CCA9] hover:bg-[#C8962E]/60'
+                                }`}
+                              />
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
                   </>
                 ) : isSettingsLoading ? (
-                  <div className="em-skeleton size-full" aria-busy="true" aria-label="Chargement de l’affiche" />
+                  <div
+                    className="em-skeleton size-full"
+                    aria-busy="true"
+                    aria-label="Chargement de l’affiche"
+                  />
                 ) : (
-                  <div className="flex size-full flex-col items-center justify-center bg-gradient-to-br from-white via-[#FAF7EE] to-[#FFF6D6]/55 px-6 text-center">
+                  <div className="flex size-full flex-col items-center justify-center px-6 text-center">
                     <span className="flex size-16 items-center justify-center rounded-2xl border border-[#E6DEC8] bg-white text-[#C8962E] shadow-[0_10px_28px_-16px_rgba(143,101,24,0.35)]">
                       <GraduationCap size={30} strokeWidth={1.5} />
                     </span>
