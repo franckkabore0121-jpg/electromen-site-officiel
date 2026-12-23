@@ -412,6 +412,72 @@ select {
   animation: em-skeleton-pulse 1.5s ease-in-out infinite;
 }
 
+/* Animations sélectionnables du Hero Académie */
+@keyframes academy-gold-shimmer {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.55;
+  }
+  55% {
+    opacity: 0.35;
+  }
+  82%,
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.academy-hero-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: -12% auto -12% 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 42%,
+    rgba(255, 243, 191, 0.62) 50%,
+    rgba(242, 203, 87, 0.24) 56%,
+    transparent 100%
+  );
+  animation: academy-gold-shimmer 7.5s ease-in-out infinite;
+}
+
+@keyframes academy-soft-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.01);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) scale(1.025);
+  }
+}
+
+.academy-hero-float {
+  animation: academy-soft-float 7s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes academy-parallax-breath {
+  0%,
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.055) translate3d(-0.6%, -0.8%, 0);
+  }
+}
+
+.academy-hero-breath {
+  animation: academy-parallax-breath 11s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -429,6 +495,8 @@ select {
   .academy-rise,
   .academy-rise-delay,
   .academy-empty-glow,
+  .academy-hero-float,
+  .academy-hero-breath,
   .em-skeleton {
     opacity: 1;
     transform: none;
@@ -438,7 +506,8 @@ select {
 
   .flash-mirror-sheen,
   .btn-gold-bright::after,
-  .em-card-shimmer::after {
+  .em-card-shimmer::after,
+  .academy-hero-shimmer::after {
     display: none;
   }
 

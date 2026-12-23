@@ -17,6 +17,26 @@ export interface AcademicResource {
   level: string
   duration: string
   sort_order: number
+  image_url?: string | null
+  price_fcfa?: number | null
+  cta_url?: string | null
+}
+
+export type AcademyHeroAnimation =
+  | 'gold_shimmer'
+  | 'soft_float'
+  | 'parallax_breath'
+  | 'static'
+
+export interface AcademySettings {
+  heroImageUrl: string | null
+  heroAnimation: AcademyHeroAnimation
+  heroTitle: string | null
+  heroSubtitle: string | null
+  ctaLabel: string | null
+  ctaUrl: string | null
+  hideCta: boolean
+  updatedAt: string | null
 }
 
 export interface InvestmentAxis {

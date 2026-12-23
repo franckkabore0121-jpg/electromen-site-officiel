@@ -34,6 +34,7 @@ import AcademicPage from './pages/AcademicPage'
 import BoutiquesPage from './pages/BoutiquesPage'
 import {
   fetchAcademicResources,
+  fetchAcademySettings,
   fetchPublicStores,
   fetchSiteSettings,
 } from './lib/publicSpaces'
@@ -41,6 +42,7 @@ import { createOrder, fetchProducts, supabase } from './lib/supabase'
 import type { CartItem, Category, Product } from './types/product'
 import type {
   AcademicResource,
+  AcademySettings,
   SiteSettings,
   Store as StoreSection,
   StorefrontPage,
@@ -148,6 +150,7 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(
     () => initialSpacesRef.current?.siteSettings ?? null,
   )
+  const [academySettings, setAcademySettings] = useState<AcademySettings | null>(null)
   const [isInvestorFallbackOpen, setIsInvestorFallbackOpen] = useState(false)
   const cancelInvestorRedirectRef = useRef<(() => void) | null>(null)
 
@@ -224,11 +227,13 @@ export default function App() {
 
     let isMounted = true
     const loadPublicContent = async () => {
-      const [storeResult, academicResult, settingsResult] = await Promise.allSettled([
-        fetchPublicStores(),
-        fetchAcademicResources(),
-        fetchSiteSettings(),
-      ])
+      const [storeResult, academicResult, academySettingsResult, settingsResult] =
+        await Promise.allSettled([
+          fetchPublicStores(),
+          fetchAcademicResources(),
+          fetchAcademySettings(),
+          fetchSiteSettings(),
+        ])
 
       if (!isMounted) return
 
@@ -244,6 +249,10 @@ export default function App() {
         writeCachedPublicSpaces({ academicResources: academicResult.value })
       } else {
         console.error('Impossible de charger les ressources académiques.', academicResult.reason)
+      }
+
+      if (academySettingsResult.status === 'fulfilled') {
+        setAcademySettings(academySettingsResult.value)
       }
 
       if (settingsResult.status === 'fulfilled') {
@@ -277,6 +286,11 @@ export default function App() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'academic_resources' },
+            scheduleSpacesRefresh,
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'academy_settings' },
             scheduleSpacesRefresh,
           )
           .on(
@@ -552,6 +566,7 @@ export default function App() {
       ) : currentPage === 'academique' ? (
         <AcademicPage
           resources={academicResources}
+          academySettings={academySettings}
           isLoading={isPublicContentLoading}
           onNavigate={navigateTo}
         />

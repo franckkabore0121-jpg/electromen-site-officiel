@@ -1,6 +1,13 @@
 import { fallbackAcademicResources, fallbackInvestmentAxes, fallbackStores } from '../data/publicSpaces'
 import { logSupabaseError, supabase } from './supabase'
-import type { AcademicResource, InvestmentAxis, Store } from '../types/publicSpaces'
+import type {
+  AcademicResource,
+  AcademyHeroAnimation,
+  AcademySettings,
+  InvestmentAxis,
+  SiteSettings,
+  Store,
+} from '../types/publicSpaces'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -17,18 +24,127 @@ function isStore(value: unknown): value is Store {
   )
 }
 
-function isAcademicResource(value: unknown): value is AcademicResource {
-  return (
-    isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.title === 'string' &&
-    typeof value.summary === 'string' &&
-    typeof value.subject === 'string' &&
-    typeof value.format === 'string' &&
-    typeof value.level === 'string' &&
-    typeof value.duration === 'string' &&
-    typeof value.sort_order === 'number'
+function pickStringValue(record: Record<string, unknown>, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const value = record[key]
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (trimmed.length > 0) return trimmed
+    }
+  }
+  return null
+}
+
+function pickNumberValue(record: Record<string, unknown>, ...keys: string[]): number | null {
+  for (const key of keys) {
+    const value = record[key]
+    if (value === null || value === undefined || value === '') continue
+    const num = typeof value === 'number' ? value : Number(value)
+    if (Number.isFinite(num) && num >= 0) return num
+  }
+  return null
+}
+
+function pickBooleanValue(record: Record<string, unknown>, ...keys: string[]): boolean | null {
+  for (const key of keys) {
+    const value = record[key]
+    if (typeof value === 'boolean') return value
+  }
+  return null
+}
+
+const BLOCKED_MEDIA_SCHEME = /^(javascript|data|vbscript|file|blob):/i
+
+export function resolveAcademyImageUrl(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed || BLOCKED_MEDIA_SCHEME.test(trimmed)) return null
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+        ? parsed.toString()
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  // Allow relative Supabase Storage object paths inside electromen-image bucket.
+  if (supabase && !trimmed.startsWith('/')) {
+    const cleanedPath = trimmed.replace(/^electromen-image\//i, '').replace(/^\/+/, '')
+    if (!cleanedPath) return null
+    const { data } = supabase.storage.from('electromen-image').getPublicUrl(cleanedPath)
+    return data?.publicUrl || null
+  }
+
+  return trimmed.startsWith('/') ? trimmed : null
+}
+
+export function normalizeHeroAnimation(raw: string | null | undefined): AcademyHeroAnimation {
+  if (!raw) return 'gold_shimmer'
+  const normalized = raw
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\s-]+/g, '_')
+    .trim()
+
+  if (
+    normalized.includes('static') ||
+    normalized.includes('statique') ||
+    normalized.includes('fixe') ||
+    normalized === 'none' ||
+    normalized === 'aucune'
+  ) {
+    return 'static'
+  }
+  if (normalized.includes('float') || normalized.includes('flottement')) {
+    return 'soft_float'
+  }
+  if (
+    normalized.includes('parallax') ||
+    normalized.includes('parallaxe') ||
+    normalized.includes('breath') ||
+    normalized.includes('respiration')
+  ) {
+    return 'parallax_breath'
+  }
+  return 'gold_shimmer'
+}
+
+function mapAcademicResourceRow(value: unknown): AcademicResource | null {
+  if (!isRecord(value) || isSoftDeleted(value)) return null
+  if (value.is_published === false) return null
+  const id = typeof value.id === 'string' ? value.id : typeof value.id === 'number' ? String(value.id) : ''
+  const title = pickStringValue(value, 'title', 'name')
+  if (!id || !title) return null
+
+  const rawImage = pickStringValue(
+    value,
+    'image_url',
+    'poster_url',
+    'thumbnail_url',
+    'cover_url',
+    'banner_url',
+    'image',
   )
+  const rawPrice = pickNumberValue(value, 'price_fcfa', 'price', 'amount_fcfa', 'cost_fcfa')
+
+  return {
+    id,
+    title,
+    summary: pickStringValue(value, 'summary', 'description', 'subtitle') ?? '',
+    subject: pickStringValue(value, 'subject', 'domain', 'category') ?? 'Informatique',
+    format: pickStringValue(value, 'format', 'delivery_mode') ?? '',
+    level: pickStringValue(value, 'level') ?? '',
+    duration: pickStringValue(value, 'duration', 'duration_label') ?? '',
+    sort_order: pickNumberValue(value, 'sort_order', 'order_index') ?? 0,
+    image_url: resolveAcademyImageUrl(rawImage),
+    price_fcfa: rawPrice,
+    cta_url: resolveAcademyImageUrl(pickStringValue(value, 'cta_url', 'enrollment_url', 'url')),
+  }
 }
 
 function isInvestmentAxis(value: unknown): value is InvestmentAxis {
@@ -84,14 +200,117 @@ export async function fetchAcademicResources(): Promise<AcademicResource[]> {
 
   const { data, error } = await supabase
     .from('academic_resources')
-    .select('id, title, summary, subject, format, level, duration, sort_order')
-    .eq('is_published', true)
-    .order('sort_order')
+    .select('*')
+    .order('sort_order', { ascending: true })
   if (error) {
     logSupabaseError('lecture de public.academic_resources', error)
     throw new Error(`Impossible de charger les ressources académiques : ${error.message}`)
   }
-  return readRows(data, isAcademicResource, 'academic_resources')
+  if (!Array.isArray(data)) {
+    throw new Error('Le contenu public de la table academic_resources est invalide.')
+  }
+  return data.flatMap((row) => {
+    const mapped = mapAcademicResourceRow(row)
+    return mapped ? [mapped] : []
+  })
+}
+
+export async function fetchAcademySettings(): Promise<AcademySettings | null> {
+  if (!supabase) return null
+
+  const { data, error } = await supabase
+    .from('academy_settings')
+    .select('*')
+    .limit(10)
+
+  if (error) {
+    const code = typeof error.code === 'string' ? error.code : ''
+    if (code === '42P01' || code === 'PGRST205') {
+      return null
+    }
+    logSupabaseError('lecture de public.academy_settings', error)
+    return null
+  }
+
+  if (!Array.isArray(data) || data.length === 0) return null
+
+  // Pick the most recently updated non-deleted row (supports singleton id='global', id=1, or key='hero').
+  const activeRows = data.filter((row): row is Record<string, unknown> => isRecord(row) && !isSoftDeleted(row))
+  if (activeRows.length === 0) return null
+
+  const sortedRows = [...activeRows].sort((a, b) => {
+    const aTime = Date.parse(pickStringValue(a, 'updated_at', 'updatedAt', 'created_at') ?? '') || 0
+    const bTime = Date.parse(pickStringValue(b, 'updated_at', 'updatedAt', 'created_at') ?? '') || 0
+    return bTime - aTime
+  })
+
+  // Merge nested JSON payload/settings/data safely with direct top-level columns (top-level wins if populated).
+  let heroImageRaw: string | null = null
+  let heroAnimationRaw: string | null = null
+  let heroTitle: string | null = null
+  let heroSubtitle: string | null = null
+  let ctaLabel: string | null = null
+  let ctaUrlRaw: string | null = null
+  let hideCta: boolean | null = null
+  let updatedAt: string | null = null
+
+  for (const row of sortedRows) {
+    const nested =
+      (isRecord(row.payload) ? row.payload : null) ??
+      (isRecord(row.settings) ? row.settings : null) ??
+      (isRecord(row.data) ? row.data : null)
+
+    const sources = nested ? [row, nested] : [row]
+
+    for (const src of sources) {
+      heroImageRaw ??= pickStringValue(
+        src,
+        'hero_image_url',
+        'heroImageUrl',
+        'hero_poster_url',
+        'banner_image_url',
+        'banner_url',
+        'poster_url',
+        'cover_url',
+        'image_url',
+      )
+      heroAnimationRaw ??= pickStringValue(
+        src,
+        'hero_animation',
+        'heroAnimation',
+        'animation',
+        'hero_motion',
+        'hero_effect',
+      )
+      heroTitle ??= pickStringValue(src, 'hero_title', 'heroTitle', 'title')
+      heroSubtitle ??= pickStringValue(src, 'hero_subtitle', 'heroSubtitle', 'subtitle', 'description')
+      ctaLabel ??= pickStringValue(src, 'cta_label', 'ctaLabel', 'hero_cta_label', 'button_label')
+      ctaUrlRaw ??= pickStringValue(src, 'cta_url', 'ctaUrl', 'hero_cta_url', 'button_url')
+
+      if (hideCta === null) {
+        const explicitHide = pickBooleanValue(src, 'hide_cta', 'hideCta', 'cta_hidden', 'hide_hero_cta')
+        if (explicitHide !== null) {
+          hideCta = explicitHide
+        } else {
+          const explicitShow = pickBooleanValue(src, 'show_cta', 'showCta', 'cta_visible', 'show_hero_cta')
+          if (explicitShow !== null) hideCta = !explicitShow
+        }
+      }
+    }
+
+    updatedAt ??= pickStringValue(row, 'updated_at', 'updatedAt')
+  }
+
+  return {
+    heroImageUrl: resolveAcademyImageUrl(heroImageRaw),
+    heroAnimation: normalizeHeroAnimation(heroAnimationRaw),
+    heroTitle,
+    heroSubtitle,
+    ctaLabel,
+    ctaUrl: resolveAcademyImageUrl(ctaUrlRaw),
+    hideCta: hideCta ?? false,
+    updatedAt,
+  }
 }
 
 export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
@@ -109,7 +328,7 @@ export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
   return readRows(data, isInvestmentAxis, 'investment_axes')
 }
 
-export async function fetchSiteSettings(): Promise<import('../types/publicSpaces').SiteSettings | null> {
+export async function fetchSiteSettings(): Promise<SiteSettings | null> {
   if (!supabase) return null
 
   const { data, error } = await supabase
