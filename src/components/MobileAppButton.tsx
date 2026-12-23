@@ -157,3 +157,4 @@ export function MobileAppButton({
     </>
   );
 }
+export default MobileAppButton;
