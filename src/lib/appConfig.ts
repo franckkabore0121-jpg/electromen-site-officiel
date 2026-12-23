@@ -1,39 +1,42 @@
 const rawApkUrl = (
-  (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ??
+  import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined
+)?.trim();
+
+const rawMobileAppUrl = (
+  (import.meta.env.VITE_APP_DOWNLOAD_URL as string | undefined) ??
   (import.meta.env.VITE_MOBILE_APP_URL as string | undefined)
-)?.trim()
+)?.trim();
+
+const rawInvestAppUrl = (
+  import.meta.env.VITE_APP_INVEST_URL as string | undefined
+)?.trim();
 
 function validateHttpUrl(value?: string): string | null {
-  if (!value || value.toLowerCase() === 'pending') return null
+  if (!value || value.toLowerCase() === 'pending') return null;
   try {
-    const parsed = new URL(value)
+    const parsed = new URL(value);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:'
       ? parsed.toString()
-      : null
+      : null;
   } catch {
-    return null
+    return null;
   }
 }
 
 /**
  * URL directe du fichier APK (laisser vide tant qu'aucun APK n'est publié).
  */
-export const APK_DOWNLOAD_URL = validateHttpUrl(rawApkUrl)
+export const APK_DOWNLOAD_URL = validateHttpUrl(rawApkUrl);
 
 /**
- * URL canonique active de la PWA mobile ELECTRO-MEN.
+ * URL de l'application PWA ELECTRO-MEN.
  */
-export const MOBILE_CANONICAL_APP_URL = 'https://electro-men-six.vercel.app'
+export const MOBILE_INSTALL_APP_URL =
+  validateHttpUrl(rawMobileAppUrl) ?? 'https://electro-men-six.vercel.app';
 
 /**
- * URL d'accès direct à l'installation guidée de la PWA mobile.
+ * URL directe de la page d'investissement dans l'application.
  */
-export const MOBILE_INSTALL_APP_URL = `${MOBILE_CANONICAL_APP_URL}/?install=1`
-
-const rawInvestUrl = (import.meta.env.VITE_APP_INVEST_URL as string | undefined)?.trim()
-
-/**
- * URL directe de la vue Investissement dans l'application ELECTRO-MEN.
- * Configurable via VITE_APP_INVEST_URL avec repli propre vers l'URL canonique de l'app.
- */
-export const APP_INVEST_URL = validateHttpUrl(rawInvestUrl) ?? MOBILE_CANONICAL_APP_URL
+export const INVEST_APP_URL =
+  validateHttpUrl(rawInvestAppUrl) ??
+  'https://electro-men-six.vercel.app/investissement';
