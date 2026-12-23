@@ -412,7 +412,7 @@ export default function AcademicPage({
         aria-labelledby="catalogue-formations-heading"
         className="mx-auto max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pb-24 sm:pt-14 lg:px-8"
       >
-        <div className="flex flex-col gap-4 border-b border-[#E6DEC8] pb-5 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-4 border-b border-[#EAE7DF] pb-5 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <h2
               id="catalogue-formations-heading"
@@ -439,7 +439,7 @@ export default function AcademicPage({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setSelectedDomain(id)}
-                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3.5 ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D3A93C] sm:px-3.5 ${
                     selected ? 'btn-gold-bright' : 'btn-gold-outline'
                   }`}
                 >

@@ -175,7 +175,7 @@ export default function Header({
                     href={investorUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E5DEC9] bg-[#FBF6E6] px-2.5 text-xs font-semibold text-[#7A6126] transition-colors hover:border-[#D9BE77] hover:bg-[#F5ECD0] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] sm:px-3 sm:text-sm"
+                    className="btn-gold-bright inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D3A93C] focus-visible:ring-offset-2 sm:px-3.5 sm:text-sm"
                   >
                     <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
                     Investir
@@ -184,7 +184,7 @@ export default function Header({
                   <button
                     type="button"
                     onClick={onInvestorClick}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E5DEC9] bg-[#FBF6E6] px-2.5 text-xs font-semibold text-[#7A6126] transition-colors hover:border-[#D9BE77] hover:bg-[#F5ECD0] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] sm:px-3 sm:text-sm"
+                    className="btn-gold-bright inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D3A93C] focus-visible:ring-offset-2 sm:px-3.5 sm:text-sm"
                   >
                     <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
                     Investir

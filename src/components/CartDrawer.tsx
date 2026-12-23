@@ -362,6 +362,11 @@ export default function CartDrawer({
                             <Plus size={12} />
                           </button>
                         </div>
+                        {product.stock > 0 && quantity >= product.stock && (
+                          <span className="text-[10px] font-medium text-amber-700">
+                            Max ({product.stock})
+                          </span>
+                        )}
 
                         {product.price > 0 && (
                           <div className="text-right">
@@ -561,7 +566,7 @@ export default function CartDrawer({
               <button
                 type="submit"
                 disabled={isSubmitting || hasMissingPrice}
-                className="btn-wa-clean flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide disabled:opacity-55"
+                className="btn-gold-bright flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide disabled:opacity-55"
               >
                 <MessageCircle size={16} />
                 <span>

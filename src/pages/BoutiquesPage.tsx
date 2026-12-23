@@ -3,13 +3,14 @@ import {
   Cpu,
   LayoutGrid,
   Laptop,
+  List,
   MapPin,
   MessageCircle,
   Package,
-  ShoppingBag,
   Zap,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import CartPlusIcon from '../components/CartPlusIcon'
 import ProductGridSkeleton from '../components/ProductCardSkeleton'
 import { resolveCountryInfo } from '../lib/countries'
 import { getProductImageUrl } from '../lib/media'
@@ -208,6 +209,8 @@ export default function BoutiquesPage({
 }: BoutiquesPageProps) {
   const [activeBoutiqueId, setActiveBoutiqueId] = useState<MarketplaceBoutique['id'] | null>(null)
   const [activeGroup, setActiveGroup] = useState<string>('Tout')
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [addedIds, setAddedIds] = useState<Record<string, boolean>>({})
 
   const activeBoutique = useMemo(
     () => MARKETPLACE_BOUTIQUES.find((b) => b.id === activeBoutiqueId) ?? null,
@@ -274,6 +277,18 @@ export default function BoutiquesPage({
     setActiveBoutiqueId(boutiqueId)
     setActiveGroup('Tout')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleQuickAdd = (product: Product) => {
+    onAddToCart?.(product)
+    setAddedIds((prev) => ({ ...prev, [product.id]: true }))
+    window.setTimeout(() => {
+      setAddedIds((prev) => {
+        const next = { ...prev }
+        delete next[product.id]
+        return next
+      })
+    }, 1400)
   }
 
   return (
@@ -391,26 +406,61 @@ export default function BoutiquesPage({
             </button>
           </div>
 
-          {/* Smooth bright-gold filter chips with Tout first */}
-          <div className="my-5 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Groupes produits">
-            {filterGroups.map((group) => {
-              const selected = activeGroup === group
-              return (
-                <button
-                  key={group}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setActiveGroup(group)}
-                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold ${
-                    selected ? 'btn-gold-bright' : 'btn-gold-outline'
-                  }`}
-                >
-                  {group === 'Tout' && <LayoutGrid size={13} />}
-                  {group}
-                </button>
-              )
-            })}
+          {/* Smooth bright-gold filter chips with Tout first + discreet Grid/List toggle */}
+          <div className="my-5 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Groupes produits">
+              {filterGroups.map((group) => {
+                const selected = activeGroup === group
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveGroup(group)}
+                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold ${
+                      selected ? 'btn-gold-bright' : 'btn-gold-outline'
+                    }`}
+                  >
+                    {group === 'Tout' && <LayoutGrid size={13} />}
+                    {group}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div
+              className="inline-flex shrink-0 items-center rounded-[10px] border border-[#EAE7DF] bg-white p-0.5"
+              role="group"
+              aria-label="Mode d’affichage"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'grid'}
+                aria-label="Affichage en grille"
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex size-8 items-center justify-center rounded-[8px] transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-[#FAF2DC] text-[#1A1407]'
+                    : 'text-stone-400 hover:text-stone-700'
+                }`}
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'list'}
+                aria-label="Affichage en liste"
+                onClick={() => setViewMode('list')}
+                className={`inline-flex size-8 items-center justify-center rounded-[8px] transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-[#FAF2DC] text-[#1A1407]'
+                    : 'text-stone-400 hover:text-stone-700'
+                }`}
+              >
+                <List size={15} />
+              </button>
+            </div>
           </div>
 
           {isLoading && displayedProducts.length === 0 ? (
@@ -431,29 +481,120 @@ export default function BoutiquesPage({
             </div>
           ) : (
             <div
-              key={`${activeBoutique.id}-${activeGroup}`}
-              className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
+              key={`${activeBoutique.id}-${activeGroup}-${viewMode}`}
+              className={
+                viewMode === 'list'
+                  ? 'flex flex-col gap-3'
+                  : 'grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4'
+              }
             >
               {displayedProducts.map((product, index) => {
                 const stock = getStockBadge(product)
                 const isAvailable = product.inStock && product.stock > 0
                 const isPriority = index < 4
                 const country = resolveCountryInfo(product.countryCode)
+                const isAdded = Boolean(addedIds[product.id])
+                const whatsappHref = `https://wa.me/${activeBoutique.whatsapp}?text=${encodeURIComponent(
+                  `Bonjour ${activeBoutique.title}, je souhaite commander : ${product.name}${product.ref ? ` (${product.ref})` : ''}`,
+                )}`
+
+                if (viewMode === 'list') {
+                  return (
+                    <article
+                      key={product.id}
+                      className={`em-card-shimmer group relative flex items-center gap-3 overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 shadow-[0_8px_22px_-18px_rgba(26,20,7,0.16)] transition-[border-color,box-shadow] duration-200 hover:border-[var(--em-gold-bright)] sm:gap-5 sm:p-3.5 ${
+                        isPriority ? '' : 'em-cv-card'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onInspectProduct?.(product)}
+                        className="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border border-[#F0EDE6] bg-white p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D3A93C] sm:size-28"
+                      >
+                        {country && (
+                          <span
+                            title={country.name}
+                            aria-label={`Origine : ${country.name}`}
+                            className="absolute left-1 top-1 z-10 inline-flex h-5 min-w-5 items-center justify-center rounded border border-[var(--em-border-pearl)] bg-white/95 px-1 text-[11px] leading-none"
+                          >
+                            {country.flag}
+                          </span>
+                        )}
+                        <BoutiqueProductImage
+                          product={product}
+                          fallbackIcon={activeBoutique.icon}
+                          isPriority={isPriority}
+                        />
+                      </button>
+
+                      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${stock.className}`}
+                            >
+                              {stock.label}
+                            </span>
+                            <span className="truncate text-[11px] font-medium text-[#7A6126]">
+                              {product.brand || activeBoutique.shortTitle}
+                            </span>
+                          </div>
+                          <h3 className="mt-1 line-clamp-2 text-[13.5px] font-semibold leading-snug text-[#1C1917] sm:text-[15px]">
+                            {product.name}
+                          </h3>
+                          <p className="mt-1 font-mono text-[14px] font-bold tabular-nums text-[#1A1407] sm:text-[15.5px]">
+                            {product.price > 0
+                              ? `${product.price.toLocaleString('fr-FR')} FCFA`
+                              : 'Sur devis'}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {onAddToCart && (
+                            <button
+                              type="button"
+                              disabled={!isAvailable}
+                              onClick={() => handleQuickAdd(product)}
+                              aria-label={`Ajouter ${product.name} au panier`}
+                              className={`inline-flex h-9 items-center justify-center gap-2 rounded-[10px] px-3.5 text-xs font-semibold disabled:opacity-40 ${
+                                isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
+                              }`}
+                            >
+                              <CartPlusIcon added={isAdded} size={15} />
+                              <span className="hidden sm:inline">{isAdded ? 'Ajouté' : 'Ajouter'}</span>
+                            </button>
+                          )}
+                          <a
+                            href={whatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Commander ${product.name} sur WhatsApp`}
+                            className="btn-wa-clean inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold"
+                          >
+                            <MessageCircle size={14} className="shrink-0" />
+                            <span className="hidden md:inline">WhatsApp</span>
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                }
+
                 return (
                   <article
                     key={product.id}
-                    className={`em-card-shimmer group relative flex h-full flex-col overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 shadow-[0_8px_22px_-16px_rgba(26,20,7,0.18)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-[var(--em-gold-bright)] hover:shadow-[0_14px_28px_-16px_rgba(217,167,58,0.34)] sm:p-3.5 ${
+                    className={`em-card-shimmer group relative flex h-full flex-col overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 shadow-[0_8px_22px_-16px_rgba(26,20,7,0.16)] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-[var(--em-gold-bright)] hover:shadow-[0_14px_28px_-16px_rgba(186,140,38,0.3)] sm:p-3.5 ${
                       isPriority ? '' : 'em-cv-card'
                     }`}
                   >
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D9BE77] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+                      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D3A93C] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
                     />
                     <button
                       type="button"
                       onClick={() => onInspectProduct?.(product)}
-                      className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[12px] bg-white p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                      className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-[12px] bg-white p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D3A93C]"
                     >
                       {country && (
                         <span
@@ -478,7 +619,7 @@ export default function BoutiquesPage({
 
                     <div className="mt-2 flex flex-1 flex-col">
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-[10px] font-medium text-[#8F6518]">
+                        <span className="truncate text-[10px] font-medium text-[#7A6126]">
                           {product.brand || activeBoutique.shortTitle}
                         </span>
                         <span
@@ -487,43 +628,43 @@ export default function BoutiquesPage({
                           {stock.label}
                         </span>
                       </div>
-                      <h3 className="mt-1 line-clamp-2 min-h-[2.2rem] text-[12px] font-semibold leading-snug text-[#1A1A1A] transition-colors group-hover:text-[#8F6518] sm:min-h-[2.4rem] sm:text-[13.5px]">
+                      <h3 className="mt-1 line-clamp-2 min-h-[2.2rem] text-[12px] font-semibold leading-snug text-[#1C1917] transition-colors group-hover:text-[#7A6126] sm:min-h-[2.4rem] sm:text-[13.5px]">
                         {product.name}
                       </h3>
-                      <p className="mt-auto border-t border-[#F0ECE2] pt-2 font-mono text-[13px] font-bold tabular-nums text-[#1A1A1A] sm:text-[15px]">
+                      <p className="mt-auto border-t border-[#F0EDE6] pt-2 font-mono text-[13px] font-bold tabular-nums text-[#1A1407] sm:text-[15px]">
                         {product.price > 0
                           ? `${product.price.toLocaleString('fr-FR')} FCFA`
                           : 'Sur devis'}
                       </p>
 
                       <div className="mt-2 flex items-center gap-1.5">
-                        <a
-                          href={`https://wa.me/${activeBoutique.whatsapp}?text=${encodeURIComponent(
-                            `Bonjour ${activeBoutique.title}, je souhaite commander : ${product.name}${product.ref ? ` (${product.ref})` : ''}`,
-                          )}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn-wa-clean inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-[10px] px-2 text-[10.5px] font-semibold sm:gap-1.5 sm:text-[11.5px]"
-                        >
-                          <MessageCircle size={13} className="shrink-0" />
-                          <span className="truncate">
-                            <span className="sm:hidden">WhatsApp</span>
-                            <span className="hidden sm:inline">Commander WhatsApp</span>
-                          </span>
-                        </a>
                         {onAddToCart && (
                           <button
                             type="button"
                             disabled={!isAvailable}
-                            onClick={() => onAddToCart(product)}
+                            onClick={() => handleQuickAdd(product)}
                             aria-label={`Ajouter ${product.name} au panier`}
-                            className={`inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] disabled:opacity-40 ${
+                            className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[11px] font-semibold disabled:opacity-40 sm:text-[12px] ${
                               isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
                             }`}
                           >
-                            <ShoppingBag size={14} />
+                            <CartPlusIcon added={isAdded} size={15} />
+                            <span className="truncate">{isAdded ? 'Ajouté' : 'Ajouter'}</span>
                           </button>
                         )}
+                        <a
+                          href={whatsappHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Commander ${product.name} sur WhatsApp`}
+                          title="Commander sur WhatsApp"
+                          className={`btn-wa-clean inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] ${
+                            onAddToCart ? 'size-9' : 'flex-1 gap-1.5 px-3 text-xs font-semibold'
+                          }`}
+                        >
+                          <MessageCircle size={15} className="shrink-0" />
+                          {!onAddToCart && <span>WhatsApp</span>}
+                        </a>
                       </div>
                     </div>
                   </article>

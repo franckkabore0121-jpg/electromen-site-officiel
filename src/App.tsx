@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { LayoutGrid, List, Search, Store } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
@@ -20,6 +20,7 @@ import {
   writeCachedPublicSpaces,
 } from './lib/catalogCache'
 import {
+  areInvestmentsAvailable,
   fetchCatalogProducts,
   fetchOperations,
   type OperationsState,
@@ -30,6 +31,7 @@ import BoutiquesPage from './pages/BoutiquesPage'
 import {
   fetchAcademicResources,
   fetchAcademySettings,
+  fetchActiveInvestmentOperation,
   fetchPublicStores,
   fetchSiteSettings,
 } from './lib/publicSpaces'
@@ -145,12 +147,16 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(
     () => initialSpacesRef.current?.siteSettings ?? null,
   )
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [academySettings, setAcademySettings] = useState<AcademySettings | null>(null)
   const [isAcademySettingsLoading, setIsAcademySettingsLoading] = useState(Boolean(supabase))
+  const [hasActiveSupabaseOperation, setHasActiveSupabaseOperation] = useState(false)
 
-  const investmentsOpen = siteSettings
-    ? siteSettings.investmentsOpen
-    : Boolean(operations?.isInvestmentsOpen)
+  const investmentsOpen = Boolean(
+    hasActiveSupabaseOperation ||
+      siteSettings?.investmentsOpen === true ||
+      areInvestmentsAvailable(operations),
+  )
 
   const handleInvestorClick = useCallback(() => {
     if (!investmentsOpen) return
@@ -225,12 +231,13 @@ export default function App() {
 
     let isMounted = true
     const loadPublicContent = async () => {
-      const [storeResult, academicResult, academySettingsResult, settingsResult] =
+      const [storeResult, academicResult, academySettingsResult, settingsResult, operationsResult] =
         await Promise.allSettled([
           fetchPublicStores(),
           fetchAcademicResources(),
           fetchAcademySettings(),
           fetchSiteSettings(),
+          fetchActiveInvestmentOperation(),
         ])
 
       if (!isMounted) return
@@ -259,20 +266,43 @@ export default function App() {
         writeCachedPublicSpaces({ siteSettings: settingsResult.value })
       }
 
+      if (operationsResult.status === 'fulfilled') {
+        setHasActiveSupabaseOperation(operationsResult.value.hasActiveOperation)
+        return operationsResult.value.availableTables
+      }
+
       setIsPublicContentLoading(false)
+      return [] as string[]
     }
 
-    void loadPublicContent()
-
+    let investmentChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
     const client = supabase
     const spacesTimer = { current: undefined as number | undefined }
     const scheduleSpacesRefresh = () => {
       if (spacesTimer.current !== undefined) window.clearTimeout(spacesTimer.current)
       spacesTimer.current = window.setTimeout(() => {
         spacesTimer.current = undefined
-        void loadPublicContent()
+        void loadPublicContent().then(() => {
+          if (isMounted) setIsPublicContentLoading(false)
+        })
       }, 200)
     }
+
+    void loadPublicContent().then((availableInvestmentTables) => {
+      if (!isMounted) return
+      setIsPublicContentLoading(false)
+      if (!client || !availableInvestmentTables || availableInvestmentTables.length === 0) return
+
+      let channel = client.channel('investment-operations-realtime')
+      for (const table of availableInvestmentTables) {
+        channel = channel.on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table },
+          scheduleSpacesRefresh,
+        )
+      }
+      investmentChannel = channel.subscribe()
+    })
 
     const spacesChannel = client
       ? client
@@ -315,6 +345,11 @@ export default function App() {
       if (client && spacesChannel) {
         void client.removeChannel(spacesChannel).catch((error: unknown) => {
           console.error('Impossible de fermer l’abonnement aux espaces publics.', error)
+        })
+      }
+      if (client && investmentChannel) {
+        void client.removeChannel(investmentChannel).catch((error: unknown) => {
+          console.error('Impossible de fermer l’abonnement aux opérations d’investissement.', error)
         })
       }
     }
@@ -635,6 +670,48 @@ export default function App() {
                   </button>
                 )
               })}
+
+              <button
+                type="button"
+                onClick={() => navigateTo('boutiques')}
+                className="btn-gold-outline hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold sm:inline-flex"
+              >
+                <Store size={14} className="text-[#B8841E]" />
+                <span>Boutiques</span>
+              </button>
+
+              <div
+                className="ml-0.5 inline-flex shrink-0 items-center rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] p-0.5"
+                role="group"
+                aria-label="Mode d’affichage"
+              >
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'grid'}
+                  aria-label="Affichage en grille"
+                  onClick={() => setViewMode('grid')}
+                  className={`inline-flex size-8 items-center justify-center rounded-[8px] transition-colors ${
+                    viewMode === 'grid'
+                      ? 'bg-[#FAF2DC] text-[#1A1407]'
+                      : 'text-stone-400 hover:text-stone-700'
+                  }`}
+                >
+                  <LayoutGrid size={15} />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'list'}
+                  aria-label="Affichage en liste"
+                  onClick={() => setViewMode('list')}
+                  className={`inline-flex size-8 items-center justify-center rounded-[8px] transition-colors ${
+                    viewMode === 'list'
+                      ? 'bg-[#FAF2DC] text-[#1A1407]'
+                      : 'text-stone-400 hover:text-stone-700'
+                  }`}
+                >
+                  <List size={15} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -655,14 +732,19 @@ export default function App() {
             <ProductGridSkeleton count={8} />
           ) : filteredProducts.length > 0 ? (
             <div
-              key={`${activeFlag}-${activeCategory}`}
-              className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
+              key={`${activeFlag}-${activeCategory}-${viewMode}`}
+              className={
+                viewMode === 'list'
+                  ? 'flex flex-col gap-3'
+                  : 'grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4'
+              }
             >
               {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
                   product={product}
                   index={index}
+                  viewMode={viewMode}
                   onDetails={setSelectedProduct}
                   onAdd={addToCart}
                 />

@@ -513,3 +513,79 @@ export async function fetchSiteSettings(): Promise<SiteSettings | null> {
   }
 }
 
+const INVESTMENT_OPERATION_TABLES = ['investment_offers', 'investment_operations'] as const
+
+function isOpenInvestmentRow(row: Record<string, unknown>): boolean {
+  if (isSoftDeleted(row)) return false
+  if (row.is_published === false || row.published === false) return false
+  if (row.is_active === false || row.active === false) return false
+  if (row.is_open === false) return false
+
+  const explicitOpen = pickBooleanValue(row, 'is_open', 'is_active', 'open', 'active')
+  const status = (
+    pickStringValue(row, 'status', 'state', 'operation_status', 'investment_status') ?? ''
+  )
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+
+  if (
+    status.includes('clos') ||
+    status.includes('clot') ||
+    status.includes('ferm') ||
+    status.includes('termin') ||
+    status.includes('annul') ||
+    status.includes('suspend') ||
+    status.includes('pause') ||
+    status.includes('draft') ||
+    status.includes('brouillon') ||
+    status.includes('veille')
+  ) {
+    return false
+  }
+
+  if (explicitOpen === true) return true
+
+  return (
+    status === 'open' ||
+    status === 'ouvert' ||
+    status === 'ouverte' ||
+    status === 'active' ||
+    status === 'actif' ||
+    status === 'en_cours' ||
+    status === 'en cours' ||
+    status === 'published' ||
+    status === 'publie' ||
+    status === 'live'
+  )
+}
+
+export async function fetchActiveInvestmentOperation(): Promise<{
+  hasActiveOperation: boolean
+  availableTables: string[]
+}> {
+  if (!supabase) return { hasActiveOperation: false, availableTables: [] }
+
+  const availableTables: string[] = []
+  let hasActiveOperation = false
+
+  for (const table of INVESTMENT_OPERATION_TABLES) {
+    const { data, error } = await supabase.from(table).select('*').limit(50)
+    if (error) {
+      const code = typeof error.code === 'string' ? error.code : ''
+      if (code === '42P01' || code === 'PGRST205') {
+        continue
+      }
+      logSupabaseError(`lecture de public.${table}`, error)
+      continue
+    }
+
+    availableTables.push(table)
+    if (Array.isArray(data) && data.some((row) => isRecord(row) && isOpenInvestmentRow(row))) {
+      hasActiveOperation = true
+    }
+  }
+
+  return { hasActiveOperation, availableTables }
+}
