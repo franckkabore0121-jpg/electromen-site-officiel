@@ -1,5 +1,7 @@
 import type { MouseEvent } from "react";
-import { APP_DOWNLOAD_URL } from "../lib/appConfig";
+const APP_DOWNLOAD_URL =
+  import.meta.env.VITE_APP_DOWNLOAD_URL?.trim() ||
+  "https://electro-men-six.vercel.app";
 
 export interface MobileAppButtonProps {
   className?: string;
