@@ -69,7 +69,7 @@ export default function Header({
     : []
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E6DEC8] bg-white">
+    <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-4 lg:px-8">
         <a
           href="#accueil"
@@ -86,12 +86,12 @@ export default function Header({
           <button
             type="button"
             onClick={onCartClick}
-            className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-white px-3.5 text-sm font-semibold text-[#1A1A1A] transition-[border-color,color,transform,background-color] duration-150 hover:border-[#F2CB57] hover:bg-[#FAF7EE] hover:text-[#8F6518] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2"
+            className="btn-gold-outline inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-sm font-semibold text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] focus-visible:ring-offset-2"
             aria-label={`Ouvrir le panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`}
           >
-            <ShoppingBag size={17} />
+            <ShoppingBag size={16} />
             <span className="hidden sm:inline">Panier</span>
-            <span className="flex min-w-5 items-center justify-center rounded-md bg-gradient-to-br from-[#FFF3BF] to-[#F7D469] px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-[#1A1407]">
+            <span className="flex min-w-5 items-center justify-center rounded-md border border-[#D9BE77]/70 bg-[#FAF2DC] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#7A6126]">
               {cartCount}
             </span>
           </button>
@@ -110,11 +110,11 @@ export default function Header({
                 onChange={(event) => onSearchChange(event.target.value)}
                 placeholder="Rechercher une référence (SKU), marque ou produit"
                 aria-label="Rechercher dans le catalogue"
-                className="h-10 w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] pl-10 pr-3 text-sm text-[#1A1A1A] outline-none transition placeholder:text-stone-500 focus:border-[#E6BE53] focus:bg-white focus:ring-2 focus:ring-[#F2CB57]/25"
+                className="h-9 w-full rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] pl-10 pr-3 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D9BE77] focus:bg-white focus:ring-2 focus:ring-[#D9BE77]/20"
               />
             </label>
             {normalizedSearch && (
-              <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-[#E6DEC8] bg-white p-2 shadow-lg">
+              <div className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-[#EAE7DF] bg-white p-2 shadow-[0_14px_34px_-16px_rgba(28,25,23,0.18)]">
                 <button
                   type="button"
                   onClick={() => onNavigate('accueil')}
@@ -147,7 +147,7 @@ export default function Header({
         )}
 
         <nav
-          className="order-4 -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-[#E6DEC8]/70 px-4 py-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:order-3 lg:mx-0 lg:w-auto lg:shrink-0 lg:border-0 lg:px-0 lg:py-0"
+          className="order-4 -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-[#EAE7DF]/80 px-4 py-2 sm:-mx-6 sm:w-[calc(100%+3rem)] sm:px-6 lg:order-3 lg:mx-0 lg:w-auto lg:shrink-0 lg:border-0 lg:px-0 lg:py-0"
           aria-label="Navigation principale"
         >
           <ul className="flex min-w-max items-center gap-1">
@@ -157,10 +157,10 @@ export default function Header({
                   href={`#${page}`}
                   onClick={() => onNavigate(page)}
                   aria-current={currentPage === page ? 'page' : undefined}
-                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
                     currentPage === page
-                      ? 'border border-[#E6BE53]/70 bg-[#FFF6D6] text-[#1A1407]'
-                      : 'text-stone-600 hover:bg-[#FAF7EE] hover:text-[#1A1A1A]'
+                      ? 'border border-[#D9BE77]/80 bg-[#FBF6E6] text-[#1C1917]'
+                      : 'border border-transparent text-stone-600 hover:bg-[#FAF7EE] hover:text-[#1C1917]'
                   }`}
                 >
                   <Icon size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
@@ -175,7 +175,7 @@ export default function Header({
                     href={investorUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] px-2.5 text-xs font-semibold text-[#8F6518] transition-colors hover:border-[#D4BE83] hover:bg-[#FFF6D6] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3 sm:text-sm"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E5DEC9] bg-[#FBF6E6] px-2.5 text-xs font-semibold text-[#7A6126] transition-colors hover:border-[#D9BE77] hover:bg-[#F5ECD0] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] sm:px-3 sm:text-sm"
                   >
                     <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
                     Investir
@@ -184,7 +184,7 @@ export default function Header({
                   <button
                     type="button"
                     onClick={onInvestorClick}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E6DEC8] bg-[#FAF7EE] px-2.5 text-xs font-semibold text-[#8F6518] transition-colors hover:border-[#D4BE83] hover:bg-[#FFF6D6] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] sm:px-3 sm:text-sm"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E5DEC9] bg-[#FBF6E6] px-2.5 text-xs font-semibold text-[#7A6126] transition-colors hover:border-[#D9BE77] hover:bg-[#F5ECD0] hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] sm:px-3 sm:text-sm"
                   >
                     <TrendingUp size={15} className="hidden md:inline-flex lg:hidden xl:inline-flex" />
                     Investir

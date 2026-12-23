@@ -402,7 +402,7 @@ export default function ProductModal({
                     onAdd({ ...product, stock: availableStock }, quantity)
                     onClose()
                   }}
-                  className="btn-gold-outline inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
+                  className="btn-gold-outline inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <ShoppingBag size={15} />
                   Ajouter au panier
@@ -414,7 +414,7 @@ export default function ProductModal({
                   href={isInStock ? createProductOrderUrl(product) : 'https://wa.me/22650656417'}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-emerald-700 active:scale-[0.98]"
+                  className="btn-wa-clean inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold"
                 >
                   <MessageCircle size={16} />
                   WhatsApp direct
@@ -423,7 +423,7 @@ export default function ProductModal({
                   type="button"
                   disabled={!isInStock}
                   onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
-                  className="btn-gold-bright inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
+                  className="btn-gold-bright inline-flex h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Commander
                 </button>

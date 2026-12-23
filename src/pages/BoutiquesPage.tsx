@@ -300,7 +300,7 @@ export default function BoutiquesPage({
             href={`https://wa.me/${activeBoutique.whatsapp}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white transition hover:border-[#F7D469] hover:bg-emerald-700"
+            className="btn-wa-clean inline-flex h-9 items-center gap-2 rounded-[10px] px-3.5 text-xs font-semibold"
           >
             <MessageCircle size={15} />
             WhatsApp {activeBoutique.shortTitle}
@@ -310,7 +310,7 @@ export default function BoutiquesPage({
 
       {!activeBoutique ? (
         <>
-          <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6DEC8] pb-6">
+          <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE7DF] pb-6">
             <div>
               <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#8F6518]">
                 ELECTRO-MEN / Boutiques
@@ -341,7 +341,7 @@ export default function BoutiquesPage({
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D9BE77] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
                 />
 
                 <BoutiqueLogoMedallion icon={boutique.icon} />
@@ -364,7 +364,7 @@ export default function BoutiquesPage({
         </>
       ) : (
         <section aria-label={activeBoutique.title} className="card-filter-enter">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6DEC8] pb-5">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE7DF] pb-5">
             <div className="flex items-start gap-3">
               <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-[#FCE694] bg-gradient-to-br from-[#FFF6D6] via-[#F9DA74] to-[#E5B842] text-[#1A1407] shadow-[0_6px_16px_-6px_rgba(217,167,58,0.45)]">
                 <BoutiqueIcon icon={activeBoutique.icon} size={22} />
@@ -402,7 +402,7 @@ export default function BoutiquesPage({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveGroup(group)}
-                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-bold ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold ${
                     selected ? 'btn-gold-bright' : 'btn-gold-outline'
                   }`}
                 >
@@ -424,7 +424,7 @@ export default function BoutiquesPage({
               <button
                 type="button"
                 onClick={() => setActiveGroup('Tout')}
-                className="btn-gold-bright mt-4 inline-flex h-9 items-center rounded-lg px-4 text-xs font-bold"
+                className="btn-gold-bright mt-4 inline-flex h-9 items-center rounded-[10px] px-4 text-xs font-semibold"
               >
                 Afficher tout
               </button>
@@ -448,7 +448,7 @@ export default function BoutiquesPage({
                   >
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+                      className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D9BE77] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
                     />
                     <button
                       type="button"
@@ -503,7 +503,7 @@ export default function BoutiquesPage({
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-600/80 bg-emerald-600 px-2 text-[10.5px] font-bold text-white transition-colors hover:border-[#F2CB57] hover:bg-emerald-700 sm:gap-1.5 sm:text-[11.5px]"
+                          className="btn-wa-clean inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-[10px] px-2 text-[10.5px] font-semibold sm:gap-1.5 sm:text-[11.5px]"
                         >
                           <MessageCircle size={13} className="shrink-0" />
                           <span className="truncate">
@@ -517,7 +517,7 @@ export default function BoutiquesPage({
                             disabled={!isAvailable}
                             onClick={() => onAddToCart(product)}
                             aria-label={`Ajouter ${product.name} au panier`}
-                            className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg disabled:opacity-40 ${
+                            className={`inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] disabled:opacity-40 ${
                               isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
                             }`}
                           >

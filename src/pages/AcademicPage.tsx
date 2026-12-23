@@ -224,9 +224,9 @@ export default function AcademicPage({
   const animationClasses = getHeroAnimationClasses(heroAnimation)
 
   return (
-    <main className="min-h-[calc(100vh-4rem)] bg-[#FAF7EE] text-[#1A1A1A]">
+    <main className="min-h-[calc(100vh-4rem)] bg-[#FCFCFB] text-[#1A1A1A]">
       {/* Bandeau Hero immersif et lumineux */}
-      <section className="border-b border-[#E6DEC8]/80 bg-white">
+      <section className="border-b border-[#EAE7DF] bg-white">
         <div className="mx-auto max-w-6xl px-4 pb-10 pt-6 sm:px-6 sm:pb-14 sm:pt-9 lg:px-8">
           <button
             type="button"
@@ -283,33 +283,29 @@ export default function AcademicPage({
             )}
           </div>
 
-          {/* Carrousel d'affiches Hero (fixe si 1 seule affiche, défilement fluide si 2+) — 100 % visible sans coupure */}
+          {/* Carrousel d'affiches Hero (fixe si 1 seule affiche, défilement fluide si 2+) — 100 % visible sans overlay */}
           <div className="mt-8 sm:mt-10">
             <div
-              className="group/hero relative mx-auto max-w-5xl overflow-hidden rounded-[22px] border border-[#E6DEC8] bg-gradient-to-b from-white via-[#FCFBF6] to-[#F7F1E1] p-1.5 shadow-[0_22px_54px_-28px_rgba(143,101,24,0.3)] sm:p-2"
+              className="mx-auto max-w-5xl"
               onMouseEnter={() => setIsCarouselPaused(true)}
               onMouseLeave={() => setIsCarouselPaused(false)}
               onFocusCapture={() => setIsCarouselPaused(true)}
               onBlurCapture={() => setIsCarouselPaused(false)}
             >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-8 top-0 z-10 h-[1.5px] bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent opacity-80"
-              />
-              <div
-                className={`relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[16px] bg-gradient-to-br from-[#FFFFFF] via-[#FAF7EE] to-[#F5EBD0]/55 sm:aspect-[21/9] ${
-                  visibleHeroImages.length > 0 ? animationClasses.frame : ''
-                }`}
-              >
-                {visibleHeroImages.length > 0 ? (
-                  <>
-                    {visibleHeroImages.map((src, idx) => {
+              <div className="relative overflow-hidden rounded-[20px] border border-[#EAE7DF] bg-white p-2 shadow-[0_14px_40px_-28px_rgba(28,25,23,0.14)] sm:p-2.5">
+                <div
+                  className={`relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[14px] bg-white sm:aspect-[21/9] ${
+                    visibleHeroImages.length > 0 ? animationClasses.frame : ''
+                  }`}
+                >
+                  {visibleHeroImages.length > 0 ? (
+                    visibleHeroImages.map((src, idx) => {
                       const isActive = idx === currentSlideIndex
                       return (
                         <div
                           key={src}
                           aria-hidden={!isActive}
-                          className={`absolute inset-0 flex items-center justify-center p-2 transition-opacity duration-700 ease-out sm:p-3 ${
+                          className={`absolute inset-0 flex items-center justify-center bg-white p-1.5 transition-opacity duration-700 ease-out sm:p-2 ${
                             isActive ? 'z-[1] opacity-100' : 'pointer-events-none z-0 opacity-0'
                           }`}
                         >
@@ -329,83 +325,82 @@ export default function AcademicPage({
                             onError={() =>
                               setFailedHeroSrcs((prev) => ({ ...prev, [src]: true }))
                             }
-                            className={`max-h-full max-w-full select-none rounded-[10px] object-contain object-center ${
-                              isActive ? animationClasses.image : ''
+                            className={`max-h-full max-w-full select-none rounded-[8px] object-contain object-center ${
+                              isActive && heroAnimation !== 'parallax_breath'
+                                ? animationClasses.image
+                                : ''
                             }`}
                           />
                         </div>
                       )
-                    })}
-
-                    {hasMultipleSlides && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={goPrevSlide}
-                          aria-label="Affiche précédente"
-                          className="absolute left-3 top-1/2 z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#E6DEC8] bg-white/90 text-stone-700 shadow-sm backdrop-blur-[2px] transition-all hover:border-[#D4B45A] hover:bg-white hover:text-[#8F6518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
-                        >
-                          <ChevronLeft size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={goNextSlide}
-                          aria-label="Affiche suivante"
-                          className="absolute right-3 top-1/2 z-20 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#E6DEC8] bg-white/90 text-stone-700 shadow-sm backdrop-blur-[2px] transition-all hover:border-[#D4B45A] hover:bg-white hover:text-[#8F6518] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
-                        >
-                          <ChevronRight size={18} />
-                        </button>
-                        <div
-                          className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#E6DEC8]/90 bg-white/90 px-2.5 py-1 shadow-xs backdrop-blur-[2px]"
-                          role="tablist"
-                          aria-label="Affiches de l’Académie"
-                        >
-                          {visibleHeroImages.map((_, idx) => {
-                            const active = idx === currentSlideIndex
-                            return (
-                              <button
-                                key={idx}
-                                type="button"
-                                role="tab"
-                                aria-selected={active}
-                                aria-label={`Afficher l’affiche ${idx + 1}`}
-                                onClick={() => setActiveSlideIndex(idx)}
-                                className={`h-1.5 rounded-full transition-all duration-300 ${
-                                  active
-                                    ? 'w-5 bg-[#C8962E]'
-                                    : 'w-1.5 bg-[#D8CCA9] hover:bg-[#C8962E]/60'
-                                }`}
-                              />
-                            )
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </>
-                ) : isSettingsLoading ? (
-                  <div
-                    className="em-skeleton size-full"
-                    aria-busy="true"
-                    aria-label="Chargement de l’affiche"
-                  />
-                ) : (
-                  <div className="flex size-full flex-col items-center justify-center px-6 text-center">
-                    <span className="flex size-16 items-center justify-center rounded-2xl border border-[#E6DEC8] bg-white text-[#C8962E] shadow-[0_10px_28px_-16px_rgba(143,101,24,0.35)]">
-                      <GraduationCap size={30} strokeWidth={1.5} />
-                    </span>
-                    <p className="mt-4 text-sm font-semibold tracking-wide text-[#1A1A1A]">
-                      {heroTitle || 'ELECTRO-MEN ACADÉMIQUE'}
-                    </p>
-                    <p className="mt-1 max-w-md text-xs text-stone-500">
-                      Aucune affiche publiée pour le moment depuis l’administration.
-                    </p>
-                  </div>
-                )}
+                    })
+                  ) : isSettingsLoading ? (
+                    <div
+                      className="em-skeleton size-full rounded-[10px]"
+                      aria-busy="true"
+                      aria-label="Chargement de l’affiche"
+                    />
+                  ) : (
+                    <div className="flex size-full flex-col items-center justify-center px-6 text-center">
+                      <span className="flex size-16 items-center justify-center rounded-2xl border border-[#EAE7DF] bg-[#FCFCFB] text-[#B8923A]">
+                        <GraduationCap size={28} strokeWidth={1.5} />
+                      </span>
+                      <p className="mt-4 text-sm font-semibold tracking-wide text-[#1A1A1A]">
+                        {heroTitle || 'ELECTRO-MEN ACADÉMIQUE'}
+                      </p>
+                      <p className="mt-1 max-w-md text-xs text-stone-500">
+                        Aucune affiche publiée pour le moment depuis l’administration.
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-10 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#E6DEC8] to-transparent"
-              />
+
+              {/* Contrôles discrets placés SOUS le cadre pour ne jamais masquer l'affiche */}
+              {hasMultipleSlides && (
+                <div className="mt-3 flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={goPrevSlide}
+                    aria-label="Affiche précédente"
+                    className="btn-gold-outline inline-flex size-8 items-center justify-center rounded-[10px]"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <div
+                    className="flex items-center gap-1.5"
+                    role="tablist"
+                    aria-label="Affiches de l’Académie"
+                  >
+                    {visibleHeroImages.map((_, idx) => {
+                      const active = idx === currentSlideIndex
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          aria-label={`Afficher l’affiche ${idx + 1}`}
+                          onClick={() => setActiveSlideIndex(idx)}
+                          className={`h-1.5 rounded-full transition-all duration-300 ${
+                            active
+                              ? 'w-6 bg-[#C5A049]'
+                              : 'w-1.5 bg-[#DFD9CB] hover:bg-[#C5A049]/60'
+                          }`}
+                        />
+                      )
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={goNextSlide}
+                    aria-label="Affiche suivante"
+                    className="btn-gold-outline inline-flex size-8 items-center justify-center rounded-[10px]"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -549,11 +544,12 @@ export default function AcademicPage({
                       className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
                     />
 
-                    {/* Miniature d'affiche */}
+                    {/* Miniature d'affiche 100 % visible sans coupure ni badge par-dessus */}
                     <button
                       type="button"
                       onClick={() => setActiveResource(resource)}
-                      className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#F0ECE2] bg-[#FAF7EE] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E6BE53]"
+                      aria-label={`Voir l’affiche et le programme de ${resource.title}`}
+                      className="flex aspect-[16/10] w-full items-center justify-center overflow-hidden border-b border-[#F0EDE6] bg-white p-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D9BE77]"
                     >
                       {posterUrl ? (
                         <img
@@ -567,27 +563,28 @@ export default function AcademicPage({
                           onError={() =>
                             setFailedCardImages((prev) => ({ ...prev, [resource.id]: true }))
                           }
-                          className="size-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                          className="max-h-full max-w-full rounded-[8px] object-contain object-center"
                         />
                       ) : (
-                        <div className="flex size-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#FFFFFF] via-[#FAF7EE] to-[#FFF6D6]/65 px-4 text-center">
-                          <span className="flex size-12 items-center justify-center rounded-2xl border border-[#E6DEC8] bg-white text-[#B8841E] shadow-xs">
-                            <DomainIcon size={22} strokeWidth={1.6} />
+                        <div className="flex size-full flex-col items-center justify-center gap-2 rounded-[10px] bg-[#FCFCFB] px-4 text-center">
+                          <span className="flex size-12 items-center justify-center rounded-xl border border-[#EAE7DF] bg-white text-[#B8923A]">
+                            <DomainIcon size={21} strokeWidth={1.6} />
                           </span>
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8F6518]">
+                          <span className="text-[11px] font-medium uppercase tracking-wider text-stone-500">
                             {resource.subject}
                           </span>
                         </div>
                       )}
-                      <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-md border border-[#E6DEC8] bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-[#8F6518] shadow-xs backdrop-blur-[2px]">
+                    </button>
+
+                    {/* Corps structuré : badge de domaine sous l'affiche */}
+                    <div className="flex flex-1 flex-col p-4 sm:p-5">
+                      <span className="mb-2 inline-flex w-fit items-center gap-1 rounded-md border border-[#EAE7DF] bg-[#FCFCFB] px-2 py-0.5 text-[10.5px] font-medium text-[#7A6126]">
                         <DomainIcon size={11} strokeWidth={1.9} />
                         {resource.subject}
                       </span>
-                    </button>
 
-                    {/* Corps structuré */}
-                    <div className="flex flex-1 flex-col p-4 sm:p-5">
-                      <h3 className="text-base font-bold leading-snug tracking-tight text-[#1A1A1A] transition-colors group-hover:text-[#8F6518]">
+                      <h3 className="text-[15.5px] font-semibold leading-snug tracking-tight text-[#1C1917] transition-colors group-hover:text-[#7A6126]">
                         {resource.title}
                       </h3>
 
@@ -652,11 +649,11 @@ export default function AcademicPage({
             onClick={(event) => event.stopPropagation()}
           >
             {activeResource.image_url && !failedCardImages[activeResource.id] && (
-              <div className="aspect-[16/9] w-full overflow-hidden border-b border-[#E6DEC8] bg-[#FAF7EE]">
+              <div className="flex aspect-[16/9] w-full items-center justify-center overflow-hidden border-b border-[#EAE7DF] bg-white p-3">
                 <img
                   src={activeResource.image_url}
                   alt={activeResource.title}
-                  className="size-full object-cover object-center"
+                  className="max-h-full max-w-full rounded-[10px] object-contain object-center"
                 />
               </div>
             )}

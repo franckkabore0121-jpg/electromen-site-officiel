@@ -10,7 +10,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 let cachedInstallPrompt: BeforeInstallPromptEvent | null = null
 
-export async function triggerMobileAppDownload(
+async function triggerMobileAppDownload(
   onOpenInstallModal: () => void,
 ): Promise<'apk' | 'prompt' | 'modal'> {
   if (APK_DOWNLOAD_URL) {
@@ -77,7 +77,7 @@ export default function MobileAppButton() {
       <button
         type="button"
         onClick={() => void triggerMobileAppDownload(() => setIsModalOpen(true))}
-        className="btn-gold-bright inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-[#F7D469] px-3.5 text-xs font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2"
+        className="btn-gold-bright inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] focus-visible:ring-offset-2"
       >
         Télécharger l’application
       </button>
@@ -93,12 +93,12 @@ export default function MobileAppButton() {
               if (event.target === event.currentTarget) setIsModalOpen(false)
             }}
           >
-            <div className="relative w-full max-w-sm rounded-2xl border border-[#E6DEC8] bg-[#FFFFFF] p-5 text-[#1A1A1A] shadow-[0_20px_50px_-20px_rgba(143,101,24,0.3)] sm:p-6">
+            <div className="relative w-full max-w-sm rounded-2xl border border-[#EAE7DF] bg-[#FFFFFF] p-5 text-[#1C1917] shadow-[0_20px_50px_-20px_rgba(28,25,23,0.16)] sm:p-6">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 aria-label="Fermer"
-                className="absolute right-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-full border border-[#E6DEC8] bg-[#FFFFFF] text-stone-500 transition-colors hover:border-[#E6BE53] hover:bg-[#FAF7EE] hover:text-[#1A1407] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                className="btn-gold-outline absolute right-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-[10px] text-stone-500 hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77]"
               >
                 <X size={15} />
               </button>
@@ -111,21 +111,21 @@ export default function MobileAppButton() {
               </h3>
 
               <div className="mt-4 space-y-2.5 text-left text-xs leading-relaxed text-stone-600">
-                <div className="rounded-xl border border-[#E6DEC8] bg-[#FAF7EE]/70 px-3.5 py-2.5">
-                  <p className="font-semibold text-[#1A1A1A]">iOS Safari</p>
+                <div className="rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 py-2.5">
+                  <p className="font-semibold text-[#1C1917]">iOS Safari</p>
                   <p className="mt-0.5">
                     Ouvrez l’application ci-dessous, appuyez sur{' '}
-                    <span className="font-medium text-[#8F6518]">Partager</span> puis{' '}
-                    <span className="font-medium text-[#8F6518]">Sur l’écran d’accueil</span>.
+                    <span className="font-medium text-[#7A6126]">Partager</span> puis{' '}
+                    <span className="font-medium text-[#7A6126]">Sur l’écran d’accueil</span>.
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#E6DEC8] bg-[#FAF7EE]/70 px-3.5 py-2.5">
-                  <p className="font-semibold text-[#1A1A1A]">Android / PC</p>
+                <div className="rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 py-2.5">
+                  <p className="font-semibold text-[#1C1917]">Android / PC</p>
                   <p className="mt-0.5">
                     Ouvrez le lien ci-dessous puis appuyez sur{' '}
-                    <span className="font-medium text-[#8F6518]">Installer l’application</span>{' '}
-                    ou <span className="font-medium text-[#8F6518]">Ajouter à l’écran d’accueil</span>.
+                    <span className="font-medium text-[#7A6126]">Installer l’application</span>{' '}
+                    ou <span className="font-medium text-[#7A6126]">Ajouter à l’écran d’accueil</span>.
                   </p>
                 </div>
               </div>
@@ -136,7 +136,7 @@ export default function MobileAppButton() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setIsModalOpen(false)}
-                  className="btn-gold-bright inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2"
+                  className="btn-gold-bright inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] focus-visible:ring-offset-2"
                 >
                   <span>Ouvrir ELECTRO-MEN</span>
                   <ExternalLink size={14} />
@@ -144,7 +144,7 @@ export default function MobileAppButton() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="btn-gold-outline inline-flex h-9 w-full items-center justify-center rounded-xl px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
+                  className="btn-gold-outline inline-flex h-9 w-full items-center justify-center rounded-[10px] px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77]"
                 >
                   Fermer
                 </button>

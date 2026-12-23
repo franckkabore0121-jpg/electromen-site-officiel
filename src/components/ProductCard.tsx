@@ -116,7 +116,7 @@ export default function ProductCard({
       {/* Subtle champagne accent bar revealed on hover */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D9BE77] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
       />
 
       {/* Pure white image stage with subtle 17% bottom mirror reflection */}
@@ -226,7 +226,7 @@ export default function ProductCard({
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-600/80 bg-emerald-600 px-2 text-[10.5px] font-bold text-white shadow-xs transition-[background-color,border-color] duration-150 hover:border-[#F2CB57] hover:bg-emerald-700 sm:gap-1.5 sm:text-[11.5px]"
+              className="btn-wa-clean inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-[10px] px-2 text-[10.5px] font-semibold sm:gap-1.5 sm:text-[11.5px]"
             >
               <MessageCircle size={13} className="shrink-0" />
               <span className="truncate">
@@ -243,7 +243,7 @@ export default function ProductCard({
               }}
               aria-label={`Ajouter ${product.name} au panier`}
               title={addedFeedback ? 'Ajouté au panier' : 'Ajouter au panier'}
-              className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] disabled:cursor-not-allowed disabled:opacity-40 ${
                 isAvailable ? 'btn-gold-bright' : 'btn-gold-outline'
               }`}
             >

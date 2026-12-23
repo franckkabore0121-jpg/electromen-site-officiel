@@ -1,4 +1,6 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   MapPin,
   MessageCircle,
   Minus,
@@ -6,6 +8,7 @@ import {
   Phone,
   Plus,
   ShoppingBag,
+  Store,
   Trash2,
   Truck,
   User,
@@ -35,6 +38,8 @@ interface CartDrawerProps {
   onRemove: (productId: string) => void
 }
 
+type CheckoutStep = 'bag' | 'details'
+
 export default function CartDrawer({
   items,
   onClose,
@@ -43,6 +48,7 @@ export default function CartDrawer({
   onRemove,
 }: CartDrawerProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
+  const [step, setStep] = useState<CheckoutStep>('bag')
   const [customer, setCustomer] = useState<OrderCustomer>({
     customer_name: '',
     customer_phone: '',
@@ -51,13 +57,17 @@ export default function CartDrawer({
   })
   const [isClosing, setIsClosing] = useState(false)
   const [removingIds, setRemovingIds] = useState<Record<string, boolean>>({})
-  const [bumpedId, setBumpedId] = useState<string | null>(null)
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
   const closeTimerRef = useRef<number | undefined>(undefined)
-  const bumpTimerRef = useRef<number | undefined>(undefined)
   const removeTimersRef = useRef<Record<string, number>>({})
+
+  useEffect(() => {
+    if (items.length === 0 && step === 'details') {
+      setStep('bag')
+    }
+  }, [items.length, step])
 
   const handleRequestClose = useCallback(() => {
     if (isClosing) return
@@ -75,34 +85,16 @@ export default function CartDrawer({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') handleRequestClose()
     }
-
     document.addEventListener('keydown', handleKeyDown)
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = ''
       if (closeTimerRef.current !== undefined) window.clearTimeout(closeTimerRef.current)
-      if (bumpTimerRef.current !== undefined) window.clearTimeout(bumpTimerRef.current)
-      Object.values(removeTimersRef.current).forEach((timerId) => window.clearTimeout(timerId))
+      Object.values(removeTimersRef.current).forEach((id) => window.clearTimeout(id))
       removeTimersRef.current = {}
     }
   }, [handleRequestClose])
-
-  const triggerQuantityChange = (productId: string, nextQty: number) => {
-    if (nextQty <= 0) {
-      triggerRemove(productId)
-      return
-    }
-    onQuantityChange(productId, nextQty)
-    if (!prefersReducedMotion) {
-      setBumpedId(null)
-      if (bumpTimerRef.current !== undefined) window.clearTimeout(bumpTimerRef.current)
-      requestAnimationFrame(() => {
-        setBumpedId(productId)
-        bumpTimerRef.current = window.setTimeout(() => setBumpedId(null), 220)
-      })
-    }
-  }
 
   const triggerRemove = (productId: string) => {
     if (removeTimersRef.current[productId] !== undefined) return
@@ -111,7 +103,6 @@ export default function CartDrawer({
       return
     }
     setRemovingIds((prev) => ({ ...prev, [productId]: true }))
-    // Remove definitively after short exit transition; timer cleared only on unmount.
     removeTimersRef.current[productId] = window.setTimeout(() => {
       delete removeTimersRef.current[productId]
       onRemove(productId)
@@ -120,14 +111,14 @@ export default function CartDrawer({
         delete next[productId]
         return next
       })
-    }, 180)
+    }, 170)
   }
 
   const totalCount = items.reduce((count, item) => count + item.quantity, 0)
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0)
   const hasMissingPrice = items.some(({ product }) => product.price <= 0)
 
-  const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmitOrder = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setCheckoutError('')
     setIsSubmitting(true)
@@ -149,26 +140,28 @@ export default function CartDrawer({
       }).catch(() => {
         // Non-blocking keepalive mirror to ELECTRO-MEN API.
       })
+
       const message = [
         'Bonjour ELECTRO-MEN, ma commande est enregistrée :',
         `Code : ${orderCode}`,
         `Client : ${customer.customer_name.trim()}`,
         `Téléphone : ${customer.customer_phone.trim()}`,
-        `Quartier / adresse de livraison (Ouagadougou) : ${customer.city.trim()}`,
-        `Mode : ${customer.delivery_mode === 'pickup' ? 'Retrait' : 'Livraison — À négocier avec le vendeur'}`,
-        'Récapitulatif de la commande :',
+        `Quartier / adresse (Ouagadougou) : ${customer.city.trim()}`,
+        `Mode : ${customer.delivery_mode === 'pickup' ? 'Retrait en boutique' : 'Livraison — À négocier avec le vendeur'}`,
+        'Récapitulatif :',
         ...items.map(({ product, quantity }) => {
           const country = resolveCountryInfo(product.countryCode)
           return [
             product.ref ? `${product.ref} | ` : '',
             `${product.name}${country ? ` (${country.code})` : ''} | Qté : ${quantity}`,
             product.price > 0
-              ? ` | Sous-total : ${(product.price * quantity).toLocaleString('fr-FR')} FCFA`
+              ? ` | ${(product.price * quantity).toLocaleString('fr-FR')} FCFA`
               : '',
           ].join('')
         }),
-        ...(subtotal > 0 ? [`TOTAL GÉNÉRAL : ${subtotal.toLocaleString('fr-FR')} FCFA`] : []),
+        ...(subtotal > 0 ? [`TOTAL : ${subtotal.toLocaleString('fr-FR')} FCFA`] : []),
       ].join('\n')
+
       window.location.assign(`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`)
     } catch (error) {
       setCheckoutError(
@@ -181,7 +174,7 @@ export default function CartDrawer({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex justify-end bg-stone-900/20 backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-50 flex justify-end bg-stone-900/18 backdrop-blur-[2px] ${
         isClosing ? 'cart-backdrop-out' : 'cart-backdrop-in'
       }`}
       onMouseDown={(event) => {
@@ -191,169 +184,180 @@ export default function CartDrawer({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-labelledby="cart-title"
-        className={`relative flex h-full w-full max-w-[420px] flex-col border-l border-[#E6DEC8] bg-[#FFFFFF] shadow-[-20px_0_50px_-24px_rgba(143,101,24,0.2)] ${
+        aria-labelledby="cart-drawer-title"
+        className={`flex h-full w-full max-w-[440px] flex-col border-l border-[#EAE7DF] bg-white shadow-[-24px_0_60px_-28px_rgba(28,25,23,0.18)] ${
           isClosing ? 'cart-panel-out' : 'cart-panel-in'
         }`}
       >
-        {/* Subtle top gold hairline accent */}
-        <div
-          aria-hidden="true"
-          className="h-[2px] w-full shrink-0 bg-gradient-to-r from-[#FFF6D6] via-[#E5BE53] to-[#FFF6D6]"
-        />
-
-        {/* Minimalist luminous header */}
-        <header className="flex items-center justify-between border-b border-[#E6DEC8]/85 bg-[#FFFFFF] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#E6DEC8] bg-[#FAF7EE] text-[#8F6518]">
-              <ShoppingBag size={17} strokeWidth={1.85} />
-            </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2
-                  id="cart-title"
-                  className="text-[15px] font-semibold tracking-tight text-stone-900"
-                >
-                  Panier
-                </h2>
-                <span className="inline-flex min-w-5 items-center justify-center rounded-md border border-[#E6BE53]/60 bg-[#FFF8E1] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#8F6518]">
+        {/* Top bar */}
+        <header className="shrink-0 border-b border-[#F0EDE6] px-6 py-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
+              <h2
+                id="cart-drawer-title"
+                className="text-[16px] font-semibold tracking-tight text-[#1C1917]"
+              >
+                {step === 'bag' ? 'Mon panier' : 'Finaliser la commande'}
+              </h2>
+              {totalCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-[#E6DFCE] bg-[#FCFAF3] px-1.5 font-mono text-[11px] font-semibold tabular-nums text-[#7A6126]">
                   {totalCount}
                 </span>
-              </div>
-              <p className="text-[11px] text-stone-500">
-                {totalCount === 0
-                  ? 'Aucun article'
-                  : `${totalCount} ${totalCount > 1 ? 'articles' : 'article'}`}
-              </p>
+              )}
             </div>
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              aria-label="Fermer le panier"
+              className="btn-gold-outline inline-flex size-8 items-center justify-center rounded-[9px]"
+            >
+              <X size={15} />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleRequestClose}
-            aria-label="Fermer le panier"
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-[#E6DEC8] bg-[#FFFFFF] text-stone-500 transition-colors hover:border-[#D4BE83] hover:bg-[#FAF7EE] hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
-          >
-            <X size={16} />
-          </button>
+          {items.length > 0 && (
+            <div className="mt-3.5 grid grid-cols-2 gap-2" aria-label="Étapes de commande">
+              <button
+                type="button"
+                onClick={() => setStep('bag')}
+                className={`flex items-center gap-2 border-b-2 pb-2 text-left text-xs font-medium transition-colors ${
+                  step === 'bag'
+                    ? 'border-[#C5A049] text-[#1C1917]'
+                    : 'border-transparent text-stone-400 hover:text-stone-700'
+                }`}
+              >
+                <span className="font-mono text-[10px]">01</span>
+                <span>Sélection</span>
+              </button>
+              <button
+                type="button"
+                disabled={hasMissingPrice}
+                onClick={() => setStep('details')}
+                className={`flex items-center gap-2 border-b-2 pb-2 text-left text-xs font-medium transition-colors disabled:opacity-45 ${
+                  step === 'details'
+                    ? 'border-[#C5A049] text-[#1C1917]'
+                    : 'border-transparent text-stone-400 hover:text-stone-700'
+                }`}
+              >
+                <span className="font-mono text-[10px]">02</span>
+                <span>Livraison &amp; WhatsApp</span>
+              </button>
+            </div>
+          )}
         </header>
 
+        {/* Empty state */}
         {items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-            <span className="flex size-16 items-center justify-center rounded-2xl border border-[#E6DEC8] bg-[#FAF7EE] text-[#B8902F]">
-              <ShoppingBag size={26} strokeWidth={1.4} />
+            <span className="flex size-16 items-center justify-center rounded-2xl border border-[#EAE7DF] bg-[#FCFCFB] text-[#B8923A]">
+              <ShoppingBag size={24} strokeWidth={1.45} />
             </span>
-            <h3 className="mt-5 text-base font-semibold text-stone-900">Votre panier est vide</h3>
+            <h3 className="mt-5 text-[15px] font-semibold text-[#1C1917]">
+              Votre panier est vide
+            </h3>
             <p className="mt-1.5 max-w-[260px] text-xs leading-relaxed text-stone-500">
-              Ajoutez vos équipements depuis le catalogue ou les boutiques pour préparer votre commande.
+              Explorez nos boutiques pour sélectionner vos équipements et préparer votre commande.
             </p>
             <button
               type="button"
               onClick={handleRequestClose}
-              className="btn-gold-bright mt-6 inline-flex h-10 items-center justify-center rounded-xl px-5 text-xs font-semibold tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2"
+              className="btn-gold-bright mt-6 inline-flex h-10 items-center justify-center rounded-[10px] px-5 text-xs font-semibold"
             >
-              Continuer les achats
+              Découvrir le catalogue
             </button>
           </div>
-        ) : (
+        ) : step === 'bag' ? (
+          /* Step 1: Spacious pure-white item review */
           <>
-            {/* Clean item list */}
-            <div className="flex-1 divide-y divide-[#E6DEC8]/65 overflow-y-auto px-5">
+            <div className="flex-1 divide-y divide-[#F0EDE6] overflow-y-auto px-6">
               {items.map(({ product, quantity }) => {
                 const imageUrl = getProductImageUrl(product)
                 const showImage = Boolean(imageUrl && !failedImages[product.id])
                 const isRemoving = Boolean(removingIds[product.id])
-                const isBumped = bumpedId === product.id
                 const country = resolveCountryInfo(product.countryCode)
                 const lineTotal = product.price * quantity
 
                 return (
                   <article
                     key={product.id}
-                    className={`flex gap-3.5 py-4 transition-[opacity,transform] duration-200 ${
-                      isRemoving ? 'pointer-events-none translate-x-5 opacity-0' : ''
+                    className={`flex gap-4 py-5 transition-[opacity,transform] duration-150 ${
+                      isRemoving ? 'pointer-events-none translate-x-4 opacity-0' : ''
                     }`}
                   >
-                    <div className="flex size-[68px] shrink-0 items-center justify-center rounded-xl border border-[#E6DEC8]/70 bg-[#FFFFFF] p-1.5">
+                    <div className="flex size-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#EAE7DF] bg-white p-1.5">
                       {showImage ? (
                         <img
                           src={imageUrl}
                           alt={product.name}
+                          width={64}
+                          height={64}
                           decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setFailedImages((prev) => ({ ...prev, [product.id]: true }))
                           }
-                          className="size-full select-none object-contain"
+                          className="max-h-full max-w-full select-none object-contain"
                         />
                       ) : (
-                        <Package size={20} strokeWidth={1.5} className="text-[#B8902F]" />
+                        <Package size={19} strokeWidth={1.5} className="text-[#B8923A]" />
                       )}
                     </div>
 
                     <div className="flex min-w-0 flex-1 flex-col">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug text-stone-900">
+                          <h3 className="line-clamp-2 text-[13.5px] font-medium leading-snug text-[#1C1917]">
                             {product.name}
                           </h3>
                           {(country || product.ref) && (
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-stone-400">
                               {country && (
                                 <span
-                                  className="inline-flex items-center gap-1 font-medium text-stone-600"
+                                  className="inline-flex items-center gap-1 text-stone-500"
                                   title={country.name}
                                 >
-                                  <span aria-hidden="true" className="text-xs leading-none">
-                                    {country.flag}
-                                  </span>
+                                  <span aria-hidden="true">{country.flag}</span>
                                   <span>{country.code}</span>
                                 </span>
                               )}
                               {product.ref && (
-                                <span className="font-mono text-[10px] uppercase tracking-wide text-stone-400">
+                                <span className="font-mono text-[10px] uppercase tracking-wide">
                                   {product.ref}
                                 </span>
                               )}
-                            </div>
+                            </p>
                           )}
                         </div>
-
                         <button
                           type="button"
                           onClick={() => triggerRemove(product.id)}
-                          aria-label={`Supprimer définitivement ${product.name}`}
-                          title="Supprimer"
-                          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-200"
+                          aria-label={`Supprimer ${product.name}`}
+                          className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                         >
-                          <Trash2 size={14} strokeWidth={1.8} />
+                          <Trash2 size={14} strokeWidth={1.7} />
                         </button>
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <div className="inline-flex h-8 items-center rounded-lg border border-[#E6DEC8] bg-[#FAF7EE]/70 p-0.5">
+                      <div className="mt-3.5 flex items-center justify-between gap-3">
+                        <div className="inline-flex h-8 items-center rounded-[9px] border border-[#E5E2D9] bg-white">
                           <button
                             type="button"
                             disabled={quantity <= 1}
-                            onClick={() => triggerQuantityChange(product.id, quantity - 1)}
+                            onClick={() => onQuantityChange(product.id, quantity - 1)}
                             aria-label={`Diminuer la quantité de ${product.name}`}
-                            className="flex size-6.5 items-center justify-center rounded-md text-stone-700 transition-colors hover:bg-[#FFF6D6] hover:text-stone-900 disabled:cursor-not-allowed disabled:text-stone-300"
+                            className="inline-flex size-8 items-center justify-center text-stone-600 transition-colors hover:text-[#1C1917] disabled:opacity-30"
                           >
                             <Minus size={12} />
                           </button>
-                          <span
-                            className={`min-w-7 text-center font-mono text-xs font-semibold tabular-nums text-stone-900 ${
-                              isBumped ? 'cart-qty-bump text-[#8F6518]' : ''
-                            }`}
-                          >
+                          <span className="min-w-7 border-x border-[#F0EDE6] text-center font-mono text-xs font-semibold tabular-nums text-[#1C1917]">
                             {quantity}
                           </span>
                           <button
                             type="button"
                             disabled={product.stock > 0 && quantity >= product.stock}
-                            onClick={() => triggerQuantityChange(product.id, quantity + 1)}
+                            onClick={() => onQuantityChange(product.id, quantity + 1)}
                             aria-label={`Augmenter la quantité de ${product.name}`}
-                            className="flex size-6.5 items-center justify-center rounded-md text-stone-700 transition-colors hover:bg-[#FFF6D6] hover:text-stone-900 disabled:cursor-not-allowed disabled:text-stone-300"
+                            className="inline-flex size-8 items-center justify-center text-stone-600 transition-colors hover:text-[#1C1917] disabled:opacity-30"
                           >
                             <Plus size={12} />
                           </button>
@@ -361,11 +365,7 @@ export default function CartDrawer({
 
                         {product.price > 0 && (
                           <div className="text-right">
-                            <p
-                              className={`font-mono text-[13px] font-semibold tabular-nums text-stone-900 ${
-                                isBumped ? 'cart-qty-bump text-[#8F6518]' : ''
-                              }`}
-                            >
+                            <p className="font-mono text-[13.5px] font-semibold tabular-nums text-[#1C1917]">
                               {lineTotal.toLocaleString('fr-FR')} FCFA
                             </p>
                             {quantity > 1 && (
@@ -382,136 +382,197 @@ export default function CartDrawer({
               })}
             </div>
 
-            {/* Minimalist luminous summary & validation form */}
-            <form
-              onSubmit={checkout}
-              className="border-t border-[#E6DEC8] bg-[#FFFFFF] px-5 py-4 shadow-[0_-10px_28px_-24px_rgba(88,70,22,0.2)]"
-            >
+            <footer className="shrink-0 border-t border-[#EAE7DF] bg-[#FCFCFB] px-6 py-5">
               {!hasMissingPrice && subtotal > 0 ? (
-                <div className="mb-3.5 rounded-xl border border-[#E6DEC8] bg-gradient-to-br from-[#FFFFFF] via-[#FAF7EE]/85 to-[#FFF7DF] px-4 py-3">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs text-stone-500">
                     <span>Sous-total ({totalCount} article{totalCount > 1 ? 's' : ''})</span>
-                    <span className="font-mono font-medium tabular-nums text-stone-800">
+                    <span className="font-mono tabular-nums text-stone-700">
                       {subtotal.toLocaleString('fr-FR')} FCFA
                     </span>
                   </div>
-                  <div className="mt-2 flex items-baseline justify-between border-t border-[#E6DEC8]/75 pt-2">
+                  <div className="flex items-center justify-between text-xs text-stone-500">
+                    <span>Livraison</span>
+                    <span>À convenir avec le vendeur</span>
+                  </div>
+                  <div className="flex items-baseline justify-between border-t border-[#EAE7DF] pt-2.5">
                     <span className="text-xs font-semibold uppercase tracking-wider text-stone-600">
-                      Total
+                      Total estimé
                     </span>
-                    <span className="font-mono text-base font-bold tabular-nums text-stone-900">
+                    <span className="font-mono text-lg font-bold tabular-nums text-[#1C1917]">
                       {subtotal.toLocaleString('fr-FR')} FCFA
                     </span>
                   </div>
                 </div>
               ) : (
-                <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Un prix doit être renseigné pour chaque produit avant de valider la commande.
+                <p className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Un prix doit être renseigné pour chaque produit avant de commander.
                 </p>
               )}
 
-              <div className="grid gap-2">
-                <label className="relative block">
-                  <User
-                    size={13}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#B8902F]"
-                  />
-                  <input
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    value={customer.customer_name}
-                    onChange={(event) =>
-                      setCustomer({ ...customer, customer_name: event.target.value })
-                    }
-                    placeholder="Nom complet"
-                    aria-label="Nom complet"
-                    autoComplete="name"
-                    className="h-9 w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7EE]/45 pl-8.5 pr-3 text-[13px] text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#D4B45A] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#F2CB57]/20"
-                  />
-                </label>
+              <button
+                type="button"
+                disabled={hasMissingPrice}
+                onClick={() => setStep('details')}
+                className="btn-gold-bright mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide disabled:opacity-50"
+              >
+                <span>Finaliser la commande</span>
+                <ArrowRight size={15} />
+              </button>
+            </footer>
+          </>
+        ) : (
+          /* Step 2: Clean express checkout form */
+          <form onSubmit={handleSubmitOrder} className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              <button
+                type="button"
+                onClick={() => setStep('bag')}
+                className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 transition-colors hover:text-[#1C1917]"
+              >
+                <ArrowLeft size={13} />
+                Modifier ma sélection ({totalCount})
+              </button>
 
-                <label className="relative block">
-                  <Phone
-                    size={13}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#B8902F]"
-                  />
-                  <input
-                    required
-                    minLength={6}
-                    maxLength={32}
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    value={customer.customer_phone}
-                    onChange={(event) =>
-                      setCustomer({ ...customer, customer_phone: event.target.value })
-                    }
-                    placeholder="Numéro de téléphone"
-                    aria-label="Numéro de téléphone"
-                    className="h-9 w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7EE]/45 pl-8.5 pr-3 text-[13px] text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#D4B45A] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#F2CB57]/20"
-                  />
-                </label>
+              <div className="mb-5 flex items-center justify-between rounded-[12px] border border-[#EAE7DF] bg-[#FCFCFB] px-4 py-3">
+                <span className="text-xs text-stone-500">Total de la commande</span>
+                <span className="font-mono text-[15px] font-bold tabular-nums text-[#1C1917]">
+                  {subtotal.toLocaleString('fr-FR')} FCFA
+                </span>
+              </div>
 
-                <label className="relative block">
-                  <MapPin
-                    size={13}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#B8902F]"
-                  />
-                  <input
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    value={customer.city}
-                    onChange={(event) => setCustomer({ ...customer, city: event.target.value })}
-                    placeholder="Quartier / adresse à Ouagadougou"
-                    aria-label="Quartier ou adresse de livraison à Ouagadougou"
-                    autoComplete="street-address"
-                    className="h-9 w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7EE]/45 pl-8.5 pr-3 text-[13px] text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#D4B45A] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#F2CB57]/20"
-                  />
-                </label>
+              <div className="space-y-3.5">
+                <div>
+                  <label className="mb-1.5 block text-[11.5px] font-medium text-stone-700">
+                    Nom complet
+                  </label>
+                  <div className="relative">
+                    <User
+                      size={14}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                    />
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={customer.customer_name}
+                      onChange={(e) =>
+                        setCustomer({ ...customer, customer_name: e.target.value })
+                      }
+                      placeholder="Ex. : Ibrahim Ouédraogo"
+                      autoComplete="name"
+                      className="h-10 w-full rounded-[10px] border border-[#E5E2D9] bg-white pl-9 pr-3 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#C5A049] focus:ring-2 focus:ring-[#EEDBA4]/40"
+                    />
+                  </div>
+                </div>
 
-                <label className="relative block">
-                  <Truck
-                    size={13}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#B8902F]"
-                  />
-                  <select
-                    value={customer.delivery_mode}
-                    onChange={(event) =>
-                      setCustomer({
-                        ...customer,
-                        delivery_mode: event.target.value as OrderCustomer['delivery_mode'],
-                      })
-                    }
-                    aria-label="Mode de réception"
-                    className="h-9 w-full rounded-lg border border-[#E6DEC8] bg-[#FAF7EE]/45 pl-8.5 pr-3 text-[13px] font-medium text-stone-900 outline-none transition focus:border-[#D4B45A] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#F2CB57]/20"
-                  >
-                    <option value="pickup">Retrait en boutique</option>
-                    <option value="delivery">Livraison — À négocier avec le vendeur</option>
-                  </select>
-                </label>
+                <div>
+                  <label className="mb-1.5 block text-[11.5px] font-medium text-stone-700">
+                    Téléphone
+                  </label>
+                  <div className="relative">
+                    <Phone
+                      size={14}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                    />
+                    <input
+                      required
+                      minLength={6}
+                      maxLength={32}
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={customer.customer_phone}
+                      onChange={(e) =>
+                        setCustomer({ ...customer, customer_phone: e.target.value })
+                      }
+                      placeholder="Ex. : +226 70 00 00 00"
+                      className="h-10 w-full rounded-[10px] border border-[#E5E2D9] bg-white pl-9 pr-3 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#C5A049] focus:ring-2 focus:ring-[#EEDBA4]/40"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11.5px] font-medium text-stone-700">
+                    Quartier / adresse à Ouagadougou
+                  </label>
+                  <div className="relative">
+                    <MapPin
+                      size={14}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                    />
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={customer.city}
+                      onChange={(e) => setCustomer({ ...customer, city: e.target.value })}
+                      placeholder="Ex. : Ouaga 2000, Patte d’Oie…"
+                      autoComplete="street-address"
+                      className="h-10 w-full rounded-[10px] border border-[#E5E2D9] bg-white pl-9 pr-3 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#C5A049] focus:ring-2 focus:ring-[#EEDBA4]/40"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <span className="mb-1.5 block text-[11.5px] font-medium text-stone-700">
+                    Mode de réception
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCustomer({ ...customer, delivery_mode: 'delivery' })}
+                      className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-[10px] border text-xs font-medium transition-colors ${
+                        customer.delivery_mode === 'delivery'
+                          ? 'border-[#C5A049] bg-[#FBF6E6] text-[#1C1917]'
+                          : 'border-[#E5E2D9] bg-white text-stone-600 hover:bg-[#FCFCFB]'
+                      }`}
+                    >
+                      <Truck size={14} />
+                      <span>Livraison</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomer({ ...customer, delivery_mode: 'pickup' })}
+                      className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-[10px] border text-xs font-medium transition-colors ${
+                        customer.delivery_mode === 'pickup'
+                          ? 'border-[#C5A049] bg-[#FBF6E6] text-[#1C1917]'
+                          : 'border-[#E5E2D9] bg-white text-stone-600 hover:bg-[#FCFCFB]'
+                      }`}
+                    >
+                      <Store size={14} />
+                      <span>Retrait</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {checkoutError && (
                 <p
                   role="alert"
-                  className="mt-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                  className="mt-4 rounded-[10px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
                 >
                   {checkoutError}
                 </p>
               )}
+            </div>
 
+            <footer className="shrink-0 border-t border-[#EAE7DF] bg-[#FCFCFB] px-6 py-5">
               <button
                 type="submit"
                 disabled={isSubmitting || hasMissingPrice}
-                className="btn-gold-bright mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55"
+                className="btn-wa-clean flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide disabled:opacity-55"
               >
-                <MessageCircle size={16} className="text-emerald-700" />
-                <span>{isSubmitting ? 'Enregistrement…' : 'Commander sur WhatsApp'}</span>
+                <MessageCircle size={16} />
+                <span>
+                  {isSubmitting ? 'Enregistrement…' : 'Valider et commander sur WhatsApp'}
+                </span>
               </button>
-            </form>
-          </>
+              <p className="mt-2.5 text-center text-[11px] text-stone-400">
+                La commande est enregistrée avant l’ouverture de WhatsApp.
+              </p>
+            </footer>
+          </form>
         )}
       </aside>
     </div>

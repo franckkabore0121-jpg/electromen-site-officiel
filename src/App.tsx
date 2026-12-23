@@ -535,7 +535,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7EE] text-[#1A1A1A]">
+    <div className="min-h-screen bg-[#FCFCFB] text-[#1C1917]">
       <Header
         currentPage={currentPage}
         onNavigate={navigateTo}
@@ -603,7 +603,7 @@ export default function App() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Rechercher un produit, une boutique..."
-                className="h-10 w-full rounded-xl border border-[#E6DEC8] bg-[#FAF8F3] pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-[#D4AF37] focus:bg-white"
+                className="h-10 w-full rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D9BE77] focus:bg-white focus:ring-2 focus:ring-[#D9BE77]/20"
               />
             </label>
 
@@ -627,7 +627,7 @@ export default function App() {
                       setActiveFlag(filter.id)
                       if (filter.id === 'all') setActiveCategory('Toutes')
                     }}
-                    className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3.5 text-xs font-bold ${
+                    className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold ${
                       selected ? 'btn-gold-bright' : 'btn-gold-outline'
                     }`}
                   >
@@ -644,7 +644,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCatalogRetryKey((current) => current + 1)}
-                className="btn-gold-bright rounded-lg px-3.5 py-2 text-xs font-bold"
+                className="btn-gold-bright rounded-[10px] px-3.5 py-2 text-xs font-semibold"
               >
                 Réessayer
               </button>
@@ -669,7 +669,7 @@ export default function App() {
               ))}
             </div>
           ) : catalogError && catalog.products.length === 0 ? null : (
-            <div className="rounded-xl border border-dashed border-[#E6DEC8] bg-white px-6 py-16 text-center">
+            <div className="rounded-xl border border-dashed border-[#EAE7DF] bg-white px-6 py-16 text-center">
               <p className="font-semibold text-slate-900">
                 {catalog.products.length === 0
                   ? 'Aucun produit publié pour le moment.'
