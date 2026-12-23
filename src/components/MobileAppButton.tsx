@@ -1,158 +1,159 @@
-import { ExternalLink, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { APK_DOWNLOAD_URL, MOBILE_INSTALL_APP_URL } from '../lib/appConfig'
+import { ExternalLink, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { APK_DOWNLOAD_URL, MOBILE_INSTALL_APP_URL } from '../lib/appConfig';
 
 interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-let cachedInstallPrompt: BeforeInstallPromptEvent | null = null
+let cachedInstallPrompt: BeforeInstallPromptEvent | null = null;
+const FALLBACK_PWA_URL = 'https://electro-men-six.vercel.app';
 
-async function triggerMobileAppDownload(
-  onOpenInstallModal: () => void,
+function getPwaUrl(): string {
+  const configured = MOBILE_INSTALL_APP_URL?.trim();
+  return configured || FALLBACK_PWA_URL;
+}
+
+export async function triggerMobileAppDownload(
+  onOpenInstallModal?: () => void,
+  options?: { preferApk?: boolean }
 ): Promise<'apk' | 'prompt' | 'modal'> {
-  if (APK_DOWNLOAD_URL) {
-    const link = document.createElement('a')
-    link.href = APK_DOWNLOAD_URL
-    link.setAttribute('download', '')
-    link.rel = 'noopener noreferrer'
-    link.target = '_blank'
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    return 'apk'
+  if (options?.preferApk && APK_DOWNLOAD_URL) {
+    const link = document.createElement('a');
+    link.href = APK_DOWNLOAD_URL;
+    link.setAttribute('download', '');
+    link.rel = 'noopener noreferrer';
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return 'apk';
   }
 
   if (cachedInstallPrompt) {
-    const promptEvent = cachedInstallPrompt
-    cachedInstallPrompt = null
     try {
-      await promptEvent.prompt()
-      await promptEvent.userChoice
+      await cachedInstallPrompt.prompt();
+      const { outcome } = await cachedInstallPrompt.userChoice;
+      cachedInstallPrompt = null;
+      if (outcome === 'accepted') {
+        return 'prompt';
+      }
     } catch {
-      onOpenInstallModal()
-      return 'modal'
+      cachedInstallPrompt = null;
     }
-    return 'prompt'
   }
 
-  onOpenInstallModal()
-  return 'modal'
+  onOpenInstallModal?.();
+  return 'modal';
 }
 
-export default function MobileAppButton() {
-  const [isModalOpen, setIsModalOpen] = useState(false)
+interface MobileAppButtonProps {
+  className?: string;
+  label?: string;
+}
+
+export function MobileAppButton({
+  className = '',
+  label = 'Télécharger',
+}: MobileAppButtonProps) {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
+    const checkStandalone = () => {
+      const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+      setIsStandalone(standalone);
+    };
+
+    checkStandalone();
+
     const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault()
-      cachedInstallPrompt = event as BeforeInstallPromptEvent
-    }
+      event.preventDefault();
+      cachedInstallPrompt = event as BeforeInstallPromptEvent;
+    };
 
     const handleAppInstalled = () => {
-      cachedInstallPrompt = null
-    }
+      cachedInstallPrompt = null;
+      setIsStandalone(true);
+      setIsModalOpen(false);
+    };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-    window.addEventListener('appinstalled', handleAppInstalled)
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('DOMContentLoaded', checkStandalone);
+
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
-      window.removeEventListener('appinstalled', handleAppInstalled)
-    }
-  }, [])
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('DOMContentLoaded', checkStandalone);
+    };
+  }, []);
 
-  useEffect(() => {
-    if (!isModalOpen) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsModalOpen(false)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isModalOpen])
+  const pwaUrl = getPwaUrl();
 
   return (
     <>
       <button
         type="button"
         onClick={() => void triggerMobileAppDownload(() => setIsModalOpen(true))}
-        className="btn-gold-bright inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] focus-visible:ring-offset-2"
+        className={className}
       >
-        Télécharger l’application
+        {isStandalone ? 'Application installée' : label}
       </button>
 
       {isModalOpen &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="install-app-modal-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#FFFFFF]/70 p-4 backdrop-blur-[3px]"
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setIsModalOpen(false)
-            }}
-          >
-            <div className="relative w-full max-w-sm rounded-2xl border border-[#EAE7DF] bg-[#FFFFFF] p-5 text-[#1C1917] shadow-[0_20px_50px_-20px_rgba(28,25,23,0.16)] sm:p-6">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div className="relative w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-xl">
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
                 aria-label="Fermer"
-                className="btn-gold-outline absolute right-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-[10px] text-stone-500 hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77]"
+                onClick={() => setIsModalOpen(false)}
+                className="absolute right-4 top-4 rounded-lg p-1 text-slate-500 hover:bg-slate-100"
               >
-                <X size={15} />
+                <X className="h-5 w-5" />
               </button>
 
-              <h3
-                id="install-app-modal-title"
-                className="pr-8 text-base font-bold tracking-tight text-[#1A1A1A]"
-              >
-                Installer ELECTRO-MEN
-              </h3>
+              <h3 className="text-lg font-semibold">Installer ELECTRO-MEN</h3>
+              <p className="mt-2 text-sm text-slate-600">
+                Sur Android (Chrome), ouvre l&apos;application puis appuie sur le menu
+                <strong> ⋮ &gt; Installer l&apos;application</strong> ou{' '}
+                <strong>Ajouter à l&apos;écran d&apos;accueil</strong>.
+              </p>
 
-              <div className="mt-4 space-y-2.5 text-left text-xs leading-relaxed text-stone-600">
-                <div className="rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 py-2.5">
-                  <p className="font-semibold text-[#1C1917]">iOS Safari</p>
-                  <p className="mt-0.5">
-                    Ouvrez l’application ci-dessous, appuyez sur{' '}
-                    <span className="font-medium text-[#7A6126]">Partager</span> puis{' '}
-                    <span className="font-medium text-[#7A6126]">Sur l’écran d’accueil</span>.
-                  </p>
-                </div>
-
-                <div className="rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 py-2.5">
-                  <p className="font-semibold text-[#1C1917]">Android / PC</p>
-                  <p className="mt-0.5">
-                    Ouvrez le lien ci-dessous puis appuyez sur{' '}
-                    <span className="font-medium text-[#7A6126]">Installer l’application</span>{' '}
-                    ou <span className="font-medium text-[#7A6126]">Ajouter à l’écran d’accueil</span>.
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 flex flex-col gap-2">
+              <div className="mt-5 flex flex-col gap-2.5">
                 <a
-                  href={MOBILE_INSTALL_APP_URL}
+                  href={pwaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => setIsModalOpen(false)}
-                  className="btn-gold-bright inline-flex h-10 w-full items-center justify-center gap-2 rounded-[10px] px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77] focus-visible:ring-offset-2"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
                 >
-                  <span>Ouvrir ELECTRO-MEN</span>
-                  <ExternalLink size={14} />
+                  Ouvrir l&apos;application PWA
+                  <ExternalLink className="h-4 w-4" />
                 </a>
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="btn-gold-outline inline-flex h-9 w-full items-center justify-center rounded-[10px] px-4 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9BE77]"
-                >
-                  Fermer
-                </button>
+
+                {APK_DOWNLOAD_URL && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void triggerMobileAppDownload(() => setIsModalOpen(true), {
+                        preferApk: true,
+                      })
+                    }
+                    className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Télécharger l&apos;APK (secours)
+                  </button>
+                )}
               </div>
             </div>
           </div>,
-          document.body,
+          document.body
         )}
     </>
-  )
+  );
 }
