@@ -11,7 +11,6 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import academyHeroFallbackImg from '../assets/images/academy_workspace_hero_1797866347155.jpg'
 import type {
   AcademicResource,
   AcademyHeroAnimation,
@@ -24,6 +23,7 @@ type AcademyDomainFilter = 'all' | 'electronique' | 'electrotechnique' | 'inform
 interface AcademicPageProps {
   resources: AcademicResource[]
   academySettings?: AcademySettings | null
+  isSettingsLoading?: boolean
   isLoading: boolean
   onNavigate: (page: StorefrontPage) => void
 }
@@ -120,6 +120,7 @@ function getHeroAnimationClasses(animation: AcademyHeroAnimation): {
 export default function AcademicPage({
   resources,
   academySettings,
+  isSettingsLoading = false,
   isLoading,
   onNavigate,
 }: AcademicPageProps) {
@@ -131,12 +132,7 @@ export default function AcademicPage({
 
   const remoteHeroUrl = academySettings?.heroImageUrl?.trim() || null
   const heroAnimation: AcademyHeroAnimation = academySettings?.heroAnimation ?? 'gold_shimmer'
-  const heroSrc =
-    remoteHeroUrl && failedHeroSrc !== remoteHeroUrl
-      ? remoteHeroUrl
-      : failedHeroSrc === academyHeroFallbackImg
-        ? null
-        : academyHeroFallbackImg
+  const heroSrc = remoteHeroUrl && failedHeroSrc !== remoteHeroUrl ? remoteHeroUrl : null
 
   // Reset failure tracking whenever Admin updates hero_image_url.
   useEffect(() => {
@@ -244,35 +240,58 @@ export default function AcademicPage({
             )}
           </div>
 
-          {/* Affiche Hero issue de public.academy_settings.hero_image_url avec animation sélectionnée */}
+          {/* Affiche Hero issue exclusivement de siteSupabase (academy_settings / app_contents) */}
           <div className="mt-8 sm:mt-10">
-            <div className="relative mx-auto max-w-5xl overflow-hidden rounded-[20px] border border-[#E6DEC8] bg-[#FFFFFF] p-1.5 shadow-[0_20px_50px_-28px_rgba(143,101,24,0.28)] sm:p-2">
+            <div className="relative mx-auto max-w-5xl overflow-hidden rounded-[22px] border border-[#E6DEC8] bg-gradient-to-b from-white via-white to-[#FAF7EE] p-1.5 shadow-[0_22px_54px_-28px_rgba(143,101,24,0.3)] sm:p-2">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-8 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#F2CB57] to-transparent opacity-80"
+              />
               <div
-                className={`relative aspect-[16/9] w-full overflow-hidden rounded-[14px] bg-[#FAF7EE] sm:aspect-[21/9] ${animationClasses.frame}`}
+                className={`relative aspect-[16/9] w-full overflow-hidden rounded-[16px] bg-[#FAF7EE] sm:aspect-[21/9] ${
+                  heroSrc ? animationClasses.frame : ''
+                }`}
               >
                 {heroSrc ? (
-                  <img
-                    key={heroSrc}
-                    src={heroSrc}
-                    alt={heroTitle || 'ELECTRO-MEN ACADÉMIQUE — espace de formation pratique'}
-                    width={1280}
-                    height={550}
-                    loading="eager"
-                    decoding="sync"
-                    fetchPriority="high"
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedHeroSrc(heroSrc)}
-                    className={`size-full select-none object-cover object-center ${animationClasses.image}`}
-                  />
+                  <>
+                    <img
+                      key={heroSrc}
+                      src={heroSrc}
+                      alt={heroTitle || 'ELECTRO-MEN ACADÉMIQUE — espace de formation pratique'}
+                      width={1280}
+                      height={550}
+                      loading="eager"
+                      decoding="sync"
+                      fetchPriority="high"
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedHeroSrc(heroSrc)}
+                      className={`size-full select-none object-cover object-center ${animationClasses.image}`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white/18 via-white/5 to-transparent"
+                    />
+                  </>
+                ) : isSettingsLoading ? (
+                  <div className="em-skeleton size-full" aria-busy="true" aria-label="Chargement de l’affiche" />
                 ) : (
-                  <div className="flex size-full flex-col items-center justify-center bg-[#FAF7EE] px-6 text-center">
-                    <GraduationCap size={44} strokeWidth={1.4} className="text-[#C8962E]" />
-                    <p className="mt-3 text-sm font-semibold text-[#1A1A1A]">
-                      ELECTRO-MEN ACADÉMIQUE
+                  <div className="flex size-full flex-col items-center justify-center bg-gradient-to-br from-white via-[#FAF7EE] to-[#FFF6D6]/55 px-6 text-center">
+                    <span className="flex size-16 items-center justify-center rounded-2xl border border-[#E6DEC8] bg-white text-[#C8962E] shadow-[0_10px_28px_-16px_rgba(143,101,24,0.35)]">
+                      <GraduationCap size={30} strokeWidth={1.5} />
+                    </span>
+                    <p className="mt-4 text-sm font-semibold tracking-wide text-[#1A1A1A]">
+                      {heroTitle || 'ELECTRO-MEN ACADÉMIQUE'}
+                    </p>
+                    <p className="mt-1 max-w-md text-xs text-stone-500">
+                      Aucune affiche publiée pour le moment depuis l’administration.
                     </p>
                   </div>
                 )}
               </div>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#E6DEC8] to-transparent"
+              />
             </div>
           </div>
         </div>

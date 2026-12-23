@@ -151,6 +151,7 @@ export default function App() {
     () => initialSpacesRef.current?.siteSettings ?? null,
   )
   const [academySettings, setAcademySettings] = useState<AcademySettings | null>(null)
+  const [isAcademySettingsLoading, setIsAcademySettingsLoading] = useState(Boolean(supabase))
   const [isInvestorFallbackOpen, setIsInvestorFallbackOpen] = useState(false)
   const cancelInvestorRedirectRef = useRef<(() => void) | null>(null)
 
@@ -222,6 +223,24 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const refreshAcademySettingsLive = useCallback(async () => {
+    if (!supabase) return
+    try {
+      const next = await fetchAcademySettings()
+      setAcademySettings(next)
+    } catch {
+      // Keep UI responsive.
+    } finally {
+      setIsAcademySettingsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (currentPage === 'academique') {
+      void refreshAcademySettingsLive()
+    }
+  }, [currentPage, refreshAcademySettingsLive])
+
   useEffect(() => {
     if (!supabase) return
 
@@ -254,6 +273,7 @@ export default function App() {
       if (academySettingsResult.status === 'fulfilled') {
         setAcademySettings(academySettingsResult.value)
       }
+      setIsAcademySettingsLoading(false)
 
       if (settingsResult.status === 'fulfilled') {
         setSiteSettings(settingsResult.value)
@@ -291,6 +311,11 @@ export default function App() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'academy_settings' },
+            scheduleSpacesRefresh,
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'app_contents' },
             scheduleSpacesRefresh,
           )
           .on(
@@ -567,6 +592,7 @@ export default function App() {
         <AcademicPage
           resources={academicResources}
           academySettings={academySettings}
+          isSettingsLoading={isAcademySettingsLoading}
           isLoading={isPublicContentLoading}
           onNavigate={navigateTo}
         />

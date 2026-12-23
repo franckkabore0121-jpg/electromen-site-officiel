@@ -215,27 +215,41 @@ export async function fetchAcademicResources(): Promise<AcademicResource[]> {
   })
 }
 
-export async function fetchAcademySettings(): Promise<AcademySettings | null> {
-  if (!supabase) return null
-
-  const { data, error } = await supabase
-    .from('academy_settings')
-    .select('*')
-    .limit(10)
-
-  if (error) {
-    const code = typeof error.code === 'string' ? error.code : ''
-    if (code === '42P01' || code === 'PGRST205') {
-      return null
-    }
-    logSupabaseError('lecture de public.academy_settings', error)
+function parseJsonObject(value: unknown): Record<string, unknown> | null {
+  if (isRecord(value)) return value
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed.startsWith('{')) return null
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    return isRecord(parsed) ? parsed : null
+  } catch {
     return null
   }
+}
 
-  if (!Array.isArray(data) || data.length === 0) return null
+function isAcademyContentRow(row: Record<string, unknown>): boolean {
+  const identifiers = [
+    row.key,
+    row.slug,
+    row.type,
+    row.section,
+    row.name,
+    row.id,
+    row.page,
+  ]
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.toLocaleLowerCase('fr'))
+  return identifiers.some(
+    (token) =>
+      token.includes('academy') ||
+      token.includes('academi') ||
+      token.includes('formation'),
+  )
+}
 
-  // Pick the most recently updated non-deleted row (supports singleton id='global', id=1, or key='hero').
-  const activeRows = data.filter((row): row is Record<string, unknown> => isRecord(row) && !isSoftDeleted(row))
+function extractAcademySettingsFromRows(rows: Record<string, unknown>[]): AcademySettings | null {
+  const activeRows = rows.filter((row) => !isSoftDeleted(row))
   if (activeRows.length === 0) return null
 
   const sortedRows = [...activeRows].sort((a, b) => {
@@ -244,7 +258,6 @@ export async function fetchAcademySettings(): Promise<AcademySettings | null> {
     return bTime - aTime
   })
 
-  // Merge nested JSON payload/settings/data safely with direct top-level columns (top-level wins if populated).
   let heroImageRaw: string | null = null
   let heroAnimationRaw: string | null = null
   let heroTitle: string | null = null
@@ -255,12 +268,11 @@ export async function fetchAcademySettings(): Promise<AcademySettings | null> {
   let updatedAt: string | null = null
 
   for (const row of sortedRows) {
-    const nested =
-      (isRecord(row.payload) ? row.payload : null) ??
-      (isRecord(row.settings) ? row.settings : null) ??
-      (isRecord(row.data) ? row.data : null)
-
-    const sources = nested ? [row, nested] : [row]
+    const sources: Record<string, unknown>[] = [row]
+    for (const nestedKey of ['payload', 'settings', 'data', 'content', 'value']) {
+      const parsed = parseJsonObject(row[nestedKey])
+      if (parsed) sources.push(parsed)
+    }
 
     for (const src of sources) {
       heroImageRaw ??= pickStringValue(
@@ -268,11 +280,13 @@ export async function fetchAcademySettings(): Promise<AcademySettings | null> {
         'hero_image_url',
         'heroImageUrl',
         'hero_poster_url',
+        'heroPosterUrl',
         'banner_image_url',
         'banner_url',
         'poster_url',
         'cover_url',
         'image_url',
+        'imageUrl',
       )
       heroAnimationRaw ??= pickStringValue(
         src,
@@ -288,11 +302,25 @@ export async function fetchAcademySettings(): Promise<AcademySettings | null> {
       ctaUrlRaw ??= pickStringValue(src, 'cta_url', 'ctaUrl', 'hero_cta_url', 'button_url')
 
       if (hideCta === null) {
-        const explicitHide = pickBooleanValue(src, 'hide_cta', 'hideCta', 'cta_hidden', 'hide_hero_cta')
+        const explicitHide = pickBooleanValue(
+          src,
+          'hide_cta',
+          'hideCta',
+          'cta_hidden',
+          'ctaHidden',
+          'hide_hero_cta',
+        )
         if (explicitHide !== null) {
           hideCta = explicitHide
         } else {
-          const explicitShow = pickBooleanValue(src, 'show_cta', 'showCta', 'cta_visible', 'show_hero_cta')
+          const explicitShow = pickBooleanValue(
+            src,
+            'show_cta',
+            'showCta',
+            'cta_visible',
+            'ctaVisible',
+            'show_hero_cta',
+          )
           if (explicitShow !== null) hideCta = !explicitShow
         }
       }
@@ -311,6 +339,52 @@ export async function fetchAcademySettings(): Promise<AcademySettings | null> {
     hideCta: hideCta ?? false,
     updatedAt,
   }
+}
+
+export async function fetchAcademySettings(): Promise<AcademySettings | null> {
+  if (!supabase) return null
+
+  const candidateRows: Record<string, unknown>[] = []
+
+  // 1) Primary source: public.academy_settings
+  const { data: settingsData, error: settingsError } = await supabase
+    .from('academy_settings')
+    .select('*')
+    .limit(20)
+
+  if (settingsError) {
+    const code = typeof settingsError.code === 'string' ? settingsError.code : ''
+    if (code !== '42P01' && code !== 'PGRST205') {
+      logSupabaseError('lecture de public.academy_settings', settingsError)
+    }
+  } else if (Array.isArray(settingsData)) {
+    for (const row of settingsData) {
+      if (isRecord(row)) candidateRows.push(row)
+    }
+  }
+
+  // 2) Secondary source: public.app_contents (only when academy_settings has no heroImageUrl yet)
+  const primary = extractAcademySettingsFromRows(candidateRows)
+  if (!primary?.heroImageUrl) {
+    const { data: contentData, error: contentError } = await supabase
+      .from('app_contents')
+      .select('*')
+      .limit(50)
+
+    if (contentError) {
+      const code = typeof contentError.code === 'string' ? contentError.code : ''
+      if (code !== '42P01' && code !== 'PGRST205') {
+        logSupabaseError('lecture de public.app_contents (académie)', contentError)
+      }
+    } else if (Array.isArray(contentData)) {
+      const academyRows = contentData.filter(
+        (row): row is Record<string, unknown> => isRecord(row) && isAcademyContentRow(row),
+      )
+      candidateRows.push(...academyRows)
+    }
+  }
+
+  return extractAcademySettingsFromRows(candidateRows)
 }
 
 export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
