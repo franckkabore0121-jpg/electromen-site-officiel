@@ -40,3 +40,4 @@ export const MOBILE_INSTALL_APP_URL =
 export const INVEST_APP_URL =
   validateHttpUrl(rawInvestAppUrl) ??
   'https://electro-men-six.vercel.app/investissement';
+export const APP_INVEST_URL = INVEST_APP_URL;
