@@ -24,12 +24,14 @@ export const OFFICIAL_CLAUSE_TEXT = [
 
 export interface InvestmentOffer {
   id: string
+  reference?: string | null
   title: string
   sector: string
   description: string
   sharePriceFcfa: number
   availableShares: number | null
   status: 'open' | 'closed' | 'suspended'
+  publishedOnWebsite?: boolean
 }
 
 export interface ActivityMedia {
@@ -55,7 +57,9 @@ export interface OperationsState {
 export function areInvestmentsAvailable(operations: OperationsState | null): boolean {
   if (!operations || !operations.isInvestmentsOpen) return false
   if (operations.offers.length > 0) {
-    return operations.offers.some((offer) => offer.status === 'open')
+    return operations.offers.some(
+      (offer) => offer.status === 'open' && offer.publishedOnWebsite !== false,
+    )
   }
   return true
 }
@@ -388,14 +392,54 @@ export async function fetchOperations(signal?: AbortSignal): Promise<OperationsS
   const offers: InvestmentOffer[] = rawOffers.map((item, index) => {
     const r = asRecord(item)
     const avail = r.availableShares ?? r.available_shares
+    const rawId = r.id ?? r.reference ?? r.ref ?? r.slug
+    const id =
+      typeof rawId === 'string' && rawId.trim().length > 0
+        ? rawId.trim()
+        : typeof rawId === 'number' && Number.isFinite(rawId)
+          ? String(rawId)
+          : `offer-${index}`
+    const reference = readNullableString(r, 'reference', 'ref', 'slug', 'code')
+    const explicitWebsite = readBoolean(
+      r,
+      'publishedOnWebsite',
+      'published_on_website',
+      'publishOnWebsite',
+      'publish_on_website',
+      'showOnWebsite',
+      'show_on_website',
+    )
+    let publishedOnWebsite = explicitWebsite ?? true
+    if (explicitWebsite === null) {
+      const destList = Array.isArray(r.destinations)
+        ? r.destinations
+        : Array.isArray(r.channels)
+          ? r.channels
+          : null
+      if (destList && destList.length > 0) {
+        const tokens = destList
+          .filter((entry): entry is string => typeof entry === 'string')
+          .map((entry) => entry.toLowerCase().trim())
+        publishedOnWebsite = tokens.some(
+          (t) => t.includes('site') || t.includes('web') || t === 'all' || t === 'both' || t === 'public',
+        )
+      } else {
+        const singleDest = readString(r, 'destination', 'publishTarget', 'publish_target', 'channel').toLowerCase()
+        if (singleDest === 'mobile' || singleDest === 'app' || singleDest === 'internal') {
+          publishedOnWebsite = false
+        }
+      }
+    }
     return {
-      id: readString(r, 'id') || `offer-${index}`,
+      id,
+      reference,
       title: readString(r, 'title', 'name') || 'Offre d’investissement',
       sector: readString(r, 'sector', 'category') || 'Général',
       description: readString(r, 'description', 'summary'),
       sharePriceFcfa: readNumber(r, sharePrice, 'sharePriceFcfa', 'share_price_fcfa', 'unitPriceFcfa'),
       availableShares: typeof avail === 'number' && Number.isFinite(avail) ? Math.max(0, Math.trunc(avail)) : null,
       status: mapOfferStatus(readString(r, 'status', 'state') || (isInvestmentsOpen ? 'open' : 'closed')),
+      publishedOnWebsite,
     }
   })
 

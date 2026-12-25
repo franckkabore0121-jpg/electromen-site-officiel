@@ -24,8 +24,30 @@ const hasSupabaseCredentials =
   !supabaseAnonKey.startsWith('COLLE_ICI_') &&
   isValidHttpUrl(supabaseUrl)
 
-export const supabase =
-  hasSupabaseCredentials ? createClient(supabaseUrl, supabaseAnonKey) : null
+export const supabase = hasSupabaseCredentials
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storageKey: 'electromen-site-auth-v1',
+      },
+    })
+  : null
+
+export function resolveSupabasePublicImageUrl(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed || /^(blob:|data:|javascript:|vbscript:|file:)/i.test(trimmed)) return null
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  if (trimmed.startsWith('/')) return trimmed
+  if (!supabase) return null
+
+  const cleanedPath = trimmed.replace(/^electromen-image\//i, '').replace(/^\/+/, '')
+  if (!cleanedPath) return null
+  const { data } = supabase.storage.from('electromen-image').getPublicUrl(cleanedPath)
+  return data?.publicUrl || null
+}
 
 type ProductRow = Record<string, unknown>
 
@@ -197,12 +219,77 @@ function pickIdString(row: ProductRow, ...keys: string[]): string {
   return ''
 }
 
+function isWebsiteDestinationEnabled(row: ProductRow, fallback: boolean): boolean {
+  const explicitFlag = pickValue(
+    row,
+    'publishedOnWebsite',
+    'published_on_website',
+    'publish_on_website',
+    'show_on_website',
+    'is_website',
+    'on_website',
+  )
+  if (typeof explicitFlag === 'boolean') return explicitFlag
+
+  const rawDestinations = pickValue(row, 'destinations', 'channels', 'targets', 'publish_targets')
+  const parsedDestinations = parseJsonIfString(rawDestinations)
+  if (Array.isArray(parsedDestinations) && parsedDestinations.length > 0) {
+    const normalized = parsedDestinations
+      .filter((entry): entry is string => typeof entry === 'string')
+      .map((entry) =>
+        entry
+          .toLocaleLowerCase('fr')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim(),
+      )
+    if (normalized.length > 0) {
+      return normalized.some(
+        (token) =>
+          token.includes('site') ||
+          token.includes('web') ||
+          token === 'all' ||
+          token === 'tous' ||
+          token === 'both' ||
+          token === 'public',
+      )
+    }
+  }
+
+  const singleDest = pickString(row, 'destination', 'publish_target', 'target', 'channel')
+  if (singleDest) {
+    const token = singleDest
+      .toLocaleLowerCase('fr')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+    if (token === 'mobile' || token === 'app' || token === 'application' || token === 'internal') {
+      return false
+    }
+    if (
+      token.includes('site') ||
+      token.includes('web') ||
+      token === 'all' ||
+      token === 'tous' ||
+      token === 'both' ||
+      token === 'public'
+    ) {
+      return true
+    }
+  }
+
+  return pickBoolean(row, fallback, 'is_active')
+}
+
 export function mapProduct(row: ProductRow): Product {
-  const id = pickIdString(row, 'id')
-  const ref = pickIdString(row, 'ref', 'sku', 'id')
+  const id = pickIdString(row, 'id', 'sku', 'ref', 'reference')
+  const ref = pickIdString(row, 'ref', 'reference', 'sku', 'id')
   const stock = Math.max(0, Math.trunc(pickNumber(row, 0, 'stock')))
-  const rawImages = stringArray(pickValue(row, 'images'))
-  const directImage = pickString(row, 'image', 'image_url')
+  const rawImages = stringArray(pickValue(row, 'images', 'gallery', 'media'))
+    .map((entry) => resolveSupabasePublicImageUrl(entry) ?? entry)
+    .filter(Boolean)
+  const rawDirectImage = pickString(row, 'image', 'image_url', 'photo_url', 'thumbnail_url', 'cover_url')
+  const directImage = resolveSupabasePublicImageUrl(rawDirectImage) ?? rawDirectImage
   const image = directImage || rawImages[0] || ''
   const images = rawImages.length > 0 ? rawImages : image ? [image] : []
   const rawSpecsValue = pickValue(row, 'specs')
@@ -225,7 +312,7 @@ export function mapProduct(row: ProductRow): Product {
   return {
     id,
     ref,
-    name: pickString(row, 'name'),
+    name: pickString(row, 'name', 'title'),
     brand: pickNullableString(row, 'brand'),
     category,
     categoryLabel,
@@ -235,12 +322,7 @@ export function mapProduct(row: ProductRow): Product {
     price: Math.max(0, pickNumber(row, 0, 'price', 'price_fcfa')),
     oldPrice: pickNullableNumber(row, 'oldPrice', 'old_price'),
     image,
-    hasRealPhoto: pickBoolean(
-      row,
-      directImage.length > 0,
-      'hasRealPhoto',
-      'has_real_photo',
-    ),
+    hasRealPhoto: image.length > 0 || pickBoolean(row, false, 'hasRealPhoto', 'has_real_photo'),
     description: pickString(row, 'description', 'short_description'),
     details,
     specs,
@@ -278,13 +360,7 @@ export function mapProduct(row: ProductRow): Product {
       'flash_sale_discount_percent',
     ),
     publishedOnMobile: pickBoolean(row, false, 'publishedOnMobile', 'published_on_mobile'),
-    publishedOnWebsite: pickBoolean(
-      row,
-      true,
-      'publishedOnWebsite',
-      'published_on_website',
-      'is_active',
-    ),
+    publishedOnWebsite: isWebsiteDestinationEnabled(row, true),
     countryCode: pickNullableString(row, 'countryCode', 'country_code')?.toUpperCase() ?? null,
     isDeleted: pickBoolean(row, false, 'isDeleted', 'is_deleted'),
     deletedAt: pickNullableString(row, 'deletedAt', 'deleted_at'),

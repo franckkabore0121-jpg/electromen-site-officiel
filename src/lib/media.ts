@@ -1,18 +1,17 @@
 import type { Product } from '../types/product'
+import { resolveSupabasePublicImageUrl } from './supabase'
 
 const blockedSchemesPattern = /^(blob:|data:|javascript:|vbscript:|file:)/i
 const localHostPattern = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|::1|\[::1\])(\b|$)/i
 
-function isValidRemoteMediaUrl(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  if (!trimmed) return null
-  if (blockedSchemesPattern.test(trimmed)) return null
-  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-    return null
-  }
+function isValidMediaUrl(value: string | null | undefined): string | null {
+  const resolved = resolveSupabasePublicImageUrl(value)
+  if (!resolved) return null
+  if (blockedSchemesPattern.test(resolved)) return null
+  if (resolved.startsWith('/')) return resolved
 
   try {
-    const parsed = new URL(trimmed)
+    const parsed = new URL(resolved)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
     if (localHostPattern.test(parsed.hostname) || parsed.hostname.endsWith('.local')) {
       return null
@@ -23,9 +22,14 @@ function isValidRemoteMediaUrl(value: string | null | undefined): string | null 
   }
 }
 
-function appendUploadsVersion(url: string, updatedAt?: string | null): string {
+function appendMediaVersion(url: string, updatedAt?: string | null): string {
   const version = updatedAt?.trim()
-  if (!version || !url.includes('/uploads/')) return url
+  if (!version) return url
+  // Never mutate signed URLs or URLs that already carry a query token.
+  if (url.includes('/sign/') || /[?&](token|sig|signature)=/i.test(url)) return url
+  const shouldVersion =
+    url.includes('/uploads/') || url.includes('/storage/v1/object/public/')
+  if (!shouldVersion) return url
   const separator = url.includes('?') ? '&' : '?'
   return `${url}${separator}v=${encodeURIComponent(version)}`
 }
@@ -37,15 +41,14 @@ export function getProductImageUrl(
     updatedAt?: string | null
   },
 ): string {
-  if (product.hasRealPhoto === false) return ''
-  const candidates = [
+  const candidates: Array<string | null | undefined> = [
     product.image,
     product.image_url,
-    Array.isArray(product.images) ? product.images[0] : null,
+    ...(Array.isArray(product.images) ? product.images : []),
   ]
   for (const candidate of candidates) {
-    const valid = isValidRemoteMediaUrl(candidate)
-    if (valid) return appendUploadsVersion(valid, product.updatedAt)
+    const valid = isValidMediaUrl(candidate)
+    if (valid) return appendMediaVersion(valid, product.updatedAt)
   }
   return ''
 }

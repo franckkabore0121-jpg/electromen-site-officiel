@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowUpRight,
   Cpu,
   LayoutGrid,
   Laptop,
@@ -7,28 +8,51 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  Store as StoreIcon,
+  SunMedium,
   Zap,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import CartPlusIcon from '../components/CartPlusIcon'
 import ProductGridSkeleton from '../components/ProductCardSkeleton'
-import { resolveCountryInfo } from '../lib/countries'
+import { resolveCountryInfo, resolveRegionalInfo } from '../lib/countries'
 import { getProductImageUrl } from '../lib/media'
-import type { Category, Product } from '../types/product'
+import type { Product } from '../types/product'
 import type { Store, StorefrontPage } from '../types/publicSpaces'
 
+type BoutiqueIconKey = 'memory' | 'bolt' | 'laptop_mac' | 'energy' | 'store'
+
 export interface MarketplaceBoutique {
-  id: 'boutique_electronique' | 'boutique_electrotechnique' | 'boutique_informatique'
+  id: string
   categoryKey: string
   shortTitle: string
   title: string
   location: string
   subtitle: string
-  icon: 'memory' | 'bolt' | 'laptop_mac'
+  icon: BoutiqueIconKey
+  imageUrl?: string | null
   whatsapp: string
+  countryCode: string
+  dialCode: string
+  countryName: string
+  flag: string
+  isOpen: boolean
+  statusLabel: string
 }
 
-export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
+const DEFAULT_WHATSAPP = '22650656417'
+
+const DEFAULT_BOUTIQUE_PRESETS: Array<{
+  id: string
+  categoryKey: string
+  shortTitle: string
+  title: string
+  location: string
+  subtitle: string
+  icon: BoutiqueIconKey
+  whatsapp: string
+  countryCode: string
+}> = [
   {
     id: 'boutique_electronique',
     categoryKey: 'electronique',
@@ -38,6 +62,7 @@ export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
     subtitle: 'Composants, IoT, Prototypage & Capteurs',
     icon: 'memory',
     whatsapp: '22665484738',
+    countryCode: 'BF',
   },
   {
     id: 'boutique_electrotechnique',
@@ -48,6 +73,7 @@ export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
     subtitle: 'Appareillage Industriel, Puissance & Variateurs',
     icon: 'bolt',
     whatsapp: '22607315734',
+    countryCode: 'BF',
   },
   {
     id: 'boutique_informatique',
@@ -58,10 +84,22 @@ export const MARKETPLACE_BOUTIQUES: MarketplaceBoutique[] = [
     subtitle: 'Matériels & Réseaux, Serveurs & Périphériques',
     icon: 'laptop_mac',
     whatsapp: '22656283526',
+    countryCode: 'BF',
+  },
+  {
+    id: 'boutique_energie',
+    categoryKey: 'energie',
+    shortTitle: 'Énergie & Services',
+    title: 'Boutique Énergie, Solaire & Maintenance',
+    location: 'Ouagadougou',
+    subtitle: 'Onduleurs, Solaire, Outillage & SAV Pro',
+    icon: 'energy',
+    whatsapp: '22650656417',
+    countryCode: 'BF',
   },
 ]
 
-export const ELECTRONIQUE_GROUPS = [
+const ELECTRONIQUE_GROUPS = [
   'Microcontrôleurs & IoT',
   'Capteurs & Modules',
   'Composants passifs',
@@ -69,7 +107,7 @@ export const ELECTRONIQUE_GROUPS = [
   'Instrumentation',
 ]
 
-export const ELECTROTECHNIQUE_GROUPS = [
+const ELECTROTECHNIQUE_GROUPS = [
   'Protection & Disjoncteurs',
   'Contacteurs & Relais',
   'Variateurs 380V & Moteurs',
@@ -77,12 +115,19 @@ export const ELECTROTECHNIQUE_GROUPS = [
   'Câblage & Énergie',
 ]
 
-export const INFORMATIQUE_GROUPS = [
+const INFORMATIQUE_GROUPS = [
   'Postes & Portables',
   'Composants PC',
   'Réseaux & Wi-Fi',
   'Stockage & Sauvegarde',
   'Périphériques & Maintenance',
+]
+
+const ENERGIE_GROUPS = [
+  'Onduleurs & Batteries',
+  'Panneaux & Régulateurs solaires',
+  'Outillage de mesure',
+  'Accessoires & Câbles',
 ]
 
 function normalizeText(value: string): string {
@@ -93,38 +138,163 @@ function normalizeText(value: string): string {
     .trim()
 }
 
-function getOfficialGroups(id: MarketplaceBoutique['id']): string[] {
-  if (id === 'boutique_electronique') return ELECTRONIQUE_GROUPS
-  if (id === 'boutique_electrotechnique') return ELECTROTECHNIQUE_GROUPS
-  return INFORMATIQUE_GROUPS
+function sanitizeWhatsappDigits(raw?: string | null, fallback = DEFAULT_WHATSAPP): string {
+  const digits = (raw ?? '').replace(/\D/g, '')
+  if (digits.length >= 8 && digits.length <= 15) return digits
+  return fallback.replace(/\D/g, '')
 }
 
-function BoutiqueIcon({ icon, size = 20 }: { icon: MarketplaceBoutique['icon']; size?: number }) {
+function resolveIconKey(rawIcon?: string | null, categoryKey = ''): BoutiqueIconKey {
+  const hay = normalizeText(`${rawIcon ?? ''} ${categoryKey}`)
+  if (hay.includes('electrotech') || hay.includes('bolt') || hay.includes('zap')) return 'bolt'
+  if (hay.includes('informat') || hay.includes('laptop') || hay.includes('pc')) return 'laptop_mac'
+  if (hay.includes('energ') || hay.includes('solair') || hay.includes('solar') || hay.includes('sun')) {
+    return 'energy'
+  }
+  if (hay.includes('electron') || hay.includes('memory') || hay.includes('cpu')) return 'memory'
+  return 'store'
+}
+
+function resolveBoutiqueStatus(store?: Partial<Store>): { isOpen: boolean; statusLabel: string } {
+  const raw = normalizeText(store?.status ?? '')
+  if (
+    store?.is_open === false ||
+    raw.includes('ferm') ||
+    raw.includes('clos') ||
+    raw.includes('pause') ||
+    raw.includes('maint')
+  ) {
+    return { isOpen: false, statusLabel: 'Fermée' }
+  }
+  if (raw.includes('commande') || raw.includes('rdv')) {
+    return { isOpen: true, statusLabel: 'Sur commande' }
+  }
+  return { isOpen: true, statusLabel: 'Ouverte' }
+}
+
+function getOfficialGroups(categoryKey: string): string[] {
+  const norm = normalizeText(categoryKey)
+  if (norm.includes('electrotechnique')) return ELECTROTECHNIQUE_GROUPS
+  if (norm.includes('informatique')) return INFORMATIQUE_GROUPS
+  if (norm.includes('energie') || norm.includes('solaire')) return ENERGIE_GROUPS
+  if (norm.includes('electronique')) return ELECTRONIQUE_GROUPS
+  return []
+}
+
+function buildDynamicBoutiques(stores: Store[]): MarketplaceBoutique[] {
+  const resolved: MarketplaceBoutique[] = []
+  const seenKeys = new Set<string>()
+
+  const findPreset = (categoryKey: string, title: string) => {
+    const key = normalizeText(`${categoryKey} ${title}`)
+    return DEFAULT_BOUTIQUE_PRESETS.find((preset) => {
+      const pKey = normalizeText(preset.categoryKey)
+      return key.includes(pKey) || pKey.includes(normalizeText(categoryKey))
+    })
+  }
+
+  for (const store of stores) {
+    const categoryKey = store.product_category || store.slug || store.id
+    const normKey = normalizeText(categoryKey)
+    const preset = findPreset(categoryKey, store.title)
+    const whatsapp = sanitizeWhatsappDigits(
+      store.whatsapp || store.phone,
+      preset?.whatsapp ?? DEFAULT_WHATSAPP,
+    )
+    const region = resolveRegionalInfo(
+      store.country_code ?? preset?.countryCode ?? 'BF',
+      whatsapp,
+      store.dial_code,
+    )
+    const { isOpen, statusLabel } = resolveBoutiqueStatus(store)
+
+    resolved.push({
+      id: store.id,
+      categoryKey,
+      shortTitle: store.title,
+      title: preset?.title ?? store.title,
+      location: store.location || preset?.location || region.name,
+      subtitle: store.subtitle || store.description || preset?.subtitle || 'Catalogue officiel ELECTRO-MEN',
+      icon: resolveIconKey(store.icon, `${categoryKey} ${store.title}`),
+      imageUrl: store.image_url ?? null,
+      whatsapp,
+      countryCode: region.code,
+      dialCode: region.dialCode || '+226',
+      countryName: region.name,
+      flag: region.flag,
+      isOpen,
+      statusLabel,
+    })
+    seenKeys.add(normKey)
+    if (preset) seenKeys.add(normalizeText(preset.categoryKey))
+  }
+
+  // Keep all 4 official boutiques visible if Admin hasn't populated all 4 rows in public.stores yet.
+  for (const preset of DEFAULT_BOUTIQUE_PRESETS) {
+    const pKey = normalizeText(preset.categoryKey)
+    if (seenKeys.has(pKey) && stores.length >= 4) continue
+    if (resolved.some((b) => normalizeText(b.categoryKey).includes(pKey) || normalizeText(b.shortTitle).includes(pKey))) {
+      continue
+    }
+    const region = resolveRegionalInfo(preset.countryCode, preset.whatsapp)
+    resolved.push({
+      id: preset.id,
+      categoryKey: preset.categoryKey,
+      shortTitle: preset.shortTitle,
+      title: preset.title,
+      location: preset.location,
+      subtitle: preset.subtitle,
+      icon: preset.icon,
+      imageUrl: null,
+      whatsapp: preset.whatsapp,
+      countryCode: region.code,
+      dialCode: region.dialCode || '+226',
+      countryName: region.name,
+      flag: region.flag,
+      isOpen: true,
+      statusLabel: 'Ouverte',
+    })
+  }
+
+  return resolved
+}
+
+function BoutiqueIcon({ icon, size = 20 }: { icon: BoutiqueIconKey; size?: number }) {
   if (icon === 'bolt') return <Zap size={size} strokeWidth={1.8} />
   if (icon === 'laptop_mac') return <Laptop size={size} strokeWidth={1.8} />
+  if (icon === 'energy') return <SunMedium size={size} strokeWidth={1.8} />
+  if (icon === 'store') return <StoreIcon size={size} strokeWidth={1.8} />
   return <Cpu size={size} strokeWidth={1.8} />
 }
 
-function BoutiqueLogoMedallion({ icon }: { icon: MarketplaceBoutique['icon'] }) {
+function BoutiqueLogoMedallion({
+  icon,
+  imageUrl,
+  alt,
+}: {
+  icon: BoutiqueIconKey
+  imageUrl?: string | null
+  alt: string
+}) {
   const [logoFailed, setLogoFailed] = useState(false)
+  const src = !logoFailed ? imageUrl || '/electromen.jpeg' : null
 
   return (
-    <span className="flex size-[4.75rem] items-center justify-center rounded-2xl border border-[#F0E9D6] bg-white p-2 shadow-[0_10px_26px_-18px_rgba(143,101,24,0.3)] transition-transform duration-200 ease-out group-hover:scale-105">
-      {!logoFailed ? (
+    <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white p-2 shadow-[0_10px_24px_-18px_rgba(28,25,23,0.18)] transition-transform duration-200 ease-out group-hover:scale-[1.03]">
+      {src ? (
         <img
-          src="/electromen.jpeg"
-          alt=""
-          width={64}
-          height={64}
+          src={src}
+          alt={alt}
+          width={56}
+          height={56}
           decoding="async"
-          fetchPriority="high"
-          aria-hidden="true"
+          referrerPolicy="no-referrer"
           onError={() => setLogoFailed(true)}
           className="size-full rounded-xl object-contain"
         />
       ) : (
         <span className="flex size-full items-center justify-center rounded-xl bg-[#FFFBF0] text-[#B8841E]">
-          <BoutiqueIcon icon={icon} size={26} />
+          <BoutiqueIcon icon={icon} size={24} />
         </span>
       )}
     </span>
@@ -137,7 +307,7 @@ function BoutiqueProductImage({
   isPriority,
 }: {
   product: Product
-  fallbackIcon: MarketplaceBoutique['icon']
+  fallbackIcon: BoutiqueIconKey
   isPriority: boolean
 }) {
   const [failed, setFailed] = useState(false)
@@ -146,11 +316,11 @@ function BoutiqueProductImage({
   if (!src || failed) {
     return (
       <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-white p-2 text-center">
-        <span className="flex size-10 items-center justify-center rounded-xl border border-[#F0C75E]/65 bg-[#FFF9E6] text-[#C8962E]">
+        <span className="flex size-10 items-center justify-center rounded-xl border border-[#DFBE68]/60 bg-[#FFF9E6] text-[#B8841E]">
           <BoutiqueIcon icon={fallbackIcon} size={18} />
         </span>
         {product.categoryLabel && (
-          <span className="line-clamp-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-[#8F6518]">
+          <span className="line-clamp-1 font-mono text-[9px] font-semibold uppercase tracking-wider text-[#7A6126]">
             {product.categoryLabel}
           </span>
         )}
@@ -191,7 +361,6 @@ function BoutiqueProductImage({
 interface BoutiquesPageProps {
   stores: Store[]
   products: Product[]
-  categories: Category[]
   isLoading: boolean
   onNavigate: (page: StorefrontPage) => void
   onSelectCategory: (category: string) => void
@@ -200,6 +369,7 @@ interface BoutiquesPageProps {
 }
 
 export default function BoutiquesPage({
+  stores,
   products,
   isLoading,
   onNavigate,
@@ -207,25 +377,48 @@ export default function BoutiquesPage({
   onInspectProduct,
   onAddToCart,
 }: BoutiquesPageProps) {
-  const [activeBoutiqueId, setActiveBoutiqueId] = useState<MarketplaceBoutique['id'] | null>(null)
+  const [activeBoutiqueId, setActiveBoutiqueId] = useState<string | null>(null)
   const [activeGroup, setActiveGroup] = useState<string>('Tout')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({})
 
+  const boutiques = useMemo(() => buildDynamicBoutiques(stores), [stores])
+
   const activeBoutique = useMemo(
-    () => MARKETPLACE_BOUTIQUES.find((b) => b.id === activeBoutiqueId) ?? null,
-    [activeBoutiqueId],
+    () => boutiques.find((b) => b.id === activeBoutiqueId) ?? null,
+    [boutiques, activeBoutiqueId],
   )
 
   const getBoutiqueProducts = (boutique: MarketplaceBoutique) => {
     const key = normalizeText(boutique.categoryKey)
+    const isEnergieFallback = key.includes('energie')
     return products.filter((product) => {
       const cat = normalizeText(product.category)
       const label = normalizeText(product.categoryLabel)
       const domain = normalizeText(product.domain)
-      return cat.includes(key) || label.includes(key) || domain.includes(key)
+      if (cat.includes(key) || label.includes(key) || domain.includes(key)) return true
+      if (isEnergieFallback) {
+        const hay = normalizeText(`${product.name} ${product.description} ${label}`)
+        return (
+          hay.includes('solaire') ||
+          hay.includes('onduleur') ||
+          hay.includes('batterie') ||
+          hay.includes('energie') ||
+          hay.includes('maintenance') ||
+          hay.includes('outillage')
+        )
+      }
+      return false
     })
   }
+
+  const productCountByBoutique = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const b of boutiques) {
+      counts.set(b.id, getBoutiqueProducts(b).length)
+    }
+    return counts
+  }, [boutiques, products])
 
   const boutiqueProducts = useMemo(
     () => (activeBoutique ? getBoutiqueProducts(activeBoutique) : []),
@@ -234,7 +427,7 @@ export default function BoutiquesPage({
 
   const filterGroups = useMemo(() => {
     if (!activeBoutique) return []
-    const official = getOfficialGroups(activeBoutique.id)
+    const official = getOfficialGroups(activeBoutique.categoryKey)
     const dynamicSubGroups = boutiqueProducts
       .map((p) => (p.subGroupLabel || p.subGroup || '').trim())
       .filter(Boolean)
@@ -263,17 +456,17 @@ export default function BoutiquesPage({
     }
     if (product.stock <= 3) {
       return {
-        label: `Stock faible (${product.stock})`,
+        label: `Stock : ${product.stock}`,
         className: 'border-amber-200 bg-amber-50 text-amber-800',
       }
     }
     return {
-      label: `En stock (${product.stock})`,
+      label: 'En stock',
       className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
     }
   }
 
-  const openBoutique = (boutiqueId: MarketplaceBoutique['id']) => {
+  const openBoutique = (boutiqueId: string) => {
     setActiveBoutiqueId(boutiqueId)
     setActiveGroup('Tout')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -292,7 +485,7 @@ export default function BoutiquesPage({
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -304,22 +497,34 @@ export default function BoutiquesPage({
               onNavigate('accueil')
             }
           }}
-          className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 transition-colors hover:text-[#8F6518]"
+          className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 transition-colors hover:text-[#7A6126]"
         >
           <ArrowLeft size={16} />
           {activeBoutique ? 'Toutes les boutiques' : 'Retour au catalogue'}
         </button>
 
         {activeBoutique && (
-          <a
-            href={`https://wa.me/${activeBoutique.whatsapp}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-wa-clean inline-flex h-9 items-center gap-2 rounded-[10px] px-3.5 text-xs font-semibold"
-          >
-            <MessageCircle size={15} />
-            WhatsApp {activeBoutique.shortTitle}
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#EAE7DF] bg-white px-3 text-xs font-medium text-stone-700">
+              <span aria-hidden="true">{activeBoutique.flag}</span>
+              <span className="font-mono text-[11px] font-semibold text-[#1C1917]">
+                {activeBoutique.dialCode}
+              </span>
+              <span className="hidden text-stone-400 sm:inline">·</span>
+              <span className="hidden text-stone-600 sm:inline">{activeBoutique.countryName}</span>
+            </span>
+            <a
+              href={`https://wa.me/${activeBoutique.whatsapp}?text=${encodeURIComponent(
+                `Bonjour ${activeBoutique.title}, je souhaite un renseignement.`,
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-wa-clean inline-flex h-9 items-center gap-2 rounded-[10px] px-3.5 text-xs font-semibold"
+            >
+              <MessageCircle size={15} />
+              <span>WhatsApp {activeBoutique.shortTitle}</span>
+            </a>
+          </div>
         )}
       </div>
 
@@ -327,71 +532,154 @@ export default function BoutiquesPage({
         <>
           <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE7DF] pb-6">
             <div>
-              <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#8F6518]">
-                ELECTRO-MEN / Boutiques
+              <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A6126]">
+                ELECTRO-MEN / Boutiques officielles
               </p>
-              <h1 className="text-3xl font-bold tracking-tight text-[#1A1A1A] sm:text-4xl">
-                Boutiques officielles
+              <h1 className="text-3xl font-bold tracking-tight text-[#1C1917] sm:text-4xl">
+                Nos {boutiques.length} boutiques
               </h1>
+              <p className="mt-1.5 max-w-2xl text-sm text-stone-600">
+                Accédez directement aux catalogues spécialisés, aux disponibilités en temps réel et
+                au contact WhatsApp dédié de chaque boutique.
+              </p>
             </div>
-            <p className="font-mono text-xs tabular-nums text-stone-600">
-              {products.length} produits · {MARKETPLACE_BOUTIQUES.length} boutiques
+            <p className="rounded-full border border-[#EAE7DF] bg-white px-3.5 py-1.5 font-mono text-xs font-medium tabular-nums text-stone-600">
+              {products.length} produits · {boutiques.length} boutiques
             </p>
           </section>
 
-          <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Boutiques ELECTRO-MEN">
-            {MARKETPLACE_BOUTIQUES.map((boutique) => (
-              <article
-                key={boutique.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => openBoutique(boutique.id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault()
-                    openBoutique(boutique.id)
-                  }
-                }}
-                className="em-card-shimmer group relative flex min-h-60 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white px-6 py-8 text-center shadow-[0_10px_28px_-22px_rgba(26,20,7,0.2)] transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--em-gold-bright)] hover:shadow-[0_16px_34px_-18px_rgba(217,167,58,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6BE53]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D9BE77] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
-                />
+          <section
+            className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4"
+            aria-label="Boutiques ELECTRO-MEN"
+          >
+            {boutiques.map((boutique) => {
+              const count = productCountByBoutique.get(boutique.id) ?? 0
+              const waUrl = `https://wa.me/${boutique.whatsapp}?text=${encodeURIComponent(
+                `Bonjour ${boutique.title}, je souhaite échanger depuis le site ELECTRO-MEN.`,
+              )}`
 
-                <BoutiqueLogoMedallion icon={boutique.icon} />
+              return (
+                <article
+                  key={boutique.id}
+                  className="em-card-shimmer group relative flex h-full flex-col overflow-hidden rounded-[18px] border border-[#EAE7DF] bg-white p-5 text-left shadow-[0_12px_32px_-24px_rgba(28,25,23,0.2)] transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#D3A93C] hover:shadow-[0_18px_38px_-20px_rgba(186,140,38,0.3)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#D3A93C] to-transparent transition-transform duration-300 ease-out group-hover:scale-x-100"
+                  />
 
-                <h2 className="mt-4 text-lg font-extrabold tracking-tight text-[#1A1A1A] transition-colors duration-150 group-hover:text-[#8F6518]">
-                  {boutique.shortTitle}
-                </h2>
+                  {/* Top row: status badge + regional indicator (+226 / BF) cleanly separated from logo */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                        boutique.isOpen
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-amber-200 bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`size-1.5 rounded-full ${
+                          boutique.isOpen ? 'bg-emerald-500' : 'bg-amber-500'
+                        }`}
+                      />
+                      {boutique.statusLabel}
+                    </span>
 
-                <p className="mt-1.5 inline-flex items-center justify-center gap-1.5 text-sm font-medium text-stone-600">
-                  <MapPin size={15} strokeWidth={1.8} className="shrink-0 text-stone-400" />
-                  <span>{boutique.location}</span>
-                </p>
+                    <span
+                      title={`${boutique.countryName} (${boutique.dialCode})`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#EAE7DF] bg-[#FCFCFB] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-stone-700"
+                    >
+                      <span aria-hidden="true" className="text-xs leading-none">
+                        {boutique.flag}
+                      </span>
+                      <span>{boutique.dialCode}</span>
+                    </span>
+                  </div>
 
-                <p className="mt-3 max-w-[16rem] text-[13px] leading-snug text-stone-600">
-                  {boutique.subtitle}
-                </p>
-              </article>
-            ))}
+                  {/* Clean medallion + title hierarchy */}
+                  <div className="mt-5 flex items-center gap-3.5">
+                    <BoutiqueLogoMedallion
+                      icon={boutique.icon}
+                      imageUrl={boutique.imageUrl}
+                      alt={boutique.shortTitle}
+                    />
+                    <div className="min-w-0">
+                      <h2 className="line-clamp-2 text-[17px] font-bold leading-tight tracking-tight text-[#1C1917] transition-colors group-hover:text-[#7A6126]">
+                        {boutique.shortTitle}
+                      </h2>
+                      <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-stone-500">
+                        <MapPin size={13} className="shrink-0 text-[#B8841E]" />
+                        <span className="truncate">{boutique.location}</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="mt-4 line-clamp-2 text-[13px] leading-relaxed text-stone-600">
+                    {boutique.subtitle}
+                  </p>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-[#F0EDE6] pt-3 text-xs">
+                    <span className="text-stone-500">Catalogue</span>
+                    <span className="font-mono font-semibold tabular-nums text-[#1C1917]">
+                      {count} article{count > 1 ? 's' : ''}
+                    </span>
+                  </div>
+
+                  {/* Unified luminous primary CTA + dynamic Admin WhatsApp */}
+                  <div className="mt-4 flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openBoutique(boutique.id)}
+                      className="btn-gold-bright inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-3 text-xs font-semibold"
+                    >
+                      <span>Explorer</span>
+                      <ArrowUpRight size={14} />
+                    </button>
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Contacter ${boutique.shortTitle} sur WhatsApp (${boutique.dialCode})`}
+                      title={`WhatsApp ${boutique.shortTitle} (${boutique.dialCode})`}
+                      className="btn-wa-clean inline-flex size-10 shrink-0 items-center justify-center rounded-[10px]"
+                    >
+                      <MessageCircle size={16} />
+                    </a>
+                  </div>
+                </article>
+              )
+            })}
           </section>
         </>
       ) : (
         <section aria-label={activeBoutique.title} className="card-filter-enter">
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE7DF] pb-5">
-            <div className="flex items-start gap-3">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-[#FCE694] bg-gradient-to-br from-[#FFF6D6] via-[#F9DA74] to-[#E5B842] text-[#1A1407] shadow-[0_6px_16px_-6px_rgba(217,167,58,0.45)]">
+            <div className="flex items-start gap-3.5">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-[#DFBE68] bg-gradient-to-br from-[#FFF8DE] via-[#F7DE8C] to-[#E8C04E] text-[#1A1407] shadow-[0_6px_16px_-8px_rgba(186,140,38,0.45)]">
                 <BoutiqueIcon icon={activeBoutique.icon} size={22} />
               </span>
               <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8F6518]">
-                  {activeBoutique.title}
-                </p>
-                <h1 className="text-2xl font-bold tracking-tight text-[#1A1A1A] sm:text-3xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A6126]">
+                    {activeBoutique.title}
+                  </p>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      activeBoutique.isOpen
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-amber-200 bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {activeBoutique.statusLabel}
+                  </span>
+                </div>
+                <h1 className="text-2xl font-bold tracking-tight text-[#1C1917] sm:text-3xl">
                   {activeBoutique.shortTitle}
                 </h1>
-                <p className="mt-0.5 text-xs text-stone-600">{activeBoutique.subtitle}</p>
+                <p className="mt-0.5 text-xs text-stone-600">
+                  {activeBoutique.subtitle} · {activeBoutique.location}
+                </p>
               </div>
             </div>
             <button
@@ -400,13 +688,12 @@ export default function BoutiquesPage({
                 onSelectCategory(activeBoutique.categoryKey)
                 onNavigate('accueil')
               }}
-              className="text-xs font-semibold text-[#8F6518] underline decoration-[#E6BE53] underline-offset-4 hover:text-[#1A1407]"
+              className="text-xs font-semibold text-[#7A6126] underline decoration-[#D3A93C] underline-offset-4 hover:text-[#1A1407]"
             >
               Voir dans le catalogue global
             </button>
           </div>
 
-          {/* Smooth bright-gold filter chips with Tout first + discreet Grid/List toggle */}
           <div className="my-5 flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Groupes produits">
               {filterGroups.map((group) => {
@@ -466,9 +753,9 @@ export default function BoutiquesPage({
           {isLoading && displayedProducts.length === 0 ? (
             <ProductGridSkeleton count={8} />
           ) : displayedProducts.length === 0 ? (
-            <div className="rounded-[16px] border border-dashed border-[var(--em-border-pearl)] bg-white px-6 py-14 text-center">
+            <div className="rounded-[16px] border border-dashed border-[#EAE7DF] bg-white px-6 py-14 text-center">
               <Package size={28} className="mx-auto text-[#C8962E]" />
-              <p className="mt-2 text-sm font-semibold text-[#1A1A1A]">
+              <p className="mt-2 text-sm font-semibold text-[#1C1917]">
                 Aucun composant ou produit dans ce groupe pour le moment.
               </p>
               <button

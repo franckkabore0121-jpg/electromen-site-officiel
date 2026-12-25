@@ -13,15 +13,114 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function isStore(value: unknown): value is Store {
-  return (
-    isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.title === 'string' &&
-    typeof value.description === 'string' &&
-    typeof value.product_category === 'string' &&
-    typeof value.sort_order === 'number'
+function mapStoreRow(value: unknown): Store | null {
+  if (!isRecord(value) || isSoftDeleted(value)) return null
+  if (value.is_published === false || value.published === false) return null
+  const id =
+    typeof value.id === 'string'
+      ? value.id.trim()
+      : typeof value.id === 'number'
+        ? String(value.id)
+        : pickStringValue(value, 'slug', 'reference') ?? ''
+  const title = pickStringValue(value, 'title', 'name', 'label')
+  if (!id || !title) return null
+
+  return {
+    id,
+    title,
+    description: pickStringValue(value, 'description', 'summary') ?? '',
+    product_category: pickStringValue(value, 'product_category', 'category', 'domain', 'slug') ?? id,
+    sort_order: pickNumberValue(value, 'sort_order', 'order_index') ?? 0,
+    slug: pickStringValue(value, 'slug'),
+    subtitle: pickStringValue(value, 'subtitle', 'tagline'),
+    location: pickStringValue(value, 'location', 'city', 'address'),
+    whatsapp: pickStringValue(value, 'whatsapp', 'whatsapp_number', 'whatsapp_phone'),
+    phone: pickStringValue(value, 'phone', 'telephone', 'contact_phone'),
+    country_code: pickStringValue(value, 'country_code', 'countryCode')?.toUpperCase() ?? null,
+    dial_code: pickStringValue(value, 'dial_code', 'dialCode', 'phone_prefix'),
+    status: pickStringValue(value, 'status', 'state'),
+    is_open: pickBooleanValue(value, 'is_open', 'isOpen', 'is_active', 'open'),
+    icon: pickStringValue(value, 'icon', 'icon_name'),
+    image_url: resolveAcademyImageUrl(
+      pickStringValue(value, 'image_url', 'logo_url', 'cover_url', 'image'),
+    ),
+  }
+}
+
+function isWebsiteDestinationAllowed(row: Record<string, unknown>, defaultWhenUnset = true): boolean {
+  const explicitBool = pickBooleanValue(
+    row,
+    'published_on_website',
+    'publishedOnWebsite',
+    'publish_on_website',
+    'publishOnWebsite',
+    'show_on_website',
+    'showOnWebsite',
+    'website_enabled',
+    'websiteEnabled',
+    'is_website',
+    'on_website',
   )
+  if (explicitBool !== null) return explicitBool
+
+  const rawList = row.destinations ?? row.channels ?? row.targets ?? row.publish_targets
+  let parsedList: unknown = rawList
+  if (typeof rawList === 'string') {
+    const trimmed = rawList.trim()
+    if (trimmed.startsWith('[')) {
+      try {
+        parsedList = JSON.parse(trimmed) as unknown
+      } catch {
+        parsedList = null
+      }
+    }
+  }
+  if (Array.isArray(parsedList) && parsedList.length > 0) {
+    const tokens = parsedList
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) =>
+        item
+          .toLocaleLowerCase('fr')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim(),
+      )
+    if (tokens.length > 0) {
+      return tokens.some(
+        (token) =>
+          token.includes('site') ||
+          token.includes('web') ||
+          token === 'all' ||
+          token === 'tous' ||
+          token === 'both' ||
+          token === 'public',
+      )
+    }
+  }
+
+  const singleDest = pickStringValue(row, 'destination', 'publish_target', 'target', 'channel')
+  if (singleDest) {
+    const token = singleDest
+      .toLocaleLowerCase('fr')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+    if (token === 'mobile' || token === 'app' || token === 'application' || token === 'internal') {
+      return false
+    }
+    if (
+      token.includes('site') ||
+      token.includes('web') ||
+      token === 'all' ||
+      token === 'tous' ||
+      token === 'both' ||
+      token === 'public'
+    ) {
+      return true
+    }
+  }
+
+  return defaultWhenUnset
 }
 
 function pickStringValue(record: Record<string, unknown>, ...keys: string[]): string | null {
@@ -116,7 +215,8 @@ export function normalizeHeroAnimation(raw: string | null | undefined): AcademyH
 
 function mapAcademicResourceRow(value: unknown): AcademicResource | null {
   if (!isRecord(value) || isSoftDeleted(value)) return null
-  if (value.is_published === false) return null
+  if (value.is_published === false || value.published === false) return null
+  if (!isWebsiteDestinationAllowed(value, true)) return null
   const id = typeof value.id === 'string' ? value.id : typeof value.id === 'number' ? String(value.id) : ''
   const title = pickStringValue(value, 'title', 'name')
   if (!id || !title) return null
@@ -185,14 +285,19 @@ export async function fetchPublicStores(): Promise<Store[]> {
 
   const { data, error } = await supabase
     .from('stores')
-    .select('id, title, description, product_category, sort_order')
-    .eq('is_published', true)
-    .order('sort_order')
+    .select('*')
+    .order('sort_order', { ascending: true })
   if (error) {
     logSupabaseError('lecture de public.stores', error)
     throw new Error(`Impossible de charger les boutiques : ${error.message}`)
   }
-  return readRows(data, isStore, 'stores')
+  if (!Array.isArray(data)) {
+    throw new Error('Le contenu public de la table stores est invalide.')
+  }
+  return data.flatMap((row) => {
+    const mapped = mapStoreRow(row)
+    return mapped ? [mapped] : []
+  })
 }
 
 export async function fetchAcademicResources(): Promise<AcademicResource[]> {
@@ -513,13 +618,28 @@ export async function fetchSiteSettings(): Promise<SiteSettings | null> {
   }
 }
 
-const INVESTMENT_OPERATION_TABLES = ['investment_offers', 'investment_operations'] as const
+const INVESTMENT_OPERATION_TABLES = [
+  'investment_offers',
+  'investment_operations',
+  'investments',
+] as const
 
 function isOpenInvestmentRow(row: Record<string, unknown>): boolean {
   if (isSoftDeleted(row)) return false
   if (row.is_published === false || row.published === false) return false
   if (row.is_active === false || row.active === false) return false
   if (row.is_open === false) return false
+
+  // Only show the Investir button when the operation is published for the Website destination.
+  if (!isWebsiteDestinationAllowed(row, true)) return false
+
+  // Require a valid identifier or reference so stale/corrupt rows are ignored cleanly.
+  const hasIdOrRef = Boolean(
+    (typeof row.id === 'string' && row.id.trim().length > 0) ||
+      (typeof row.id === 'number' && Number.isFinite(row.id)) ||
+      pickStringValue(row, 'reference', 'ref', 'slug', 'code'),
+  )
+  if (!hasIdOrRef) return false
 
   const explicitOpen = pickBooleanValue(row, 'is_open', 'is_active', 'open', 'active')
   const status = (

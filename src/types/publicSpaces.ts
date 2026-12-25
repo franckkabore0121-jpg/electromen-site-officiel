@@ -6,6 +6,17 @@ export interface Store {
   description: string
   product_category: string
   sort_order: number
+  slug?: string | null
+  subtitle?: string | null
+  location?: string | null
+  whatsapp?: string | null
+  phone?: string | null
+  country_code?: string | null
+  dial_code?: string | null
+  status?: string | null
+  is_open?: boolean | null
+  icon?: string | null
+  image_url?: string | null
 }
 
 export interface AcademicResource {
@@ -54,4 +65,3 @@ export interface SiteSettings {
   latestApkUrl: string | null
   updatedAt: string | null
 }
-

@@ -3,6 +3,7 @@ import { LayoutGrid, List, Search, Store } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
+import OfflineBanner from './components/OfflineBanner'
 import ProductCard from './components/ProductCard'
 import ProductGridSkeleton from './components/ProductCardSkeleton'
 import ProductModal from './components/ProductModal'
@@ -154,8 +155,9 @@ export default function App() {
 
   const investmentsOpen = Boolean(
     hasActiveSupabaseOperation ||
-      siteSettings?.investmentsOpen === true ||
-      areInvestmentsAvailable(operations),
+      areInvestmentsAvailable(operations) ||
+      (siteSettings?.investmentsOpen === true &&
+        (!operations || operations.offers.length === 0)),
   )
 
   const handleInvestorClick = useCallback(() => {
@@ -389,10 +391,18 @@ export default function App() {
       const requestId = ++latestRequest
 
       try {
-        let remoteProducts = await fetchCatalogProducts(controller.signal)
+        let remoteProducts: Product[] = []
 
-        if (remoteProducts.length === 0 && client) {
-          remoteProducts = await fetchProducts()
+        if (client) {
+          try {
+            remoteProducts = await fetchProducts()
+          } catch (supaError) {
+            console.warn('[siteSupabase] Lecture directe products échouée, repli API.', supaError)
+          }
+        }
+
+        if (remoteProducts.length === 0) {
+          remoteProducts = await fetchCatalogProducts(controller.signal)
         }
 
         if (!isMounted || requestId !== latestRequest) return
@@ -588,7 +598,6 @@ export default function App() {
         <BoutiquesPage
           stores={stores}
           products={catalog.products}
-          categories={catalog.categories}
           isLoading={isPublicContentLoading || isLoading}
           onNavigate={navigateTo}
           onInspectProduct={setSelectedProduct}
@@ -793,6 +802,7 @@ export default function App() {
           onRemove={removeFromCart}
         />
       )}
+      <OfflineBanner />
       <SiteFooter onNavigate={navigateTo} />
     </div>
   )
