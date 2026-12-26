@@ -19,7 +19,6 @@ interface HeaderProps {
   cartCount: number
   investmentsOpen?: boolean
   investorUrl?: string
-  latestApkUrl?: string | null
   onInvestorClick?: () => void
   onSearchChange: (search: string) => void
   onCartClick: () => void
@@ -59,7 +58,6 @@ export default function Header({
   cartCount,
   investmentsOpen = false,
   investorUrl,
-  latestApkUrl,
   onInvestorClick,
   onSearchChange,
   onCartClick,
@@ -85,7 +83,7 @@ export default function Header({
 
         {/* Compact right actions: Direct App Download + identical compact Cart button */}
         <div className="order-2 ml-auto flex shrink-0 items-center gap-1.5 lg:order-4">
-          <MobileAppButton latestApkUrl={latestApkUrl} />
+          <MobileAppButton />
 
           <button
             type="button"

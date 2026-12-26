@@ -1,34 +1,8 @@
 import { CheckCircle2, Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { usePWAInstall } from '../hooks/usePWAInstall'
-import { APK_DOWNLOAD_URL } from '../lib/appConfig'
 
-interface MobileAppButtonProps {
-  latestApkUrl?: string | null
-}
-
-function validateHttpUrl(value?: string | null): string | null {
-  const trimmed = value?.trim()
-  if (!trimmed || trimmed.toLowerCase() === 'pending') return null
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null
-  } catch {
-    return null
-  }
-}
-
-function triggerDirectDownload(url: string) {
-  const link = document.createElement('a')
-  link.href = url
-  link.setAttribute('download', '')
-  link.rel = 'noopener noreferrer'
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-}
-
-export default function MobileAppButton({ latestApkUrl }: MobileAppButtonProps) {
+export default function MobileAppButton() {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall()
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -38,51 +12,41 @@ export default function MobileAppButton({ latestApkUrl }: MobileAppButtonProps) 
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  // Auto-hide when already running inside the standalone installed PWA.
   if (isInstalled) {
-    return null
+    return (
+      <span className="btn-gold-outline inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold text-[#7A6126] sm:px-3.5">
+        <CheckCircle2 size={14} strokeWidth={2.1} className="shrink-0 text-emerald-700" />
+        <span>Application installée</span>
+      </span>
+    )
   }
 
-  const effectiveApkUrl = validateHttpUrl(latestApkUrl) ?? APK_DOWNLOAD_URL
-
-  const handleDirectDownloadOrInstall = async () => {
+  const handleInstallClick = async () => {
     setNotice(null)
 
-    // 1. Direct APK download when configured in site_settings.latest_apk_url or VITE_APK_DOWNLOAD_URL.
-    if (effectiveApkUrl && (isAndroid || !isInstallable)) {
-      if (isIOS && !effectiveApkUrl.toLowerCase().endsWith('.ipa')) {
-        setNotice('iOS : touchez Partager puis « Sur l’écran d’accueil ».')
-        return
-      }
-      triggerDirectDownload(effectiveApkUrl)
-      setNotice('Téléchargement lancé.')
-      return
-    }
-
-    // 2. Native PWA install prompt (Android / Chrome / Edge / Desktop).
     if (isInstallable) {
-      const result = await install()
-      if (result === 'accepted') {
-        setNotice('Installation ELECTRO-MEN lancée.')
-      }
+      await install()
       return
     }
 
-    // 3. No redirect to the web app and no blocking modal/form: display a concise non-blocking instruction.
     if (isIOS) {
-      setNotice('iOS : touchez Partager puis « Sur l’écran d’accueil ».')
-    } else if (isAndroid) {
-      setNotice('Android : menu ⋮ puis « Installer l’application ».')
-    } else {
-      setNotice('Utilisez l’icône d’installation dans la barre d’adresse du navigateur.')
+      setNotice("Appuyez sur Partager puis Sur l'écran d'accueil")
+      return
     }
+
+    if (isAndroid) {
+      setNotice("Menu ⋮ du navigateur puis Installer l'application")
+      return
+    }
+
+    setNotice("Utilisez l'icône d'installation dans la barre d'adresse")
   }
 
   return (
     <>
       <button
         type="button"
-        onClick={() => void handleDirectDownloadOrInstall()}
+        onClick={() => void handleInstallClick()}
         className="btn-gold-bright inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold tracking-tight sm:px-3.5"
       >
         <Download size={14} strokeWidth={2.1} className="shrink-0" />

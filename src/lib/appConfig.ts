@@ -1,7 +1,3 @@
-const rawApkUrl = (
-  import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined
-)?.trim();
-
 const rawMobileAppUrl = (
   (import.meta.env.VITE_APP_DOWNLOAD_URL as string | undefined) ??
   (import.meta.env.VITE_MOBILE_APP_URL as string | undefined)
@@ -22,11 +18,6 @@ function validateHttpUrl(value?: string): string | null {
     return null;
   }
 }
-
-/**
- * URL directe du fichier APK (laisser vide tant qu'aucun APK n'est publié).
- */
-export const APK_DOWNLOAD_URL = validateHttpUrl(rawApkUrl);
 
 /**
  * URL de l'application PWA ELECTRO-MEN.

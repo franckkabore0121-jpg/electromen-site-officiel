@@ -590,7 +590,6 @@ export default function App() {
         cartCount={cartCount}
         investmentsOpen={investmentsOpen}
         investorUrl={APP_INVEST_URL}
-        latestApkUrl={siteSettings?.latestApkUrl ?? null}
         onInvestorClick={handleInvestorClick}
         onSearchChange={setSearch}
         onCartClick={() => setIsCartOpen(true)}
