@@ -6,6 +6,10 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
+type PromptWindow = Window & {
+  __electromenDeferredPrompt?: BeforeInstallPromptEvent | null
+}
+
 const SESSION_SYNC_CHANNEL = 'electromen-session-sync'
 
 function getIsStandalone(): boolean {
@@ -49,13 +53,21 @@ export function usePWAInstall() {
       if (event.matches) setIsInstalled(true)
     }
 
+    const earlyPrompt = (window as PromptWindow).__electromenDeferredPrompt
+    if (earlyPrompt) {
+      setDeferredPrompt(earlyPrompt)
+    }
+
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault()
-      setDeferredPrompt(event as BeforeInstallPromptEvent)
+      const promptEvent = event as BeforeInstallPromptEvent
+      ;(window as PromptWindow).__electromenDeferredPrompt = promptEvent
+      setDeferredPrompt(promptEvent)
     }
 
     const handleAppInstalled = () => {
       setIsInstalled(true)
+      ;(window as PromptWindow).__electromenDeferredPrompt = null
       setDeferredPrompt(null)
     }
 
@@ -118,8 +130,12 @@ export function usePWAInstall() {
   }, [])
 
   const install = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
-    if (!deferredPrompt) return 'unavailable'
-    const promptEvent = deferredPrompt
+    const promptEvent =
+      deferredPrompt ?? (typeof window !== 'undefined' ? (window as PromptWindow).__electromenDeferredPrompt ?? null : null)
+    if (!promptEvent) return 'unavailable'
+    if (typeof window !== 'undefined') {
+      ;(window as PromptWindow).__electromenDeferredPrompt = null
+    }
     setDeferredPrompt(null)
     try {
       await promptEvent.prompt()

@@ -18,6 +18,7 @@ export default defineConfig({
       ],
       manifest: {
         id: '/',
+        lang: 'fr',
         name: 'ELECTRO-MEN — Matériel & Académie',
         short_name: 'ELECTRO-MEN',
         description:
@@ -52,6 +53,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpeg}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
