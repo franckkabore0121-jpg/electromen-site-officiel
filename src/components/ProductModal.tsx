@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { getProductImageUrl } from '../lib/media'
+import { getProductImageCandidates } from '../lib/media'
 import { logSupabaseError, supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
 import { shareProduct } from '../lib/whatsapp'
@@ -56,18 +56,20 @@ export default function ProductModal({
   const [isMarkedInStock, setIsMarkedInStock] = useState(product.inStock)
   const [refCopyState, setRefCopyState] = useState<'idle' | 'copied' | 'error'>('idle')
   const [shareFeedback, setShareFeedback] = useState('')
-  const [imageFailed, setImageFailed] = useState(false)
+  const [candidateIndex, setCandidateIndex] = useState(0)
 
   useEffect(() => {
     setAvailableStock(product.stock)
     setIsMarkedInStock(product.inStock)
   }, [product.id, product.inStock, product.stock])
 
-  const imageUrl = getProductImageUrl(product)
+  const imageCandidates = getProductImageCandidates(product)
+  const imageUrl = imageCandidates[candidateIndex] ?? ''
+  const candidatesKey = imageCandidates.join('|')
 
   useEffect(() => {
-    setImageFailed(false)
-  }, [imageUrl])
+    setCandidateIndex(0)
+  }, [candidatesKey])
 
   useEffect(() => {
     const client = supabase
@@ -283,14 +285,14 @@ export default function ProductModal({
         <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:p-7">
           <div className="space-y-4">
             <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-[#FFFFFF] p-4">
-              {imageUrl && !imageFailed ? (
+              {imageUrl ? (
                 <img
                   src={imageUrl}
                   alt={product.name}
                   loading="eager"
                   decoding="sync"
                   referrerPolicy="no-referrer"
-                  onError={() => setImageFailed(true)}
+                  onError={() => setCandidateIndex((prev) => prev + 1)}
                   className="h-auto max-h-full w-auto max-w-full select-none object-contain drop-shadow-[0_12px_20px_rgba(143,101,24,0.16)]"
                 />
               ) : (

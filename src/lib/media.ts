@@ -1,12 +1,15 @@
 import type { Product } from '../types/product'
 import { resolveSupabasePublicImageUrl } from './supabase'
 
+const safeRasterDataUriPattern =
+  /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[a-z0-9+/=\s]+$/i
 const blockedSchemesPattern = /^(blob:|data:|javascript:|vbscript:|file:)/i
 const localHostPattern = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|::1|\[::1\])(\b|$)/i
 
 function isValidMediaUrl(value: string | null | undefined): string | null {
   const resolved = resolveSupabasePublicImageUrl(value)
   if (!resolved) return null
+  if (safeRasterDataUriPattern.test(resolved)) return resolved.replace(/\s+/g, '')
   if (blockedSchemesPattern.test(resolved)) return null
   if (resolved.startsWith('/')) return resolved
 
@@ -24,7 +27,7 @@ function isValidMediaUrl(value: string | null | undefined): string | null {
 
 function appendMediaVersion(url: string, updatedAt?: string | null): string {
   const version = updatedAt?.trim()
-  if (!version) return url
+  if (!version || url.startsWith('data:')) return url
   // Never mutate signed URLs or URLs that already carry a query token.
   if (url.includes('/sign/') || /[?&](token|sig|signature)=/i.test(url)) return url
   const shouldVersion =
@@ -34,23 +37,34 @@ function appendMediaVersion(url: string, updatedAt?: string | null): string {
   return `${url}${separator}v=${encodeURIComponent(version)}`
 }
 
-export function getProductImageUrl(
-  product: Pick<Product, 'image' | 'images'> & {
-    image_url?: string | null
-    hasRealPhoto?: boolean
-    updatedAt?: string | null
-  },
-): string {
-  const candidates: Array<string | null | undefined> = [
+type ProductImageSource = Pick<Product, 'image' | 'images'> & {
+  image_url?: string | null
+  hasRealPhoto?: boolean
+  updatedAt?: string | null
+}
+
+export function getProductImageCandidates(product: ProductImageSource): string[] {
+  const rawCandidates: Array<string | null | undefined> = [
     product.image,
     product.image_url,
     ...(Array.isArray(product.images) ? product.images : []),
   ]
-  for (const candidate of candidates) {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const candidate of rawCandidates) {
     const valid = isValidMediaUrl(candidate)
-    if (valid) return appendMediaVersion(valid, product.updatedAt)
+    if (!valid) continue
+    const versioned = appendMediaVersion(valid, product.updatedAt)
+    if (!seen.has(versioned)) {
+      seen.add(versioned)
+      result.push(versioned)
+    }
   }
-  return ''
+  return result
+}
+
+export function getProductImageUrl(product: ProductImageSource): string {
+  return getProductImageCandidates(product)[0] ?? ''
 }
 
 export function pickFeaturedProduct(products: Product[]): Product | null {

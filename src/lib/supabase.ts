@@ -1,4 +1,5 @@
 import { createClient, type PostgrestError } from '@supabase/supabase-js'
+import { MOBILE_INSTALL_APP_URL } from './appConfig'
 import type {
   Order,
   OrderInput,
@@ -35,15 +36,48 @@ export const supabase = hasSupabaseCredentials
     })
   : null
 
+const SAFE_RASTER_DATA_URI_RE =
+  /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[a-z0-9+/=\s]+$/i
+
+function getRemoteUploadsOrigin(): string {
+  try {
+    return new URL(MOBILE_INSTALL_APP_URL).origin
+  } catch {
+    return 'https://electro-men-six.vercel.app'
+  }
+}
+
 export function resolveSupabasePublicImageUrl(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null
   const trimmed = raw.trim()
-  if (!trimmed || /^(blob:|data:|javascript:|vbscript:|file:)/i.test(trimmed)) return null
-  if (/^https?:\/\//i.test(trimmed)) return trimmed
-  if (trimmed.startsWith('/')) return trimmed
+  if (!trimmed) return null
+  if (SAFE_RASTER_DATA_URI_RE.test(trimmed)) return trimmed.replace(/\s+/g, '')
+  if (/^(blob:|data:|javascript:|vbscript:|file:)/i.test(trimmed)) return null
+
+  const normalized = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed
+  if (/^https?:\/\//i.test(normalized)) {
+    return normalized.replace(/ /g, '%20')
+  }
+
+  // Relative /uploads/ paths belong to the app server origin (this storefront has no public/uploads).
+  if (/^\/?uploads\//i.test(normalized)) {
+    const cleanUploadPath = normalized.startsWith('/') ? normalized : `/${normalized}`
+    if (supabase && !normalized.startsWith('/')) {
+      const { data } = supabase.storage.from('electromen-image').getPublicUrl(normalized)
+      if (data?.publicUrl) return data.publicUrl
+    }
+    return `${getRemoteUploadsOrigin()}${cleanUploadPath.replace(/ /g, '%20')}`
+  }
+
+  if (normalized.startsWith('/storage/v1/object/public/')) {
+    if (!supabaseUrl) return null
+    return `${supabaseUrl.replace(/\/+$/, '')}${normalized.replace(/ /g, '%20')}`
+  }
+
+  if (normalized.startsWith('/')) return normalized.replace(/ /g, '%20')
   if (!supabase) return null
 
-  const cleanedPath = trimmed.replace(/^electromen-image\//i, '').replace(/^\/+/, '')
+  const cleanedPath = normalized.replace(/^electromen-image\//i, '').replace(/^\/+/, '')
   if (!cleanedPath) return null
   const { data } = supabase.storage.from('electromen-image').getPublicUrl(cleanedPath)
   return data?.publicUrl || null
@@ -143,11 +177,16 @@ function parseJsonIfString(value: unknown): unknown {
 
 function stringArray(value: unknown): string[] {
   const parsed = parseJsonIfString(value)
-  return Array.isArray(parsed)
-    ? parsed.flatMap((item) =>
-        typeof item === 'string' && item.trim() ? [item.trim()] : [],
-      )
-    : []
+  if (!Array.isArray(parsed)) return []
+  return parsed.flatMap((item) => {
+    if (typeof item === 'string' && item.trim()) return [item.trim()]
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const record = item as Record<string, unknown>
+      const candidate = record.url ?? record.publicUrl ?? record.public_url ?? record.src ?? record.path
+      if (typeof candidate === 'string' && candidate.trim()) return [candidate.trim()]
+    }
+    return []
+  })
 }
 
 function scalarToString(value: unknown): string {

@@ -1,16 +1,17 @@
 import { CheckCircle2, Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { usePWAInstall } from '../hooks/usePWAInstall'
 
 export default function MobileAppButton() {
-  const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall()
-  const [notice, setNotice] = useState<string | null>(null)
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall()
+  const [iosTip, setIosTip] = useState(false)
 
   useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), 4500)
+    if (!iosTip) return
+    const timer = window.setTimeout(() => setIosTip(false), 4500)
     return () => window.clearTimeout(timer)
-  }, [notice])
+  }, [iosTip])
 
   if (isInstalled) {
     return (
@@ -22,7 +23,7 @@ export default function MobileAppButton() {
   }
 
   const handleInstallClick = async () => {
-    setNotice(null)
+    setIosTip(false)
 
     if (isInstallable) {
       await install()
@@ -30,16 +31,8 @@ export default function MobileAppButton() {
     }
 
     if (isIOS) {
-      setNotice("Appuyez sur Partager puis Sur l'écran d'accueil")
-      return
+      setIosTip(true)
     }
-
-    if (isAndroid) {
-      setNotice("Menu ⋮ du navigateur puis Installer l'application")
-      return
-    }
-
-    setNotice("Utilisez l'icône d'installation dans la barre d'adresse")
   }
 
   return (
@@ -54,16 +47,21 @@ export default function MobileAppButton() {
         <span className="sm:hidden">Télécharger</span>
       </button>
 
-      {notice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 flex max-w-xs items-center gap-2 rounded-[12px] border border-[#D4AF37] bg-white px-3.5 py-2.5 text-xs font-medium text-[#1A1407] shadow-[0_12px_28px_-12px_rgba(28,25,23,0.22)]"
-        >
-          <CheckCircle2 size={15} className="shrink-0 text-[#B8841E]" />
-          <span>{notice}</span>
-        </div>
-      )}
+      {iosTip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <button
+            type="button"
+            role="status"
+            aria-live="polite"
+            onClick={() => setIosTip(false)}
+            className="fixed bottom-4 left-4 right-4 z-50 mx-auto flex max-w-xs items-center gap-2 rounded-[12px] border border-[#D4AF37] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#1A1407] shadow-[0_12px_28px_-12px_rgba(28,25,23,0.22)] sm:left-auto sm:right-4"
+          >
+            <CheckCircle2 size={15} className="shrink-0 text-[#B8841E]" />
+            <span>Appuyez sur Partager puis Sur l&apos;écran d&apos;accueil</span>
+          </button>,
+          document.body,
+        )}
     </>
   )
 }

@@ -1,7 +1,7 @@
 import { Cpu, Laptop, Package, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { resolveCountryInfo } from '../lib/countries'
-import { getProductImageUrl } from '../lib/media'
+import { getProductImageCandidates } from '../lib/media'
 import type { Product } from '../types/product'
 import ProductActionBar from './ProductActionBar'
 
@@ -33,9 +33,10 @@ export default function ProductCard({
   onDetails,
   onAdd,
 }: ProductCardProps) {
-  const [imageFailed, setImageFailed] = useState(false)
+  const [candidateIndex, setCandidateIndex] = useState(0)
 
-  const imageUrl = getProductImageUrl(product)
+  const imageCandidates = getProductImageCandidates(product)
+  const imageUrl = imageCandidates[candidateIndex] ?? ''
   const country = resolveCountryInfo(product.countryCode)
   const isAvailable = product.inStock && product.stock > 0
   const isPriority = index < 4
@@ -43,10 +44,15 @@ export default function ProductCard({
   const metaLabel = product.brand
     ? `${boutiqueName ? `${boutiqueName} · ` : ''}${product.brand}`
     : boutiqueName
+  const candidatesKey = imageCandidates.join('|')
 
   useEffect(() => {
-    setImageFailed(false)
-  }, [imageUrl])
+    setCandidateIndex(0)
+  }, [candidatesKey])
+
+  const handleImageError = () => {
+    setCandidateIndex((prev) => prev + 1)
+  }
 
   const normalizedDomain = `${product.category} ${product.categoryLabel} ${product.domain}`
     .toLocaleLowerCase('fr')
@@ -96,7 +102,7 @@ export default function ProductCard({
               {country.flag}
             </span>
           )}
-          {imageUrl && !imageFailed ? (
+          {imageUrl ? (
             <img
               src={imageUrl}
               alt={product.name}
@@ -106,7 +112,7 @@ export default function ProductCard({
               decoding={isPriority ? 'sync' : 'async'}
               fetchPriority={isPriority ? 'high' : 'auto'}
               referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
+              onError={handleImageError}
               className="max-h-full max-w-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
             />
           ) : (
@@ -195,8 +201,8 @@ export default function ProductCard({
           </span>
         )}
 
-        {imageUrl && !imageFailed ? (
-          <div className="relative flex size-full flex-col items-center justify-center">
+        {imageUrl ? (
+          <div className="absolute inset-2.5 flex flex-col items-center justify-center sm:inset-3">
             <img
               src={imageUrl}
               alt={product.name}
@@ -206,7 +212,7 @@ export default function ProductCard({
               decoding={isPriority ? 'sync' : 'async'}
               fetchPriority={isPriority ? 'high' : 'auto'}
               referrerPolicy="no-referrer"
-              onError={() => setImageFailed(true)}
+              onError={handleImageError}
               className="relative z-[1] h-[85%] w-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
             />
             <div aria-hidden="true" className="em-mirror-slice relative h-[15%] w-full overflow-hidden">
@@ -223,7 +229,7 @@ export default function ProductCard({
             </div>
           </div>
         ) : (
-          <div className="flex size-full flex-col items-center justify-center gap-2 bg-[#FAF9F6] px-3 text-center">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#FAF9F6] px-3 text-center">
             <span className="flex size-11 items-center justify-center rounded-2xl border border-[#E6D5A3] bg-white text-[#A87D1E] sm:size-12">
               <DomainIcon size={22} strokeWidth={1.6} />
             </span>
