@@ -55,13 +55,11 @@ export interface OperationsState {
 }
 
 export function areInvestmentsAvailable(operations: OperationsState | null): boolean {
-  if (!operations || !operations.isInvestmentsOpen) return false
-  if (operations.offers.length > 0) {
-    return operations.offers.some(
-      (offer) => offer.status === 'open' && offer.publishedOnWebsite !== false,
-    )
+  if (!operations) return false
+  if (operations.offers.some((offer) => offer.status === 'open' && offer.publishedOnWebsite !== false)) {
+    return true
   }
-  return true
+  return operations.isInvestmentsOpen && operations.offers.length === 0
 }
 
 export interface InvestorProfile {

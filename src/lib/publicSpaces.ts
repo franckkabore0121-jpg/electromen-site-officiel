@@ -666,6 +666,7 @@ function isOpenInvestmentRow(row: Record<string, unknown>): boolean {
   }
 
   if (explicitOpen === true) return true
+  if (row.is_published === true || row.published === true) return true
 
   return (
     status === 'open' ||

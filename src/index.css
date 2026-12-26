@@ -20,9 +20,9 @@
   /* Boutique / Produit design tokens */
   --em-surface-white: #ffffff;
   --em-border-pearl: #eae7df;
-  --em-gold-light: #faf2dc;
+  --em-gold-light: #f3d06b;
   --em-gold-champagne: #e6dfd0;
-  --em-gold-bright: #d9be77;
+  --em-gold-bright: #d4af37;
   --em-gold-deep: #7a6126;
 }
 
@@ -76,21 +76,21 @@ select {
 }
 
 @layer components {
-/* Système unifié de boutons : or clair brillant (contraste élevé) + secondaires sobres */
+/* Système unifié de boutons ELECTRO-MEN — charte claire, accents or #D4AF37 / #F3D06B */
 .btn-gold-bright {
   position: relative;
   overflow: hidden;
-  border: 1px solid #d3a93c;
-  background: linear-gradient(135deg, #fff9e4 0%, #f7de8c 48%, #e8c04e 100%);
+  border: 1px solid #c99e2e;
+  background: linear-gradient(135deg, #fff8de 0%, #f3d06b 46%, #d4af37 100%);
   color: #1a1407;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.88),
-    0 4px 14px -6px rgba(186, 140, 38, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 14px -6px rgba(176, 134, 34, 0.42);
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 180ms ease,
-    box-shadow 200ms ease,
-    filter 180ms ease;
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms ease,
+    box-shadow 180ms ease,
+    filter 160ms ease;
 }
 
 .btn-gold-bright::after {
@@ -100,21 +100,21 @@ select {
   background: linear-gradient(
     115deg,
     transparent 20%,
-    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0.62) 50%,
     transparent 80%
   );
   transform: translate3d(-125%, 0, 0);
-  transition: transform 540ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
 }
 
 .btn-gold-bright:hover:not(:disabled) {
   transform: translate3d(0, -1px, 0);
-  border-color: #c2952c;
-  filter: brightness(1.03);
+  border-color: #b78d24;
+  filter: brightness(1.02);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 8px 20px -8px rgba(186, 140, 38, 0.5);
+    0 8px 18px -8px rgba(176, 134, 34, 0.5);
 }
 
 .btn-gold-bright:hover:not(:disabled)::after {
@@ -122,7 +122,59 @@ select {
 }
 
 .btn-gold-bright:active:not(:disabled) {
-  transform: translate3d(0, 0, 0) scale(0.985);
+  transform: translate3d(0, 0, 0) scale(0.98);
+  filter: brightness(0.97);
+}
+
+.btn-gold-bright:focus-visible {
+  outline: 2px solid #d4af37;
+  outline-offset: 2px;
+}
+
+.btn-gold-bright:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+/* Bouton panier compact et discret — accent or fin qui laisse la priorité à WhatsApp */
+.btn-gold-compact {
+  border: 1px solid #e2cfa0;
+  background: #fffdf7;
+  color: #6b5218;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.btn-gold-compact:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+  border-color: #d4af37;
+  background: linear-gradient(135deg, #fff9e6 0%, #f3d06b 100%);
+  color: #1a1407;
+  box-shadow: 0 4px 12px -6px rgba(176, 134, 34, 0.38);
+}
+
+.btn-gold-compact:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.96);
+}
+
+.btn-gold-compact:focus-visible {
+  outline: 2px solid #d4af37;
+  outline-offset: 2px;
+}
+
+.btn-gold-compact:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+  border-color: #eae7df;
+  background: #f8f7f4;
+  color: #a8a29e;
+  box-shadow: none;
 }
 
 .btn-gold-outline {
@@ -131,18 +183,32 @@ select {
   color: #262119;
   box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
   transition:
-    border-color 180ms ease,
-    background-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-gold-outline:hover:not(:disabled) {
-  border-color: #d3a93c;
+  border-color: #d4af37;
   background: #fcf9f0;
   color: #1a1407;
-  box-shadow: 0 3px 10px -5px rgba(28, 25, 23, 0.12);
+  box-shadow: 0 3px 10px -6px rgba(176, 134, 34, 0.28);
+}
+
+.btn-gold-outline:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-gold-outline:focus-visible {
+  outline: 2px solid #d4af37;
+  outline-offset: 2px;
+}
+
+.btn-gold-outline:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .btn-social-pill {
@@ -152,42 +218,88 @@ select {
   color: #3a342a;
   box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
   transition:
-    border-color 180ms ease,
-    background-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease;
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .btn-social-pill:hover:not(:disabled) {
-  border-color: #d3a93c;
+  border-color: #d4af37;
   background: #fcf9f0;
   color: #1a1407;
-  box-shadow: 0 3px 10px -6px rgba(186, 140, 38, 0.25);
+  box-shadow: 0 3px 10px -6px rgba(176, 134, 34, 0.25);
+}
+
+/* Bouton WhatsApp prioritaire — pleine visibilité, contraste WCAG AA (>5.1:1) */
+.btn-wa-priority {
+  border: 1px solid #16723f;
+  background: linear-gradient(180deg, #1f8a4f 0%, #197843 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 4px 12px -6px rgba(22, 114, 63, 0.48);
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    filter 160ms ease;
+}
+
+.btn-wa-priority:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+  border-color: #125d33;
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 7px 16px -6px rgba(22, 114, 63, 0.56);
+}
+
+.btn-wa-priority:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.985);
+  filter: brightness(0.96);
+}
+
+.btn-wa-priority:focus-visible {
+  outline: 2px solid #197843;
+  outline-offset: 2px;
+}
+
+.btn-wa-priority:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
 }
 
 .btn-wa-clean {
   border: 1px solid #c6ddd0;
   background: #f6fbf8;
-  color: #185c38;
+  color: #165e37;
   box-shadow: 0 1px 2px rgba(22, 91, 55, 0.04);
   transition:
-    border-color 180ms ease,
-    background-color 180ms ease,
-    color 180ms ease,
-    box-shadow 180ms ease,
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-wa-clean:hover:not(:disabled) {
   transform: translate3d(0, -1px, 0);
-  border-color: #1b6b41;
-  background: #1b6b41;
+  border-color: #197843;
+  background: #197843;
   color: #ffffff;
-  box-shadow: 0 4px 12px -5px rgba(27, 107, 65, 0.3);
+  box-shadow: 0 4px 12px -5px rgba(25, 120, 67, 0.32);
 }
 
 .btn-wa-clean:active:not(:disabled) {
   transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+.btn-wa-clean:focus-visible {
+  outline: 2px solid #197843;
+  outline-offset: 2px;
 }
 }
 

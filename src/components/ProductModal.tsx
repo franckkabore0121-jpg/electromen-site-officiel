@@ -3,12 +3,10 @@ import {
   CheckCircle2,
   Copy,
   FileText,
-  MessageCircle,
   Minus,
   Package,
   Plus,
   Share2,
-  ShoppingBag,
   X,
   XCircle,
 } from 'lucide-react'
@@ -16,7 +14,8 @@ import { useEffect, useState } from 'react'
 import { getProductImageUrl } from '../lib/media'
 import { logSupabaseError, supabase } from '../lib/supabase'
 import type { Product } from '../types/product'
-import { createProductOrderUrl, shareProduct } from '../lib/whatsapp'
+import { shareProduct } from '../lib/whatsapp'
+import ProductActionBar from './ProductActionBar'
 
 interface ProductModalProps {
   product: Product
@@ -370,62 +369,52 @@ export default function ProductModal({
                 </span>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white">
-                  <button
-                    type="button"
-                    disabled={!isInStock || quantity <= 1}
-                    onClick={() => setQuantity((current) => Math.max(1, current - 1))}
-                    className="flex size-10 items-center justify-center text-stone-700 hover:text-[#8F6518] disabled:text-stone-300"
-                    aria-label="Diminuer la quantité"
-                  >
-                    <Minus size={15} />
-                  </button>
-                  <span className="min-w-8 text-center text-sm font-semibold tabular-nums">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!isInStock || quantity >= availableStock}
-                    onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
-                    className="flex size-10 items-center justify-center text-stone-700 hover:text-[#8F6518] disabled:text-stone-300"
-                    aria-label="Augmenter la quantité"
-                  >
-                    <Plus size={15} />
-                  </button>
+              <div className="mt-4 space-y-2.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-[#E5E2D9] bg-white">
+                    <button
+                      type="button"
+                      disabled={!isInStock || quantity <= 1}
+                      onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                      className="flex size-10 items-center justify-center text-stone-700 hover:text-[#7A6126] disabled:text-stone-300"
+                      aria-label="Diminuer la quantité"
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <span className="min-w-8 text-center font-mono text-sm font-semibold tabular-nums">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!isInStock || quantity >= availableStock}
+                      onClick={() => setQuantity((current) => Math.min(availableStock, current + 1))}
+                      className="flex size-10 items-center justify-center text-stone-700 hover:text-[#7A6126] disabled:text-stone-300"
+                      aria-label="Augmenter la quantité"
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+
+                  <ProductActionBar
+                    product={{ ...product, stock: availableStock }}
+                    quantity={quantity}
+                    onAdd={(item, qty = quantity) => {
+                      onAdd(item, qty)
+                      onClose()
+                    }}
+                    whatsappLabel="Acheter"
+                    size="lg"
+                    className="flex-1"
+                  />
                 </div>
 
                 <button
                   type="button"
                   disabled={!isInStock}
-                  onClick={() => {
-                    onAdd({ ...product, stock: availableStock }, quantity)
-                    onClose()
-                  }}
-                  className="btn-gold-outline inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ShoppingBag size={15} />
-                  Ajouter au panier
-                </button>
-              </div>
-
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-                <a
-                  href={isInStock ? createProductOrderUrl(product) : 'https://wa.me/22650656417'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-wa-clean inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold"
-                >
-                  <MessageCircle size={16} />
-                  WhatsApp direct
-                </a>
-                <button
-                  type="button"
-                  disabled={!isInStock}
                   onClick={() => onQuickOrder({ ...product, stock: availableStock }, quantity)}
-                  className="btn-gold-bright inline-flex h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  className="btn-gold-bright inline-flex h-10 w-full items-center justify-center rounded-[10px] px-4 text-xs font-semibold tracking-wide disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  Commander
+                  Finaliser avec le panier
                 </button>
               </div>
             </div>

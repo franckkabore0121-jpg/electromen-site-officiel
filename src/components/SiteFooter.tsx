@@ -12,11 +12,13 @@ const footerLinks: { page: StorefrontPage; label: string }[] = [
 
 export default function SiteFooter({ onNavigate }: SiteFooterProps) {
   return (
-    <footer className="border-t border-[#EAE7DF] bg-[#FFFFFF]">
+    <footer className="border-t border-[#EAE7DF] bg-white">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-5 sm:flex-row sm:px-6 lg:px-8">
-        <p className="text-xs font-semibold tracking-wider text-[#1C1917]">
-          ELECTRO-MEN
-        </p>
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center text-xs text-stone-500 sm:justify-start sm:text-left">
+          <span className="font-semibold tracking-[0.06em] text-[#1C1917]">ELECTRO-MEN</span>
+          <span aria-hidden="true">·</span>
+          <span>Ouagadougou, Burkina Faso</span>
+        </div>
 
         {onNavigate && (
           <nav aria-label="Liens rapides" className="flex flex-wrap items-center justify-center gap-2">

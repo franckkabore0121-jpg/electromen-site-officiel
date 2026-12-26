@@ -519,7 +519,7 @@ export default function AcademicPage({
                   className="btn-gold-bright inline-flex h-10 items-center justify-center gap-2 rounded-xl px-5 text-xs font-bold"
                 >
                   <MessageCircle size={15} />
-                  Être informé sur WhatsApp
+                  Être informé
                 </a>
               </div>
             </div>
@@ -722,7 +722,7 @@ export default function AcademicPage({
                   className="btn-gold-bright inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold"
                 >
                   <MessageCircle size={15} className="text-emerald-700" />
-                  S’inscrire sur WhatsApp
+                  Acheter
                 </a>
               </div>
             </div>

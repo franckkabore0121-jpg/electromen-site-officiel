@@ -185,23 +185,23 @@ export default function CartDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
-        className={`flex h-full w-full max-w-[440px] flex-col border-l border-[#EAE7DF] bg-white shadow-[-24px_0_60px_-28px_rgba(28,25,23,0.18)] ${
+        className={`flex h-full w-full max-w-[396px] flex-col border-l border-[#EAE7DF] bg-white shadow-[-22px_0_54px_-28px_rgba(28,25,23,0.18)] ${
           isClosing ? 'cart-panel-out' : 'cart-panel-in'
         }`}
       >
-        {/* Top bar */}
-        <header className="shrink-0 border-b border-[#F0EDE6] px-6 py-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5">
+        {/* Compact top bar */}
+        <header className="shrink-0 border-b border-[#F0EDE6] px-5 py-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
               <h2
                 id="cart-drawer-title"
-                className="text-[16px] font-semibold tracking-tight text-[#1C1917]"
+                className="text-[15px] font-semibold tracking-tight text-[#1C1917]"
               >
-                {step === 'bag' ? 'Mon panier' : 'Finaliser la commande'}
+                {step === 'bag' ? 'Panier' : 'Commande'}
               </h2>
               {totalCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-[#E6DFCE] bg-[#FCFAF3] px-1.5 font-mono text-[11px] font-semibold tabular-nums text-[#7A6126]">
-                  {totalCount}
+                <span className="font-mono text-xs font-semibold tabular-nums text-[#7A6126]">
+                  · {totalCount}
                 </span>
               )}
             </div>
@@ -216,13 +216,13 @@ export default function CartDrawer({
           </div>
 
           {items.length > 0 && (
-            <div className="mt-3.5 grid grid-cols-2 gap-2" aria-label="Étapes de commande">
+            <div className="mt-3 grid grid-cols-2 gap-2" aria-label="Étapes de commande">
               <button
                 type="button"
                 onClick={() => setStep('bag')}
-                className={`flex items-center gap-2 border-b-2 pb-2 text-left text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1.5 border-b-2 pb-1.5 text-left text-[11.5px] font-medium transition-colors ${
                   step === 'bag'
-                    ? 'border-[#C5A049] text-[#1C1917]'
+                    ? 'border-[#D4AF37] text-[#1C1917]'
                     : 'border-transparent text-stone-400 hover:text-stone-700'
                 }`}
               >
@@ -233,14 +233,14 @@ export default function CartDrawer({
                 type="button"
                 disabled={hasMissingPrice}
                 onClick={() => setStep('details')}
-                className={`flex items-center gap-2 border-b-2 pb-2 text-left text-xs font-medium transition-colors disabled:opacity-45 ${
+                className={`flex items-center gap-1.5 border-b-2 pb-1.5 text-left text-[11.5px] font-medium transition-colors disabled:opacity-45 ${
                   step === 'details'
-                    ? 'border-[#C5A049] text-[#1C1917]'
+                    ? 'border-[#D4AF37] text-[#1C1917]'
                     : 'border-transparent text-stone-400 hover:text-stone-700'
                 }`}
               >
                 <span className="font-mono text-[10px]">02</span>
-                <span>Livraison &amp; WhatsApp</span>
+                <span>Acheter</span>
               </button>
             </div>
           )}
@@ -269,7 +269,7 @@ export default function CartDrawer({
         ) : step === 'bag' ? (
           /* Step 1: Spacious pure-white item review */
           <>
-            <div className="flex-1 divide-y divide-[#F0EDE6] overflow-y-auto px-6">
+            <div className="flex-1 divide-y divide-[#F0EDE6] overflow-y-auto px-5">
               {items.map(({ product, quantity }) => {
                 const imageUrl = getProductImageUrl(product)
                 const showImage = Boolean(imageUrl && !failedImages[product.id])
@@ -280,11 +280,11 @@ export default function CartDrawer({
                 return (
                   <article
                     key={product.id}
-                    className={`flex gap-4 py-5 transition-[opacity,transform] duration-150 ${
+                    className={`flex gap-3 py-3.5 transition-[opacity,transform] duration-150 ${
                       isRemoving ? 'pointer-events-none translate-x-4 opacity-0' : ''
                     }`}
                   >
-                    <div className="flex size-[72px] shrink-0 items-center justify-center rounded-[12px] border border-[#EAE7DF] bg-white p-1.5">
+                    <div className="flex size-[60px] shrink-0 items-center justify-center rounded-[10px] bg-[#FAF9F6] p-1.5">
                       {showImage ? (
                         <img
                           src={imageUrl}
@@ -387,24 +387,18 @@ export default function CartDrawer({
               })}
             </div>
 
-            <footer className="shrink-0 border-t border-[#EAE7DF] bg-[#FCFCFB] px-6 py-5">
+            <footer className="shrink-0 border-t border-[#EAE7DF] bg-[#FCFCFB] px-5 py-4">
               {!hasMissingPrice && subtotal > 0 ? (
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs text-stone-500">
                     <span>Sous-total ({totalCount} article{totalCount > 1 ? 's' : ''})</span>
                     <span className="font-mono tabular-nums text-stone-700">
                       {subtotal.toLocaleString('fr-FR')} FCFA
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-stone-500">
-                    <span>Livraison</span>
-                    <span>À convenir avec le vendeur</span>
-                  </div>
-                  <div className="flex items-baseline justify-between border-t border-[#EAE7DF] pt-2.5">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-stone-600">
-                      Total estimé
-                    </span>
-                    <span className="font-mono text-lg font-bold tabular-nums text-[#1C1917]">
+                  <div className="flex items-baseline justify-between border-t border-[#EAE7DF] pt-2">
+                    <span className="text-xs font-semibold text-stone-700">Total estimé</span>
+                    <span className="font-mono text-[17px] font-bold tabular-nums text-[#1C1917]">
                       {subtotal.toLocaleString('fr-FR')} FCFA
                     </span>
                   </div>
@@ -419,9 +413,9 @@ export default function CartDrawer({
                 type="button"
                 disabled={hasMissingPrice}
                 onClick={() => setStep('details')}
-                className="btn-gold-bright mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide disabled:opacity-50"
+                className="btn-gold-bright mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide"
               >
-                <span>Finaliser la commande</span>
+                <span>Acheter</span>
                 <ArrowRight size={15} />
               </button>
             </footer>
@@ -562,19 +556,19 @@ export default function CartDrawer({
               )}
             </div>
 
-            <footer className="shrink-0 border-t border-[#EAE7DF] bg-[#FCFCFB] px-6 py-5">
+            <footer className="shrink-0 border-t border-[#EAE7DF] bg-[#FCFCFB] px-5 py-4">
               <button
                 type="submit"
                 disabled={isSubmitting || hasMissingPrice}
-                className="btn-gold-bright flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-xs font-semibold tracking-wide disabled:opacity-55"
+                className="btn-wa-priority flex h-11 w-full items-center justify-center gap-2 rounded-[10px] text-[13px] font-semibold tracking-tight"
               >
-                <MessageCircle size={16} />
+                <MessageCircle size={17} />
                 <span>
-                  {isSubmitting ? 'Enregistrement…' : 'Valider et commander sur WhatsApp'}
+                  {isSubmitting ? 'Enregistrement…' : 'Acheter'}
                 </span>
               </button>
-              <p className="mt-2.5 text-center text-[11px] text-stone-400">
-                La commande est enregistrée avant l’ouverture de WhatsApp.
+              <p className="mt-2 text-center text-[11px] text-stone-400">
+                Votre commande est enregistrée avant redirection.
               </p>
             </footer>
           </form>

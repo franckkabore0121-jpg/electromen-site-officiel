@@ -126,6 +126,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(() => !initialCatalogRef.current)
   const [catalogError, setCatalogError] = useState<string | null>(null)
   const [catalogRetryKey, setCatalogRetryKey] = useState(0)
+  const [publicRetryKey, setPublicRetryKey] = useState(0)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('Toutes')
   const [activeFlag, setActiveFlag] = useState<ProductFlag>('all')
@@ -153,11 +154,11 @@ export default function App() {
   const [isAcademySettingsLoading, setIsAcademySettingsLoading] = useState(Boolean(supabase))
   const [hasActiveSupabaseOperation, setHasActiveSupabaseOperation] = useState(false)
 
+  // Afficher le bouton « Investir » dès qu’une opération active est présente (Supabase, API ou site_settings).
   const investmentsOpen = Boolean(
     hasActiveSupabaseOperation ||
       areInvestmentsAvailable(operations) ||
-      (siteSettings?.investmentsOpen === true &&
-        (!operations || operations.offers.length === 0)),
+      siteSettings?.investmentsOpen === true,
   )
 
   const handleInvestorClick = useCallback(() => {
@@ -355,7 +356,7 @@ export default function App() {
         })
       }
     }
-  }, [])
+  }, [publicRetryKey])
 
   useEffect(() => {
     const client = supabase
@@ -532,19 +533,19 @@ export default function App() {
   }
 
   const updateCartQuantity = (productId: string, quantity: number) => {
-    const product = catalog.products.find((item) => item.id === productId)
     if (quantity <= 0) {
       removeFromCart(productId)
       return
     }
-    if (!product) return
 
     setCartItems((items) => {
-      const nextItems = items.map((item) =>
-        item.product.id === productId
-          ? { ...item, quantity: Math.min(quantity, product.stock) }
-          : item,
-      )
+      const catalogProduct = catalog.products.find((item) => item.id === productId)
+      const nextItems = items.map((item) => {
+        if (item.product.id !== productId) return item
+        const source = catalogProduct ?? item.product
+        const maxStock = source.stock > 0 ? source.stock : quantity
+        return { ...item, product: source, quantity: Math.min(quantity, maxStock) }
+      })
       persistCart(nextItems)
       return nextItems
     })
@@ -589,6 +590,7 @@ export default function App() {
         cartCount={cartCount}
         investmentsOpen={investmentsOpen}
         investorUrl={APP_INVEST_URL}
+        latestApkUrl={siteSettings?.latestApkUrl ?? null}
         onInvestorClick={handleInvestorClick}
         onSearchChange={setSearch}
         onCartClick={() => setIsCartOpen(true)}
@@ -602,6 +604,11 @@ export default function App() {
           onNavigate={navigateTo}
           onInspectProduct={setSelectedProduct}
           onAddToCart={addToCart}
+          onRefresh={() => {
+            setCatalogRetryKey((current) => current + 1)
+            setPublicRetryKey((current) => current + 1)
+            void refreshOperations()
+          }}
           onSelectCategory={(category) => {
             const matchingCategory = catalog.products.find(
               (product) =>
@@ -646,8 +653,8 @@ export default function App() {
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Rechercher un produit, une boutique..."
-                className="h-10 w-full rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D9BE77] focus:bg-white focus:ring-2 focus:ring-[#D9BE77]/20"
+                placeholder="Rechercher un produit, une boutique…"
+                className="h-10 w-full rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-[13px] text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#F3D06B]/30"
               />
             </label>
 
