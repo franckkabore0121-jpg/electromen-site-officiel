@@ -583,12 +583,27 @@ export async function fetchInvestmentAxes(): Promise<InvestmentAxis[]> {
   return readRows(data, isInvestmentAxis, 'investment_axes')
 }
 
+function validateSafeHttpUrl(raw: string | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed || BLOCKED_MEDIA_SCHEME.test(trimmed)) return null
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    if (!parsed.hostname.includes('.')) return null
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
+
 export async function fetchSiteSettings(): Promise<SiteSettings | null> {
   if (!supabase) return null
 
   const { data, error } = await supabase
     .from('site_settings')
-    .select('investments_open, investor_deep_link, latest_apk_url, updated_at')
+    .select('*')
     .eq('id', 'global')
     .maybeSingle()
 
@@ -614,6 +629,38 @@ export async function fetchSiteSettings(): Promise<SiteSettings | null> {
       typeof data.latest_apk_url === 'string' && data.latest_apk_url.trim()
         ? data.latest_apk_url.trim()
         : null,
+    youtubeUrl: validateSafeHttpUrl(
+      pickStringValue(data, 'youtube_url', 'youtubeUrl', 'youtube'),
+    ),
+    facebookUrl: validateSafeHttpUrl(
+      pickStringValue(data, 'facebook_url', 'facebookUrl', 'facebook'),
+    ),
+    tiktokUrl: validateSafeHttpUrl(
+      pickStringValue(data, 'tiktok_url', 'tiktokUrl', 'tiktok'),
+    ),
+    contactWhatsapp: pickStringValue(
+      data,
+      'contact_whatsapp',
+      'contactWhatsapp',
+      'whatsapp',
+      'whatsapp_number',
+      'phone',
+      'contact_phone',
+    ),
+    contactLocation: pickStringValue(
+      data,
+      'contact_location',
+      'contactLocation',
+      'location',
+      'address',
+    ),
+    contactHours: pickStringValue(
+      data,
+      'contact_hours',
+      'contactHours',
+      'opening_hours',
+      'hours',
+    ),
     updatedAt: typeof data.updated_at === 'string' ? data.updated_at : null,
   }
 }

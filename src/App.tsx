@@ -3,6 +3,7 @@ import CartDrawer from './components/CartDrawer'
 import FloatingCatalogBar from './components/FloatingCatalogBar'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
+import InfoSection from './components/InfoSection'
 import OfflineBanner from './components/OfflineBanner'
 import ProductCard from './components/ProductCard'
 import ProductCarousel from './components/ProductCarousel'
@@ -931,6 +932,7 @@ export default function App() {
           )}
         </section>
       </main>
+      <InfoSection siteSettings={siteSettings} stores={stores} />
       </>
       )}
       {selectedProduct && (

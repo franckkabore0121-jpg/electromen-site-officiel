@@ -63,5 +63,11 @@ export interface SiteSettings {
   investmentsOpen: boolean
   investorDeepLink: string
   latestApkUrl: string | null
+  youtubeUrl?: string | null
+  facebookUrl?: string | null
+  tiktokUrl?: string | null
+  contactWhatsapp?: string | null
+  contactLocation?: string | null
+  contactHours?: string | null
   updatedAt: string | null
 }
