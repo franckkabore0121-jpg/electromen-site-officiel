@@ -8,11 +8,13 @@ import {
   MessageCircle,
   Package,
   RefreshCw,
+  Search,
   Store as StoreIcon,
   SunMedium,
+  X,
   Zap,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import ProductCard from '../components/ProductCard'
 import ProductGridSkeleton from '../components/ProductCardSkeleton'
 import { resolveRegionalInfo } from '../lib/countries'
@@ -247,6 +249,8 @@ interface BoutiquesPageProps {
   stores: Store[]
   products: Product[]
   isLoading: boolean
+  initialBoutiqueKey?: string | null
+  onInitialBoutiqueConsumed?: () => void
   onNavigate: (page: StorefrontPage) => void
   onSelectCategory: (category: string) => void
   onInspectProduct: (product: Product) => void
@@ -258,6 +262,8 @@ export default function BoutiquesPage({
   stores,
   products,
   isLoading,
+  initialBoutiqueKey,
+  onInitialBoutiqueConsumed,
   onNavigate,
   onSelectCategory,
   onInspectProduct,
@@ -266,9 +272,24 @@ export default function BoutiquesPage({
 }: BoutiquesPageProps) {
   const [activeBoutiqueId, setActiveBoutiqueId] = useState<string | null>(null)
   const [activeGroup, setActiveGroup] = useState<string>('Tout')
+  const [boutiqueSearch, setBoutiqueSearch] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
 
   const boutiques = useMemo(() => buildDynamicBoutiques(stores), [stores])
+
+  useEffect(() => {
+    if (!initialBoutiqueKey) return
+    const key = normalizeText(initialBoutiqueKey)
+    const match = boutiques.find((b) =>
+      normalizeText(`${b.categoryKey} ${b.shortTitle} ${b.id}`).includes(key),
+    )
+    if (match) {
+      setActiveBoutiqueId(match.id)
+      setActiveGroup('Tout')
+      setBoutiqueSearch('')
+    }
+    onInitialBoutiqueConsumed?.()
+  }, [boutiques, initialBoutiqueKey, onInitialBoutiqueConsumed])
 
   const activeBoutique = useMemo(
     () => boutiques.find((b) => b.id === activeBoutiqueId) ?? null,
@@ -322,24 +343,27 @@ export default function BoutiquesPage({
   }, [activeBoutique, boutiqueProducts])
 
   const displayedProducts = useMemo(() => {
-    if (activeGroup === 'Tout') return boutiqueProducts
-    const target = normalizeText(activeGroup)
+    const groupTarget = activeGroup === 'Tout' ? '' : normalizeText(activeGroup)
+    const searchTarget = normalizeText(boutiqueSearch)
     return boutiqueProducts.filter((product) => {
       const hay = normalizeText(
-        `${product.subGroup ?? ''} ${product.subGroupLabel ?? ''} ${product.domain} ${product.name} ${product.description}`,
+        `${product.name} ${product.brand ?? ''} ${product.ref} ${product.category} ${product.categoryLabel} ${product.subGroup ?? ''} ${product.subGroupLabel ?? ''} ${product.domain} ${product.description} ${product.specs.map((spec) => `${spec.key} ${spec.value}`).join(' ')}`,
       )
-      return hay.includes(target)
+      if (groupTarget && !hay.includes(groupTarget)) return false
+      if (searchTarget && !hay.includes(searchTarget)) return false
+      return true
     })
-  }, [activeGroup, boutiqueProducts])
+  }, [activeGroup, boutiqueProducts, boutiqueSearch])
 
   const openBoutique = (boutiqueId: string) => {
     setActiveBoutiqueId(boutiqueId)
     setActiveGroup('Tout')
+    setBoutiqueSearch('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6 sm:pt-10 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 sm:pt-10 lg:px-8">
       {!activeBoutique ? (
         <>
           {/* Reference header mirroring screenshot: Store icon + LES BOUTIQUES + Actualiser + count */}
@@ -457,6 +481,7 @@ export default function BoutiquesPage({
               onClick={() => {
                 setActiveBoutiqueId(null)
                 setActiveGroup('Tout')
+                setBoutiqueSearch('')
               }}
               className="inline-flex items-center gap-2 text-sm font-medium text-stone-600 transition-colors hover:text-[#7A6126]"
             >
@@ -522,7 +547,38 @@ export default function BoutiquesPage({
             </button>
           </div>
 
-          <div className="my-5 flex items-center justify-between gap-3">
+          <div className="my-5 flex flex-col gap-3 rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="relative flex-1">
+              <span className="sr-only">Rechercher dans {activeBoutique.shortTitle}</span>
+              <Search
+                size={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8F671E]"
+              />
+              <input
+                type="search"
+                value={boutiqueSearch}
+                onChange={(event) => setBoutiqueSearch(event.target.value)}
+                placeholder={`Rechercher dans ${activeBoutique.shortTitle} (nom, mot-clé, catégorie)…`}
+                className="h-10 w-full rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-9 text-[13px] text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#F3D06B]/30"
+              />
+              {boutiqueSearch && (
+                <button
+                  type="button"
+                  onClick={() => setBoutiqueSearch('')}
+                  aria-label="Effacer la recherche de la boutique"
+                  className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-stone-400 transition hover:bg-[#FCF9F0] hover:text-[#1C1917]"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </label>
+
+            <span className="shrink-0 font-mono text-xs tabular-nums text-stone-500">
+              {displayedProducts.length} article{displayedProducts.length > 1 ? 's' : ''}
+            </span>
+          </div>
+
+          <div className="mb-5 flex items-center justify-between gap-3">
             <div
               className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1"
               role="tablist"
@@ -588,11 +644,16 @@ export default function BoutiquesPage({
             <div className="rounded-[16px] border border-dashed border-[#EAE7DF] bg-white px-6 py-14 text-center">
               <Package size={28} className="mx-auto text-[#C8962E]" />
               <p className="mt-2 text-sm font-semibold text-[#1C1917]">
-                Aucun composant ou produit dans ce groupe pour le moment.
+                {boutiqueSearch.trim()
+                  ? `Aucun produit trouvé pour « ${boutiqueSearch.trim()} » dans ${activeBoutique.shortTitle}.`
+                  : 'Aucun composant ou produit dans ce groupe pour le moment.'}
               </p>
               <button
                 type="button"
-                onClick={() => setActiveGroup('Tout')}
+                onClick={() => {
+                  setActiveGroup('Tout')
+                  setBoutiqueSearch('')
+                }}
                 className="btn-gold-bright mt-4 inline-flex h-9 items-center rounded-[10px] px-4 text-xs font-semibold"
               >
                 Afficher tout
@@ -600,7 +661,7 @@ export default function BoutiquesPage({
             </div>
           ) : (
             <div
-              key={`${activeBoutique.id}-${activeGroup}-${viewMode}`}
+              key={`${activeBoutique.id}-${activeGroup}-${boutiqueSearch}-${viewMode}`}
               className={
                 viewMode === 'list'
                   ? 'flex flex-col gap-3'

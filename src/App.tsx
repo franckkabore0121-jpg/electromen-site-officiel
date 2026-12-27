@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutGrid, List, Search, Store } from 'lucide-react'
 import CartDrawer from './components/CartDrawer'
+import FloatingCatalogBar from './components/FloatingCatalogBar'
 import Header from './components/Header'
 import HeroShowcase from './components/HeroShowcase'
 import OfflineBanner from './components/OfflineBanner'
 import ProductCard from './components/ProductCard'
+import ProductCarousel from './components/ProductCarousel'
 import ProductGridSkeleton from './components/ProductCardSkeleton'
 import ProductModal from './components/ProductModal'
 import SiteFooter from './components/SiteFooter'
@@ -47,7 +48,29 @@ import type {
 } from './types/publicSpaces'
 
 const cartStorageKey = 'electromen-cart-v1'
-type ProductFlag = 'all' | 'premium' | 'promo' | 'new'
+const recentlyViewedStorageKey = 'electromen-recently-viewed-v1'
+type ProductFlag = 'all' | 'new' | 'models' | 'promo' | 'premium' | 'instock'
+
+function readRecentlyViewedIds(): string[] {
+  try {
+    const raw = localStorage.getItem(recentlyViewedStorageKey)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string').slice(0, 12)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function persistRecentlyViewedIds(ids: string[]) {
+  try {
+    localStorage.setItem(recentlyViewedStorageKey, JSON.stringify(ids.slice(0, 12)))
+  } catch {
+    // Ignore private-browsing storage errors.
+  }
+}
 
 function isCartItem(value: unknown): value is CartItem {
   if (!value || typeof value !== 'object') return false
@@ -132,8 +155,10 @@ export default function App() {
   const [activeFlag, setActiveFlag] = useState<ProductFlag>('all')
   const [cartItems, setCartItems] = useState<CartItem[]>(readSavedCart)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(readRecentlyViewedIds)
   const [isCartOpen, setIsCartOpen] = useState(false)
   const [currentPage, setCurrentPage] = useState<StorefrontPage>(getPageFromHash)
+  const [pendingBoutiqueKey, setPendingBoutiqueKey] = useState<string | null>(null)
   const [stores, setStores] = useState<StoreSection[]>(() =>
     initialSpacesRef.current?.stores.length ? initialSpacesRef.current.stores : fallbackStores,
   )
@@ -149,7 +174,6 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(
     () => initialSpacesRef.current?.siteSettings ?? null,
   )
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [academySettings, setAcademySettings] = useState<AcademySettings | null>(null)
   const [isAcademySettingsLoading, setIsAcademySettingsLoading] = useState(Boolean(supabase))
   const [hasActiveSupabaseOperation, setHasActiveSupabaseOperation] = useState(false)
@@ -463,14 +487,20 @@ export default function App() {
 
   const filteredProducts = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('fr')
-    return catalog.products.filter((product) => {
+    const base = catalog.products.filter((product) => {
       const matchesCategory =
         activeCategory === 'Toutes' || product.category === activeCategory
       const matchesFlag =
         activeFlag === 'all' ||
-        (activeFlag === 'promo' && (product.isPromo || product.isFlashSale)) ||
+        (activeFlag === 'promo' &&
+          (product.isPromo ||
+            product.isFlashSale ||
+            (product.oldPrice !== null && product.oldPrice > product.price))) ||
         (activeFlag === 'premium' && product.isPremium) ||
-        (activeFlag === 'new' && (product.isNew || product.isNewArrival))
+        (activeFlag === 'new' && (product.isNew || product.isNewArrival)) ||
+        (activeFlag === 'models' &&
+          (Boolean(product.ref) || product.specs.length > 0 || product.isFeaturedOnHome)) ||
+        (activeFlag === 'instock' && product.inStock && product.stock > 0)
       const matchesSearch =
         !normalizedSearch ||
         [
@@ -487,6 +517,8 @@ export default function App() {
         )
       return matchesCategory && matchesFlag && matchesSearch
     })
+
+    return base
   }, [activeCategory, activeFlag, catalog.products, search])
 
   const featuredProduct = useMemo(
@@ -494,6 +526,102 @@ export default function App() {
     [catalog.products],
   )
   const catalogSectionRef = useRef<HTMLElement | null>(null)
+
+  const handleInspectProduct = useCallback((product: Product) => {
+    setSelectedProduct(product)
+    setRecentlyViewedIds((current) => {
+      const next = [product.id, ...current.filter((id) => id !== product.id)].slice(0, 12)
+      persistRecentlyViewedIds(next)
+      return next
+    })
+  }, [])
+
+  const scrollToCatalog = useCallback(() => {
+    window.setTimeout(() => {
+      catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }, [])
+
+  const showcaseSections = useMemo(() => {
+    const all = catalog.products
+    if (all.length === 0) {
+      return {
+        newProducts: [] as Product[],
+        flagshipModels: [] as Product[],
+        discoverToday: [] as Product[],
+        bestDeals: [] as Product[],
+        proSelection: [] as Product[],
+        recentlyViewed: [] as Product[],
+        moreChoices: [] as Product[],
+      }
+    }
+
+    const byDateDesc = [...all].sort((a, b) => {
+      const timeA = Date.parse(b.updatedAt || b.createdAt || '') || 0
+      const timeB = Date.parse(a.updatedAt || a.createdAt || '') || 0
+      return timeA - timeB
+    })
+
+    const flaggedNew = all.filter((p) => p.isNew || p.isNewArrival)
+    const newProducts = (flaggedNew.length >= 4 ? flaggedNew : byDateDesc).slice(0, 16)
+
+    const flaggedModels = all.filter(
+      (p) => p.isPremium || p.isFeaturedOnHome || p.specs.length > 0,
+    )
+    const flagshipModels = (flaggedModels.length >= 4 ? flaggedModels : all).slice(0, 16)
+
+    const flaggedDiscover = all.filter((p) => p.inStock && p.stock > 0)
+    const discoverToday = (flaggedDiscover.length >= 4 ? flaggedDiscover : all)
+      .slice()
+      .reverse()
+      .slice(0, 16)
+
+    const flaggedDeals = all.filter(
+      (p) =>
+        p.isFlashSale ||
+        p.isPromo ||
+        (p.oldPrice !== null && p.oldPrice > p.price) ||
+        Boolean(p.flashSaleDiscountPercent && p.flashSaleDiscountPercent > 0),
+    )
+    const bestDeals = (
+      flaggedDeals.length >= 3
+        ? flaggedDeals
+        : [...all].filter((p) => p.price > 0).sort((a, b) => a.price - b.price)
+    ).slice(0, 16)
+
+    const proSelection = [...all]
+      .filter((p) => p.price > 0)
+      .sort((a, b) => b.price - a.price)
+      .slice(0, 16)
+
+    const productMap = new Map(all.map((p) => [p.id, p]))
+    const viewed = recentlyViewedIds
+      .map((id) => productMap.get(id))
+      .filter((item): item is Product => Boolean(item))
+    const viewedIds = new Set(viewed.map((p) => p.id))
+    const filler = all.filter((p) => !viewedIds.has(p.id))
+    const recentlyViewed = [...viewed, ...filler].slice(0, 16)
+
+    const usedIds = new Set([...newProducts, ...flagshipModels].slice(0, 10).map((p) => p.id))
+    const remaining = all.filter((p) => !usedIds.has(p.id))
+    const moreChoices = (remaining.length >= 4 ? remaining : all).slice(0, 20)
+
+    return {
+      newProducts,
+      flagshipModels,
+      discoverToday,
+      bestDeals,
+      proSelection,
+      recentlyViewed,
+      moreChoices,
+    }
+  }, [catalog.products, recentlyViewedIds])
+
+  const showHomeCarousels =
+    currentPage === 'accueil' &&
+    search.trim().length === 0 &&
+    activeFlag === 'all' &&
+    activeCategory === 'Toutes'
 
   const resetFilters = () => {
     setSearch('')
@@ -585,13 +713,11 @@ export default function App() {
       <Header
         currentPage={currentPage}
         onNavigate={navigateTo}
-        search={search}
-        searchResultCount={filteredProducts.length}
         cartCount={cartCount}
         investmentsOpen={investmentsOpen}
         investorUrl={APP_INVEST_URL}
+        mobileApkUrl={siteSettings?.latestApkUrl}
         onInvestorClick={handleInvestorClick}
-        onSearchChange={setSearch}
         onCartClick={() => setIsCartOpen(true)}
       />
 
@@ -600,8 +726,10 @@ export default function App() {
           stores={stores}
           products={catalog.products}
           isLoading={isPublicContentLoading || isLoading}
+          initialBoutiqueKey={pendingBoutiqueKey}
+          onInitialBoutiqueConsumed={() => setPendingBoutiqueKey(null)}
           onNavigate={navigateTo}
-          onInspectProduct={setSelectedProduct}
+          onInspectProduct={handleInspectProduct}
           onAddToCart={addToCart}
           onRefresh={() => {
             setCatalogRetryKey((current) => current + 1)
@@ -634,100 +762,120 @@ export default function App() {
           featuredProduct={featuredProduct}
           isLoading={isLoading}
           productCount={catalog.products.length}
-          onInspectProduct={setSelectedProduct}
+          onInspectProduct={handleInspectProduct}
           onExploreCatalog={() => {
             catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
           }}
         />
 
-        <section ref={catalogSectionRef} aria-label="Catalogue produits">
-          <div className="mb-4 flex flex-col gap-3 rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <label className="relative flex-1">
-              <span className="sr-only">Rechercher un produit ou une boutique</span>
-              <Search
-                size={16}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8F671E]"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Rechercher un produit, une boutique…"
-                className="h-10 w-full rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-[13px] text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#F3D06B]/30"
-              />
-            </label>
+        {showHomeCarousels && catalog.products.length > 0 && (
+          <div aria-label="Sélections ELECTRO-MEN">
+            <ProductCarousel
+              id="section-nouveautes"
+              title="Nouveautés"
+              subtitle="Les dernières références publiées dans nos trois boutiques"
+              products={showcaseSections.newProducts}
+              onAction={() => {
+                setActiveFlag('new')
+                setActiveCategory('Toutes')
+                scrollToCatalog()
+              }}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-label="Filtres rapides">
-              {(
-                [
-                  { id: 'all', label: 'Tous' },
-                  { id: 'premium', label: 'Premium' },
-                  { id: 'promo', label: 'Promos' },
-                  { id: 'new', label: 'Nouveautés' },
-                ] as const
-              ).map((filter) => {
-                const selected = activeFlag === filter.id
-                return (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => {
-                      setActiveFlag(filter.id)
-                      if (filter.id === 'all') setActiveCategory('Toutes')
-                    }}
-                    className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] px-3.5 text-xs font-semibold ${
-                      selected ? 'btn-gold-bright' : 'btn-gold-outline'
-                    }`}
-                  >
-                    {filter.label}
-                  </button>
-                )
-              })}
+            <ProductCarousel
+              id="section-modeles-phares"
+              title="Modèles phares"
+              subtitle="Modèles demandés et fiches détaillées"
+              products={showcaseSections.flagshipModels}
+              onAction={() => {
+                setActiveFlag('models')
+                setActiveCategory('Toutes')
+                scrollToCatalog()
+              }}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
 
-              <button
-                type="button"
-                onClick={() => navigateTo('boutiques')}
-                className="btn-gold-outline hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-xs font-semibold sm:inline-flex"
-              >
-                <Store size={14} className="text-[#B8841E]" />
-                <span>Boutiques</span>
-              </button>
+            <ProductCarousel
+              id="section-decouvrir"
+              title="À découvrir aujourd’hui"
+              subtitle="Sélection du jour disponible immédiatement à Ouagadougou"
+              products={showcaseSections.discoverToday}
+              onAction={() => {
+                setActiveFlag('instock')
+                setActiveCategory('Toutes')
+                scrollToCatalog()
+              }}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
 
-              <div
-                className="ml-0.5 inline-flex shrink-0 items-center rounded-[10px] border border-[#EAE7DF] bg-[#FCFCFB] p-0.5"
-                role="group"
-                aria-label="Mode d’affichage"
-              >
-                <button
-                  type="button"
-                  aria-pressed={viewMode === 'grid'}
-                  aria-label="Affichage en grille"
-                  onClick={() => setViewMode('grid')}
-                  className={`inline-flex size-8 items-center justify-center rounded-[8px] transition-colors ${
-                    viewMode === 'grid'
-                      ? 'bg-[#FAF2DC] text-[#1A1407]'
-                      : 'text-stone-400 hover:text-stone-700'
-                  }`}
-                >
-                  <LayoutGrid size={15} />
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={viewMode === 'list'}
-                  aria-label="Affichage en liste"
-                  onClick={() => setViewMode('list')}
-                  className={`inline-flex size-8 items-center justify-center rounded-[8px] transition-colors ${
-                    viewMode === 'list'
-                      ? 'bg-[#FAF2DC] text-[#1A1407]'
-                      : 'text-stone-400 hover:text-stone-700'
-                  }`}
-                >
-                  <List size={15} />
-                </button>
-              </div>
-            </div>
+            <ProductCarousel
+              id="section-bonnes-affaires"
+              title="Les bonnes affaires"
+              subtitle="Tarifs avantageux, promotions et composants accessibles"
+              products={showcaseSections.bestDeals}
+              onAction={() => {
+                setActiveFlag('promo')
+                setActiveCategory('Toutes')
+                scrollToCatalog()
+              }}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
+
+            <ProductCarousel
+              id="section-selection-pro"
+              title="Sélection pro"
+              subtitle="Matériel technique et équipements à forte valeur ajoutée"
+              products={showcaseSections.proSelection}
+              onAction={() => {
+                setActiveFlag('all')
+                setActiveCategory('Toutes')
+                scrollToCatalog()
+              }}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
+
+            <ProductCarousel
+              id="section-vus"
+              title="Tu as vu ça ?"
+              subtitle={
+                recentlyViewedIds.length > 0
+                  ? 'Reprenez vos dernières consultations et découvrez d’autres modèles'
+                  : 'Suggestions en continu à parcourir dès maintenant'
+              }
+              products={showcaseSections.recentlyViewed}
+              autoScroll
+              onAction={scrollToCatalog}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
+
+            <ProductCarousel
+              id="section-encore-plus"
+              title="Encore plus de choix"
+              subtitle="Informatique, électronique et électrotechnique en stock"
+              products={showcaseSections.moreChoices}
+              onAction={scrollToCatalog}
+              onDetails={handleInspectProduct}
+              onAdd={addToCart}
+            />
+          </div>
+        )}
+
+        <section ref={catalogSectionRef} aria-label="Catalogue complet" className="scroll-mt-24">
+          <div className="mb-4 flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-4 w-[3px] shrink-0 rounded-full bg-gradient-to-b from-[#F3D06B] to-[#D4AF37]"
+            />
+            <h2 className="text-lg font-bold tracking-tight text-[#1C1917] sm:text-xl">
+              Catalogue complet
+            </h2>
           </div>
 
           {catalogError && !isLoading && (
@@ -747,20 +895,15 @@ export default function App() {
             <ProductGridSkeleton count={8} />
           ) : filteredProducts.length > 0 ? (
             <div
-              key={`${activeFlag}-${activeCategory}-${viewMode}`}
-              className={
-                viewMode === 'list'
-                  ? 'flex flex-col gap-3'
-                  : 'grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4'
-              }
+              key={`${activeFlag}-${activeCategory}`}
+              className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4"
             >
               {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
                   product={product}
                   index={index}
-                  viewMode={viewMode}
-                  onDetails={setSelectedProduct}
+                  onDetails={handleInspectProduct}
                   onAdd={addToCart}
                 />
               ))}
@@ -808,6 +951,28 @@ export default function App() {
           onRemove={removeFromCart}
         />
       )}
+      <FloatingCatalogBar
+        currentPage={currentPage}
+        categories={catalog.categories}
+        products={catalog.products}
+        activeCategory={activeCategory}
+        onSelectProducts={() => {
+          navigateTo('accueil')
+          scrollToCatalog()
+        }}
+        onSelectCategory={(slug) => {
+          setActiveCategory(slug)
+          setActiveFlag('all')
+          setSearch('')
+          navigateTo('accueil')
+          scrollToCatalog()
+        }}
+        onInspectProduct={handleInspectProduct}
+        onOpenBoutique={(domain) => {
+          setPendingBoutiqueKey(domain)
+          navigateTo('boutiques')
+        }}
+      />
       <OfflineBanner />
       <SiteFooter onNavigate={navigateTo} />
     </div>

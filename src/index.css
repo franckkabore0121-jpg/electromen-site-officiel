@@ -33,6 +33,10 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior-x: none;
 }
 
 body {
@@ -41,6 +45,18 @@ body {
   margin: 0;
   background: #fcfcfb;
   color: #1c1917;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior-x: none;
+}
+
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 button,
@@ -73,6 +89,142 @@ select {
 .catalog-reveal-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Carrousels horizontaux fluides sans barre de défilement visible */
+.em-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.em-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Défilement continu fluide (marquee) avec pause au survol / toucher */
+@keyframes em-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.em-marquee-track {
+  animation: em-marquee-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+.em-marquee-track-slow {
+  animation: em-marquee-scroll 46s linear infinite;
+  will-change: transform;
+}
+
+.em-marquee:hover .em-marquee-track,
+.em-marquee:active .em-marquee-track,
+.em-marquee:focus-within .em-marquee-track,
+.em-marquee:hover .em-marquee-track-slow,
+.em-marquee:active .em-marquee-track-slow,
+.em-marquee:focus-within .em-marquee-track-slow {
+  animation-play-state: paused;
+}
+
+/* Apparition progressive dynamique des cartes produits au défilement (profondeur, léger rebond maîtrisé, sans zoom écran) */
+@keyframes em-product-arrival {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.94);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.em-product-reveal {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0) scale(0.94);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.em-product-reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  animation: em-product-arrival 580ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.em-product-card-interactive:hover {
+  transform: translate3d(0, -4px, 0) scale(1.012);
+  border-color: #d4af37;
+  box-shadow:
+    0 18px 36px -18px rgba(176, 134, 34, 0.34),
+    0 4px 12px -6px rgba(28, 25, 23, 0.08);
+}
+
+.em-product-card-interactive:active {
+  transform: translate3d(0, -1px, 0) scale(0.985);
+  transition-duration: 120ms;
+}
+
+/* Mini-cartes compacts dans la vue Catégories */
+.em-mini-product {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1.18, 0.36, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.em-mini-product:hover {
+  transform: translate3d(0, -1.5px, 0);
+  border-color: #d4af37;
+  background-color: #fffdf7;
+  box-shadow: 0 6px 14px -10px rgba(176, 134, 34, 0.35);
+}
+
+.em-mini-product:active {
+  transform: scale(0.975);
+}
+
+/* Barre flottante "Produits / Catégories" en verre dépoli ultra-transparent et brillant */
+.em-glass-bar {
+  position: fixed;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  backdrop-filter: blur(22px) saturate(185%) brightness(1.12);
+  -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.12);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 0 0 1px rgba(234, 231, 223, 0.45),
+    0 16px 40px -12px rgba(28, 25, 23, 0.24),
+    inset 0 1px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.38);
+}
+
+.em-glass-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 10% auto 10%;
+  height: 44%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
 }
 
 @layer components {
@@ -657,7 +809,13 @@ select {
   .academy-empty-glow,
   .academy-hero-float,
   .academy-hero-breath,
-  .em-skeleton {
+  .em-skeleton,
+  .em-product-reveal,
+  .em-product-reveal-visible,
+  .em-product-card-interactive,
+  .em-mini-product,
+  .em-marquee-track,
+  .em-marquee-track-slow {
     opacity: 1;
     transform: none;
     transition: none;

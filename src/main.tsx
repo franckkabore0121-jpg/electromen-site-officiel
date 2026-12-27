@@ -5,11 +5,37 @@ import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (event) => {
+  const preventZoom = (event: Event) => {
     event.preventDefault()
-    ;(window as Window & { __electromenDeferredPrompt?: Event | null }).__electromenDeferredPrompt =
-      event
-  })
+  }
+
+  // Block Safari/iOS pinch gestures and multi-touch zoom across touch devices.
+  document.addEventListener('gesturestart', preventZoom, { passive: false })
+  document.addEventListener('gesturechange', preventZoom, { passive: false })
+  document.addEventListener('gestureend', preventZoom, { passive: false })
+  document.addEventListener(
+    'touchmove',
+    (event: TouchEvent) => {
+      if (event.touches.length > 1) event.preventDefault()
+    },
+    { passive: false },
+  )
+
+  let lastTouchEnd = 0
+  document.addEventListener(
+    'touchend',
+    (event: TouchEvent) => {
+      const now = Date.now()
+      if (now - lastTouchEnd <= 280) {
+        const target = event.target as HTMLElement | null
+        if (!target?.closest('button, a, input, select, textarea, [role="button"]')) {
+          event.preventDefault()
+        }
+      }
+      lastTouchEnd = now
+    },
+    { passive: false },
+  )
 
   if ('serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller)

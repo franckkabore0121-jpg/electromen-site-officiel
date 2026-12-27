@@ -1,5 +1,5 @@
 import { Cpu, Laptop, Package, Zap } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { resolveCountryInfo } from '../lib/countries'
 import { getProductImageCandidates } from '../lib/media'
 import type { Product } from '../types/product'
@@ -10,6 +10,7 @@ interface ProductCardProps {
   index?: number
   viewMode?: 'grid' | 'list'
   whatsappNumber?: string
+  revealImmediate?: boolean
   onDetails: (product: Product) => void
   onAdd: (product: Product, quantity?: number) => void
 }
@@ -30,10 +31,36 @@ export default function ProductCard({
   index = 0,
   viewMode = 'grid',
   whatsappNumber,
+  revealImmediate = false,
   onDetails,
   onAdd,
 }: ProductCardProps) {
+  const cardRef = useRef<HTMLElement>(null)
   const [candidateIndex, setCandidateIndex] = useState(0)
+  const [isVisible, setIsVisible] = useState(revealImmediate || index < 4)
+
+  useEffect(() => {
+    if (isVisible) return
+    const node = cardRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setIsVisible(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '0px 0px 64px 0px', threshold: 0.05 },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [isVisible])
+
+  const revealDelayMs = Math.min((index % 4) * 55, 165)
+  const revealClass = `em-product-reveal ${isVisible ? 'em-product-reveal-visible' : ''}`
 
   const imageCandidates = getProductImageCandidates(product)
   const imageUrl = imageCandidates[candidateIndex] ?? ''
@@ -66,13 +93,22 @@ export default function ProductCard({
         ? Cpu
         : Package
 
-  const topTag = product.isFlashSale
-    ? { label: 'Flash', className: 'text-[#8A6510]' }
-    : product.isPromo
-      ? { label: 'Promo', className: 'text-rose-700' }
-      : product.isPremium
-        ? { label: 'Premium', className: 'text-[#7A6126]' }
+  const discountPercent =
+    product.oldPrice !== null && product.oldPrice > product.price && product.price > 0
+      ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
+      : product.flashSaleDiscountPercent && product.flashSaleDiscountPercent > 0
+        ? Math.round(product.flashSaleDiscountPercent)
         : null
+
+  const topTag = product.isPremium
+    ? { label: 'Premium', className: 'text-[#7A6126]' }
+    : product.isFlashSale
+      ? { label: discountPercent ? `-${discountPercent}%` : 'Flash', className: 'text-[#8A6510]' }
+      : discountPercent
+        ? { label: `-${discountPercent}%`, className: 'text-rose-700' }
+        : product.isPromo
+          ? { label: 'Promo', className: 'text-rose-700' }
+          : null
 
   const availabilityText = !isAvailable
     ? { label: 'Sur commande', className: 'text-amber-700' }
@@ -83,7 +119,9 @@ export default function ProductCard({
   if (viewMode === 'list') {
     return (
       <article
-        className={`em-card-shimmer group relative flex items-center gap-3 overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 text-[#1C1917] shadow-[0_6px_20px_-16px_rgba(28,25,23,0.16)] transition-[border-color,box-shadow] duration-200 hover:border-[#D4AF37] hover:shadow-[0_12px_28px_-16px_rgba(176,134,34,0.28)] sm:gap-4 sm:p-3.5 ${
+        ref={cardRef}
+        style={{ animationDelay: isVisible ? `${revealDelayMs}ms` : '0ms' }}
+        className={`em-card-shimmer em-product-card-interactive group relative flex items-center gap-3 overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 text-[#1C1917] shadow-[0_6px_22px_-16px_rgba(28,25,23,0.16)] sm:gap-4 sm:p-3.5 ${revealClass} ${
           isPriority ? '' : 'em-cv-card'
         }`}
       >
@@ -167,7 +205,9 @@ export default function ProductCard({
 
   return (
     <article
-      className={`em-card-shimmer group relative flex h-full flex-col overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 text-[#1C1917] shadow-[0_6px_22px_-18px_rgba(28,25,23,0.18)] transition-[border-color,box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-[#D4AF37] hover:shadow-[0_14px_30px_-16px_rgba(176,134,34,0.28)] sm:p-3 ${
+      ref={cardRef}
+      style={{ animationDelay: isVisible ? `${revealDelayMs}ms` : '0ms' }}
+      className={`em-card-shimmer em-product-card-interactive group relative flex h-full flex-col overflow-hidden rounded-[16px] border border-[var(--em-border-pearl)] bg-white p-2.5 text-[#1C1917] shadow-[0_8px_24px_-18px_rgba(28,25,23,0.18)] sm:p-3 ${revealClass} ${
         isPriority ? '' : 'em-cv-card'
       }`}
     >
@@ -213,7 +253,7 @@ export default function ProductCard({
               fetchPriority={isPriority ? 'high' : 'auto'}
               referrerPolicy="no-referrer"
               onError={handleImageError}
-              className="relative z-[1] h-[85%] w-full select-none object-contain transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+              className="relative z-[1] h-[85%] w-full select-none object-contain transition-transform duration-300 ease-[cubic-bezier(0.22,1.18,0.36,1)] group-hover:-translate-y-0.5 group-hover:scale-[1.07]"
             />
             <div aria-hidden="true" className="em-mirror-slice relative h-[15%] w-full overflow-hidden">
               <img
@@ -259,6 +299,14 @@ export default function ProductCard({
           {product.name}
         </button>
 
+        {(product.ref || product.specs[0]?.value) && (
+          <p className="mt-0.5 truncate font-mono text-[10px] text-stone-400">
+            {product.specs[0]?.key && product.specs[0]?.value
+              ? `${product.specs[0].key}: ${product.specs[0].value}`
+              : `Réf. ${product.ref}`}
+          </p>
+        )}
+
         <div className="mt-auto pt-2.5">
           <div className="flex items-baseline justify-between gap-2 border-t border-[#F0EDE6] pt-2">
             <p className="font-mono text-[13.5px] font-semibold leading-none tabular-nums text-[#1A1407] sm:text-[15px]">
@@ -267,7 +315,7 @@ export default function ProductCard({
                 : 'Sur devis'}
             </p>
             {product.oldPrice !== null && product.oldPrice > product.price && (
-              <span className="hidden font-mono text-[10.5px] tabular-nums text-stone-400 line-through sm:inline">
+              <span className="shrink-0 font-mono text-[10px] tabular-nums text-stone-400 line-through sm:text-[10.5px]">
                 {product.oldPrice.toLocaleString('fr-FR')}
               </span>
             )}

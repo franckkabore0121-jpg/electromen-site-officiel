@@ -19,8 +19,18 @@ function validateHttpUrl(value?: string): string | null {
   }
 }
 
+const rawApkDownloadUrl = (
+  import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined
+)?.trim();
+
 /**
- * URL de l'application PWA ELECTRO-MEN.
+ * URL directe de téléchargement de l'application mobile (APK / Release).
+ * Aucun repli vers le site web si absente ou invalide.
+ */
+export const APK_DOWNLOAD_URL = validateHttpUrl(rawApkDownloadUrl);
+
+/**
+ * URL de l'application web ELECTRO-MEN (utilisée pour résoudre les médias /uploads/).
  */
 export const MOBILE_INSTALL_APP_URL =
   validateHttpUrl(rawMobileAppUrl) ?? 'https://electro-men-six.vercel.app';
