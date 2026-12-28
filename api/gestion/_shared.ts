@@ -15,9 +15,16 @@ export interface ApiResponse extends ServerResponse {
 export interface GestionPermissions {
   view_investments: boolean
   confirm_investments: boolean
+  view_investors: boolean
   view_orders: boolean
   manage_orders: boolean
   view_payments: boolean
+  confirm_training_payments: boolean
+  confirm_client_payments: boolean
+  confirm_investor_payments: boolean
+  manage_dividends: boolean
+  /** Strictement false par défaut : seul l'admin principal peut l'autoriser explicitement. */
+  manage_products: boolean
 }
 
 export type PermissionKey = keyof GestionPermissions
@@ -25,17 +32,29 @@ export type PermissionKey = keyof GestionPermissions
 export const PERMISSION_KEYS: readonly PermissionKey[] = [
   'view_investments',
   'confirm_investments',
+  'view_investors',
   'view_orders',
   'manage_orders',
   'view_payments',
+  'confirm_training_payments',
+  'confirm_client_payments',
+  'confirm_investor_payments',
+  'manage_dividends',
+  'manage_products',
 ]
 
 export const DEFAULT_GESTION_PERMISSIONS: GestionPermissions = {
   view_investments: true,
   confirm_investments: true,
+  view_investors: true,
   view_orders: true,
   manage_orders: true,
   view_payments: true,
+  confirm_training_payments: true,
+  confirm_client_payments: true,
+  confirm_investor_payments: true,
+  manage_dividends: true,
+  manage_products: false,
 }
 
 export const AVAILABLE_EXTRA_ROLES = [
@@ -43,6 +62,9 @@ export const AVAILABLE_EXTRA_ROLES = [
   'stock_manager',
   'academy_editor',
   'finance_auditor',
+  'investor_manager',
+  'training_manager',
+  'dividend_manager',
 ] as const
 
 export const INVESTMENT_TABLES_ALLOWLIST = [
@@ -53,6 +75,54 @@ export const INVESTMENT_TABLES_ALLOWLIST = [
 ] as const
 
 export type AllowedInvestmentTable = (typeof INVESTMENT_TABLES_ALLOWLIST)[number]
+
+export const PAYMENT_TABLES_ALLOWLIST = [
+  'orders',
+  'payments',
+  'client_payments',
+  'training_payments',
+  'formation_payments',
+  'investments',
+  'investment_operations',
+  'share_subscriptions',
+  'fund_requests',
+  'dividend_distributions',
+  'dividends',
+] as const
+
+export type AllowedPaymentTable = (typeof PAYMENT_TABLES_ALLOWLIST)[number]
+
+export const PAYMENT_CATEGORIES_ALLOWLIST = [
+  'training',
+  'client',
+  'investor',
+  'dividend',
+] as const
+
+export type AllowedPaymentCategory = (typeof PAYMENT_CATEGORIES_ALLOWLIST)[number]
+
+export const PAYMENT_ACTIONS_ALLOWLIST = [
+  'confirm_payment',
+  'approve_payment',
+  'reject_payment',
+  'share_dividend',
+] as const
+
+export type AllowedPaymentAction = (typeof PAYMENT_ACTIONS_ALLOWLIST)[number]
+
+export const CATEGORY_REQUIRED_PERMISSION: Record<AllowedPaymentCategory, PermissionKey> = {
+  training: 'confirm_training_payments',
+  client: 'confirm_client_payments',
+  investor: 'confirm_investor_payments',
+  dividend: 'manage_dividends',
+}
+
+export const CATEGORY_TABLES_ALLOWLIST: Record<AllowedPaymentCategory, readonly AllowedPaymentTable[]> = {
+  training: ['training_payments', 'formation_payments', 'payments'],
+  client: ['orders', 'client_payments', 'payments'],
+  investor: ['investments', 'investment_operations', 'share_subscriptions', 'fund_requests', 'payments'],
+  dividend: ['dividend_distributions', 'dividends', 'payments'],
+}
 
 export const ORDER_STATUS_ALLOWLIST = [
   'pending',
@@ -109,7 +179,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 export function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
   const fullPayload: SessionPayload = {
     ...payload,
-    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12, // 12 hours
+    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12,
   }
   const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url')
   const sig = createHmac('sha256', getSessionSecret())
@@ -172,20 +242,58 @@ export function getAuthenticatedSession(req: IncomingMessage): SessionPayload | 
   return verifySessionToken(bearer)
 }
 
-export function resolveGestionActor(
+export function normalizePermissions(raw: unknown): GestionPermissions {
+  const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const readBool = (key: PermissionKey): boolean =>
+    typeof source[key] === 'boolean' ? (source[key] as boolean) : DEFAULT_GESTION_PERMISSIONS[key]
+
+  return {
+    view_investments: readBool('view_investments'),
+    confirm_investments: readBool('confirm_investments'),
+    view_investors: readBool('view_investors'),
+    view_orders: readBool('view_orders'),
+    manage_orders: readBool('manage_orders'),
+    view_payments: readBool('view_payments'),
+    confirm_training_payments: readBool('confirm_training_payments'),
+    confirm_client_payments: readBool('confirm_client_payments'),
+    confirm_investor_payments: readBool('confirm_investor_payments'),
+    manage_dividends: readBool('manage_dividends'),
+    // Catalog editing is strictly forbidden unless explicitly true.
+    manage_products: source.manage_products === true,
+  }
+}
+
+export function getAdminPermissions(): GestionPermissions {
+  return {
+    view_investments: true,
+    confirm_investments: true,
+    view_investors: true,
+    view_orders: true,
+    manage_orders: true,
+    view_payments: true,
+    confirm_training_payments: true,
+    confirm_client_payments: true,
+    confirm_investor_payments: true,
+    manage_dividends: true,
+    manage_products: true,
+  }
+}
+
+export async function resolveGestionActor(
   req: IncomingMessage,
   requiredPermission?: PermissionKey,
-): { authorized: true; actor: SessionPayload } | { authorized: false; status: number; error: string } {
+  supabase?: SupabaseClient | null,
+): Promise<{ authorized: true; actor: SessionPayload } | { authorized: false; status: number; error: string }> {
   if (isAdminApiKeyAuthorized(req)) {
     return {
       authorized: true,
       actor: {
         sub: 'admin_api',
         email: 'admin@electromen',
-        fullName: 'Administrateur',
-        role: 'admin',
+        fullName: 'Administrateur principal',
+        role: 'super_admin',
         extraRoles: [],
-        permissions: { ...DEFAULT_GESTION_PERMISSIONS },
+        permissions: getAdminPermissions(),
         exp: Math.floor(Date.now() / 1000) + 3600,
       },
     }
@@ -193,21 +301,66 @@ export function resolveGestionActor(
 
   const session = getAuthenticatedSession(req)
   if (session) {
-    if (
-      requiredPermission &&
-      session.role !== 'admin' &&
-      !session.permissions[requiredPermission]
-    ) {
+    let liveActor: SessionPayload = {
+      ...session,
+      permissions: normalizePermissions(session.permissions),
+    }
+
+    // Re-read live role, active flag & permissions pushed by the main admin from mobile.
+    if (supabase && isValidUuid(session.sub)) {
+      const { data, error } = await supabase
+        .from('gestion_managers')
+        .select('id, email, full_name, role, extra_roles, permissions, is_active')
+        .eq('id', session.sub)
+        .maybeSingle()
+
+      if (!error) {
+        if (!data || data.is_active === false) {
+          return {
+            authorized: false,
+            status: 401,
+            error: 'Ce compte gestionnaire a été désactivé par l’administrateur principal.',
+          }
+        }
+        liveActor = {
+          ...liveActor,
+          email: String(data.email ?? liveActor.email),
+          fullName: typeof data.full_name === 'string' ? data.full_name : null,
+          role: typeof data.role === 'string' ? data.role : 'gestion',
+          extraRoles: Array.isArray(data.extra_roles)
+            ? data.extra_roles.filter((r): r is string => typeof r === 'string')
+            : [],
+          permissions: normalizePermissions(data.permissions),
+        }
+      }
+    }
+
+    const isSuperAdmin = liveActor.role === 'super_admin' || liveActor.role === 'admin'
+    if (requiredPermission && !isSuperAdmin && !liveActor.permissions[requiredPermission]) {
       return {
         authorized: false,
         status: 403,
-        error: `Permission manquante : ${requiredPermission}.`,
+        error:
+          requiredPermission === 'manage_products'
+            ? 'Action bloquée : un gestionnaire ne peut pas créer, publier ou modifier le catalogue produits sans autorisation explicite de l’administrateur principal.'
+            : `Permission manquante (${requiredPermission}) : contactez l’administrateur principal.`,
       }
     }
-    return { authorized: true, actor: session }
+    return { authorized: true, actor: liveActor }
   }
 
   if (!isAuthRequired()) {
+    const testPermissions: GestionPermissions = { ...DEFAULT_GESTION_PERMISSIONS }
+    if (requiredPermission && !testPermissions[requiredPermission]) {
+      return {
+        authorized: false,
+        status: 403,
+        error:
+          requiredPermission === 'manage_products'
+            ? 'Action bloquée : un gestionnaire ne peut pas créer, publier ou modifier le catalogue produits sans autorisation explicite de l’administrateur principal.'
+            : `Permission manquante (${requiredPermission}).`,
+      }
+    }
     return {
       authorized: true,
       actor: {
@@ -216,7 +369,7 @@ export function resolveGestionActor(
         fullName: 'Gestionnaire (Mode test)',
         role: 'gestion',
         extraRoles: [],
-        permissions: { ...DEFAULT_GESTION_PERMISSIONS },
+        permissions: testPermissions,
         exp: Math.floor(Date.now() / 1000) + 3600,
       },
     }
@@ -239,32 +392,6 @@ export function getSupabaseAdmin(): SupabaseClient | null {
   return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
-}
-
-export function normalizePermissions(raw: unknown): GestionPermissions {
-  const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
-  return {
-    view_investments:
-      typeof source.view_investments === 'boolean'
-        ? source.view_investments
-        : DEFAULT_GESTION_PERMISSIONS.view_investments,
-    confirm_investments:
-      typeof source.confirm_investments === 'boolean'
-        ? source.confirm_investments
-        : DEFAULT_GESTION_PERMISSIONS.confirm_investments,
-    view_orders:
-      typeof source.view_orders === 'boolean'
-        ? source.view_orders
-        : DEFAULT_GESTION_PERMISSIONS.view_orders,
-    manage_orders:
-      typeof source.manage_orders === 'boolean'
-        ? source.manage_orders
-        : DEFAULT_GESTION_PERMISSIONS.manage_orders,
-    view_payments:
-      typeof source.view_payments === 'boolean'
-        ? source.view_payments
-        : DEFAULT_GESTION_PERMISSIONS.view_payments,
-  }
 }
 
 export function sanitizeManagerRow(row: Record<string, unknown>) {

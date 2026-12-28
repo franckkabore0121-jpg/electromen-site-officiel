@@ -3,6 +3,7 @@ import {
   AVAILABLE_EXTRA_ROLES,
   DEFAULT_GESTION_PERMISSIONS,
   applySecurityHeaders,
+  getAuthenticatedSession,
   getSupabaseAdmin,
   hashPassword,
   isAdminApiKeyAuthorized,
@@ -25,11 +26,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  // Manager account mutations and credential listing strictly require admin authorization.
+  // Single source of truth: ONLY the main administrator (mobile app with GESTION_ADMIN_API_KEY)
+  // can create, update, or delete manager accounts and roles.
   if (!isAdminApiKeyAuthorized(req)) {
-    sendJson(res, 401, {
+    const managerSession = getAuthenticatedSession(req)
+    sendJson(res, managerSession ? 403 : 401, {
       error:
-        'Accès administrateur requis (en-tête Authorization: Bearer GESTION_ADMIN_API_KEY).',
+        'Seul l’administrateur principal (depuis l’application mobile) peut créer, modifier ou attribuer les comptes et rôles des gestionnaires.',
     })
     return
   }

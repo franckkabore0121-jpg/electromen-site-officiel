@@ -25,17 +25,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const auth = resolveGestionActor(req, 'manage_orders')
-  if (!auth.authorized) {
-    sendJson(res, auth.status, { error: auth.error })
-    return
-  }
-
   const supabase = getSupabaseAdmin()
   if (!supabase) {
     sendJson(res, 503, {
       error: 'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
     })
+    return
+  }
+
+  const auth = await resolveGestionActor(req, 'manage_orders', supabase)
+  if (!auth.authorized) {
+    sendJson(res, auth.status, { error: auth.error })
     return
   }
 

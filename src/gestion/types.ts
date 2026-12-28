@@ -1,32 +1,36 @@
 export interface GestionPermissions {
   view_investments: boolean
   confirm_investments: boolean
+  view_investors: boolean
   view_orders: boolean
   manage_orders: boolean
   view_payments: boolean
+  confirm_training_payments: boolean
+  confirm_client_payments: boolean
+  confirm_investor_payments: boolean
+  manage_dividends: boolean
+  /** Strictement false par défaut : réservé à l'administrateur principal. */
+  manage_products: boolean
 }
 
 export type PermissionKey = keyof GestionPermissions
 
 export type GestionTab =
   | 'dashboard'
-  | 'investments'
   | 'orders'
   | 'payments'
-  | 'logs'
+  | 'investments'
+  | 'investors'
   | 'managers'
+  | 'logs'
 
-export interface GestionManager {
-  id: string
-  email: string
-  full_name: string | null
-  role: string
-  extra_roles: string[]
-  permissions: GestionPermissions
-  is_active: boolean
-  created_at: string | null
-  updated_at: string | null
-}
+export type PaymentCategory = 'client' | 'training' | 'investor' | 'dividend'
+
+export type PaymentActionType =
+  | 'confirm_payment'
+  | 'approve_payment'
+  | 'reject_payment'
+  | 'share_dividend'
 
 export interface GestionSession {
   token: string
@@ -45,6 +49,19 @@ export type InvestmentTableName =
   | 'investment_operations'
   | 'share_subscriptions'
   | 'fund_requests'
+
+export type PaymentTableName =
+  | 'orders'
+  | 'payments'
+  | 'client_payments'
+  | 'training_payments'
+  | 'formation_payments'
+  | 'investments'
+  | 'investment_operations'
+  | 'share_subscriptions'
+  | 'fund_requests'
+  | 'dividend_distributions'
+  | 'dividends'
 
 export interface GestionInvestmentRecord {
   id: string
@@ -67,6 +84,18 @@ export interface GestionInvestmentRecord {
   createdAt: string | null
 }
 
+export interface GestionInvestorAccount {
+  id: string
+  fullName: string
+  email: string | null
+  phone: string | null
+  status: string
+  balanceFcfa: number
+  investedFcfa: number
+  sharesCount: number
+  createdAt: string | null
+}
+
 export interface GestionOrderItem {
   sku: string
   quantity: number
@@ -86,9 +115,10 @@ export interface GestionOrderRecord {
   created_at: string | null
 }
 
-export interface GestionPaymentRecord {
+export interface GestionExtraPaymentRow {
   id: string
-  kind: 'investment' | 'order' | 'fund_request'
+  sourceTable: PaymentTableName
+  category: PaymentCategory
   label: string
   party: string
   amountFcfa: number
@@ -97,6 +127,25 @@ export interface GestionPaymentRecord {
   status: string
   date: string | null
   source: string | null
+  confirmedBy: string | null
+}
+
+export interface GestionPaymentRecord {
+  id: string
+  recordId: string
+  orderCode?: string
+  sourceTable: PaymentTableName
+  category: PaymentCategory
+  kind: 'investment' | 'order' | 'fund_request' | 'training' | 'client' | 'dividend'
+  label: string
+  party: string
+  amountFcfa: number
+  method: string
+  reference: string | null
+  status: string
+  date: string | null
+  source: string | null
+  confirmedBy?: string | null
 }
 
 export interface GestionAuditLog {

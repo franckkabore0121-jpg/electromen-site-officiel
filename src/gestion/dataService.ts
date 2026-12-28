@@ -2,14 +2,17 @@ import { supabase } from '../lib/supabase'
 import { getStatusMeta } from './config'
 import type {
   GestionAuditLog,
+  GestionExtraPaymentRow,
   GestionInvestmentRecord,
-  GestionManager,
+  GestionInvestorAccount,
   GestionOrderItem,
   GestionOrderRecord,
   GestionPaymentRecord,
-  GestionPermissions,
   GestionSession,
   InvestmentTableName,
+  PaymentActionType,
+  PaymentCategory,
+  PaymentTableName,
 } from './types'
 
 const INVESTMENT_TABLES: InvestmentTableName[] = [
@@ -17,6 +20,21 @@ const INVESTMENT_TABLES: InvestmentTableName[] = [
   'share_subscriptions',
   'fund_requests',
   'investment_operations',
+]
+
+const INVESTOR_ACCOUNT_TABLES = ['investors', 'investor_profiles'] as const
+
+const EXTRA_PAYMENT_SOURCES: Array<{
+  table: PaymentTableName
+  category: PaymentCategory
+  defaultLabel: string
+}> = [
+  { table: 'training_payments', category: 'training', defaultLabel: 'Paiement formation' },
+  { table: 'formation_payments', category: 'training', defaultLabel: 'Paiement formation' },
+  { table: 'client_payments', category: 'client', defaultLabel: 'Paiement client' },
+  { table: 'dividend_distributions', category: 'dividend', defaultLabel: 'Distribution dividende' },
+  { table: 'dividends', category: 'dividend', defaultLabel: 'Dividende' },
+  { table: 'payments', category: 'client', defaultLabel: 'Paiement' },
 ]
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -51,6 +69,24 @@ function validateSafeUrl(raw: string | null): string | null {
   } catch {
     return null
   }
+}
+
+function inferPaymentCategory(
+  fallback: PaymentCategory,
+  row: Record<string, unknown>,
+): PaymentCategory {
+  const hint = `${readStr(row, 'category', 'kind', 'type', 'label', 'title') ?? ''}`
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+  if (hint.includes('dividend')) return 'dividend'
+  if (hint.includes('formation') || hint.includes('training') || hint.includes('academ')) {
+    return 'training'
+  }
+  if (hint.includes('invest') || hint.includes('part') || hint.includes('share') || hint.includes('depot') || hint.includes('retrait')) {
+    return 'investor'
+  }
+  return fallback
 }
 
 function mapInvestmentRow(
@@ -109,18 +145,8 @@ export async function fetchGestionInvestments(): Promise<{
   const availableTables: InvestmentTableName[] = []
 
   for (const table of INVESTMENT_TABLES) {
-    const { data, error } = await supabase
-      .from(table)
-      .select('*')
-      .limit(200)
-
-    if (error) {
-      const code = typeof error.code === 'string' ? error.code : ''
-      if (code === '42P01' || code === 'PGRST205' || code === '42501') {
-        continue
-      }
-      continue
-    }
+    const { data, error } = await supabase.from(table).select('*').limit(200)
+    if (error) continue
 
     availableTables.push(table)
     if (Array.isArray(data)) {
@@ -132,13 +158,115 @@ export async function fetchGestionInvestments(): Promise<{
     }
   }
 
-  results.sort((a, b) => {
-    const tA = Date.parse(b.createdAt ?? '') || 0
-    const tB = Date.parse(a.createdAt ?? '') || 0
-    return tA - tB
-  })
-
+  results.sort((a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0))
   return { items: results, availableTables }
+}
+
+export async function fetchGestionInvestors(
+  sessionToken?: string | null,
+): Promise<GestionInvestorAccount[]> {
+  // 1) Prefer permission-checked API route.
+  try {
+    const headers: Record<string, string> = {}
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/investors', { method: 'GET', headers })
+    if (res.ok) {
+      const payload = (await res.json().catch(() => null)) as {
+        investors?: Array<Record<string, unknown>>
+      } | null
+      if (Array.isArray(payload?.investors)) {
+        return payload.investors.map((row) => ({
+          id: String(row.id ?? ''),
+          fullName: readStr(row, 'full_name', 'name') || 'Investisseur',
+          email: readStr(row, 'email'),
+          phone: readStr(row, 'phone', 'telephone'),
+          status: readStr(row, 'status') || 'active',
+          balanceFcfa: readNum(row, 'balance_fcfa', 'wallet_balance_fcfa'),
+          investedFcfa: readNum(row, 'invested_fcfa', 'total_invested_fcfa'),
+          sharesCount: Math.trunc(readNum(row, 'shares_count', 'shares')),
+          createdAt: readStr(row, 'created_at'),
+        }))
+      }
+    }
+  } catch {
+    // Direct Supabase fallback below.
+  }
+
+  if (!supabase) return []
+  for (const table of INVESTOR_ACCOUNT_TABLES) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('id, full_name, name, email, phone, telephone, status, balance_fcfa, wallet_balance_fcfa, invested_fcfa, total_invested_fcfa, shares_count, shares, created_at')
+      .limit(200)
+
+    if (error) continue
+    if (Array.isArray(data)) {
+      return data.flatMap((row): GestionInvestorAccount[] => {
+        if (!isRecord(row)) return []
+        const rec: Record<string, unknown> = row
+        if (rec.is_deleted === true) return []
+        return [
+          {
+            id: String(rec.id ?? ''),
+            fullName: readStr(rec, 'full_name', 'name') || 'Investisseur',
+            email: readStr(rec, 'email'),
+            phone: readStr(rec, 'phone', 'telephone'),
+            status: readStr(rec, 'status') || 'active',
+            balanceFcfa: readNum(rec, 'balance_fcfa', 'wallet_balance_fcfa'),
+            investedFcfa: readNum(rec, 'invested_fcfa', 'total_invested_fcfa'),
+            sharesCount: Math.trunc(readNum(rec, 'shares_count', 'shares')),
+            createdAt: readStr(rec, 'created_at'),
+          },
+        ]
+      })
+    }
+  }
+
+  return []
+}
+
+export async function fetchGestionExtraPayments(): Promise<GestionExtraPaymentRow[]> {
+  if (!supabase) return []
+  const rows: GestionExtraPaymentRow[] = []
+
+  for (const source of EXTRA_PAYMENT_SOURCES) {
+    const { data, error } = await supabase.from(source.table).select('*').limit(200)
+    if (error || !Array.isArray(data)) continue
+
+    for (const rawRow of data) {
+      if (!isRecord(rawRow) || rawRow.is_deleted === true) continue
+      const category = inferPaymentCategory(source.category, rawRow)
+      const id = String(rawRow.id ?? rawRow.reference ?? `${source.table}-${rows.length}`)
+      rows.push({
+        id,
+        sourceTable: source.table,
+        category,
+        label:
+          readStr(rawRow, 'title', 'label', 'subject', 'course_title', 'period_label') ||
+          source.defaultLabel,
+        party:
+          readStr(
+            rawRow,
+            'full_name',
+            'customer_name',
+            'student_name',
+            'learner_name',
+            'investor_name',
+            'name',
+            'email',
+          ) || 'Titulaire',
+        amountFcfa: readNum(rawRow, 'amount_fcfa', 'total_fcfa', 'amount', 'dividend_fcfa'),
+        method: readStr(rawRow, 'channel', 'payment_method', 'method') || 'Non précisé',
+        reference: readStr(rawRow, 'reference', 'payment_reference', 'ref', 'code'),
+        status: readStr(rawRow, 'status', 'state') || 'pending',
+        date: readStr(rawRow, 'confirmed_at', 'updated_at', 'created_at'),
+        source: readStr(rawRow, 'source'),
+        confirmedBy: readStr(rawRow, 'confirmed_by'),
+      })
+    }
+  }
+
+  return rows
 }
 
 export async function fetchGestionOrders(): Promise<GestionOrderRecord[]> {
@@ -188,13 +316,43 @@ export async function fetchGestionOrders(): Promise<GestionOrderRecord[]> {
 export function buildPaymentsFeed(
   investments: GestionInvestmentRecord[],
   orders: GestionOrderRecord[],
+  extraPayments: GestionExtraPaymentRow[] = [],
 ): GestionPaymentRecord[] {
   const entries: GestionPaymentRecord[] = []
+
+  for (const extra of extraPayments) {
+    entries.push({
+      id: `ext-${extra.sourceTable}-${extra.id}`,
+      recordId: extra.id,
+      sourceTable: extra.sourceTable,
+      category: extra.category,
+      kind:
+        extra.category === 'training'
+          ? 'training'
+          : extra.category === 'dividend'
+            ? 'dividend'
+            : extra.category === 'investor'
+              ? 'investment'
+              : 'client',
+      label: extra.label,
+      party: extra.party,
+      amountFcfa: extra.amountFcfa,
+      method: extra.method,
+      reference: extra.reference,
+      status: extra.status,
+      date: extra.date,
+      source: extra.source,
+      confirmedBy: extra.confirmedBy,
+    })
+  }
 
   for (const inv of investments) {
     if (inv.amountFcfa <= 0 && !inv.reference) continue
     entries.push({
       id: `inv-${inv.sourceTable}-${inv.id}`,
+      recordId: inv.id,
+      sourceTable: inv.sourceTable,
+      category: 'investor',
       kind: inv.sourceTable === 'fund_requests' ? 'fund_request' : 'investment',
       label: inv.title,
       party: inv.investorName,
@@ -204,12 +362,17 @@ export function buildPaymentsFeed(
       status: inv.status,
       date: inv.confirmedAt || inv.createdAt,
       source: inv.source,
+      confirmedBy: inv.confirmedBy,
     })
   }
 
   for (const order of orders) {
     entries.push({
       id: `ord-${order.id || order.order_code}`,
+      recordId: order.id || order.order_code,
+      orderCode: order.order_code,
+      sourceTable: 'orders',
+      category: 'client',
       kind: 'order',
       label: `Commande ${order.order_code}`,
       party: order.customer_name,
@@ -222,11 +385,7 @@ export function buildPaymentsFeed(
     })
   }
 
-  return entries.sort((a, b) => {
-    const tA = Date.parse(b.date ?? '') || 0
-    const tB = Date.parse(a.date ?? '') || 0
-    return tA - tB
-  })
+  return entries.sort((a, b) => (Date.parse(b.date ?? '') || 0) - (Date.parse(a.date ?? '') || 0))
 }
 
 export async function fetchGestionAuditLogs(): Promise<GestionAuditLog[]> {
@@ -260,6 +419,93 @@ export async function fetchGestionAuditLogs(): Promise<GestionAuditLog[]> {
   })
 }
 
+export async function submitPaymentAction(input: {
+  payment: GestionPaymentRecord
+  action: PaymentActionType
+  note?: string
+  actorEmail: string
+  sessionToken?: string | null
+}): Promise<{ ok: boolean; error?: string }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (input.sessionToken) {
+    headers.Authorization = `Bearer ${input.sessionToken}`
+  }
+
+  try {
+    const res = await fetch('/api/gestion/payments/action', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        id: input.payment.recordId,
+        order_code: input.payment.orderCode,
+        table: input.payment.sourceTable,
+        category: input.payment.category,
+        action: input.action,
+        note: input.note?.trim() || null,
+      }),
+    })
+    if (res.ok) return { ok: true }
+    if (res.status === 401 || res.status === 403 || res.status === 400) {
+      const payload = (await res.json().catch(() => null)) as { error?: string } | null
+      return { ok: false, error: payload?.error || 'Action refusée par le serveur.' }
+    }
+  } catch {
+    // Direct Supabase fallback below.
+  }
+
+  if (!supabase) {
+    return { ok: false, error: 'Connexion base de données indisponible.' }
+  }
+
+  const targetStatus =
+    input.action === 'share_dividend'
+      ? 'distributed'
+      : input.action === 'approve_payment'
+        ? 'approved'
+        : input.action === 'reject_payment'
+          ? 'rejected'
+          : 'confirmed'
+
+  const nowIso = new Date().toISOString()
+  const payload =
+    input.payment.sourceTable === 'orders'
+      ? { status: targetStatus === 'approved' ? 'confirmed' : targetStatus }
+      : {
+          status: targetStatus,
+          confirmed_by: input.actorEmail,
+          confirmed_at: nowIso,
+          source: 'gestion_web',
+          ...(input.note?.trim() ? { decision_note: input.note.trim() } : {}),
+        }
+
+  const query = supabase.from(input.payment.sourceTable).update(payload)
+  const { error } =
+    input.payment.sourceTable === 'orders' && input.payment.orderCode
+      ? await query.eq('order_code', input.payment.orderCode)
+      : await query.eq('id', input.payment.recordId)
+
+  if (error) {
+    return { ok: false, error: error.message }
+  }
+
+  await supabase.from('gestion_audit_logs').insert({
+    actor_email: input.actorEmail,
+    actor_role: 'gestion',
+    action: input.action,
+    entity_type: input.payment.category === 'dividend' ? 'dividend' : 'payment',
+    entity_id: input.payment.orderCode || input.payment.recordId,
+    source: 'gestion_web',
+    summary: `${input.payment.label} → ${getStatusMeta(payload.status).label}`,
+    metadata: {
+      category: input.payment.category,
+      table: input.payment.sourceTable,
+      amount_fcfa: input.payment.amountFcfa,
+    },
+  })
+
+  return { ok: true }
+}
+
 export async function submitInvestmentDecision(input: {
   record: GestionInvestmentRecord
   decision: 'confirmed' | 'rejected'
@@ -272,7 +518,6 @@ export async function submitInvestmentDecision(input: {
     headers.Authorization = `Bearer ${input.sessionToken}`
   }
 
-  // 1) Prefer server-side API route when available (Vercel production).
   try {
     const res = await fetch('/api/gestion/investments/decision', {
       method: 'POST',
@@ -290,10 +535,9 @@ export async function submitInvestmentDecision(input: {
       return { ok: false, error: payload?.error || 'Action refusée par le serveur.' }
     }
   } catch {
-    // Static/Vite preview fallback below.
+    // Fallback below.
   }
 
-  // 2) Fallback: direct single-DB update via Supabase client (keeps status, confirmed_by, confirmed_at, source).
   if (!supabase) {
     return { ok: false, error: 'Connexion base de données indisponible.' }
   }
@@ -420,139 +664,21 @@ export async function loginGestionAccount(
   }
 }
 
-export async function fetchManagersApi(adminApiKey: string): Promise<{
-  ok: true
-  managers: GestionManager[]
-} | {
-  ok: false
-  error: string
-  status?: number
-}> {
+export async function fetchCurrentGestionProfile(
+  sessionToken: string,
+): Promise<{ ok: true; user: GestionSession['user'] } | { ok: false; status: number }> {
   try {
-    const res = await fetch('/api/gestion/managers', {
+    const res = await fetch('/api/gestion/auth/me', {
       method: 'GET',
-      headers: { Authorization: `Bearer ${adminApiKey.trim()}` },
+      headers: { Authorization: `Bearer ${sessionToken}` },
     })
+    if (!res.ok) return { ok: false, status: res.status }
     const payload = (await res.json().catch(() => null)) as {
-      managers?: GestionManager[]
-      error?: string
+      user?: GestionSession['user']
     } | null
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: res.status,
-        error: payload?.error || `Erreur serveur (${res.status}).`,
-      }
-    }
-    return { ok: true, managers: payload?.managers ?? [] }
+    if (!payload?.user) return { ok: false, status: 500 }
+    return { ok: true, user: payload.user }
   } catch {
-    return {
-      ok: false,
-      error:
-        'Les endpoints serveur /api/gestion/managers seront actifs une fois déployés sur Vercel avec SUPABASE_SERVICE_ROLE_KEY et GESTION_ADMIN_API_KEY.',
-    }
-  }
-}
-
-export async function createManagerApi(
-  adminApiKey: string,
-  input: {
-    email: string
-    password: string
-    full_name?: string
-    extra_roles?: string[]
-    permissions?: Partial<GestionPermissions>
-  },
-): Promise<{ ok: true; manager: GestionManager } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/api/gestion/managers', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminApiKey.trim()}`,
-      },
-      body: JSON.stringify({
-        email: input.email.trim().toLowerCase(),
-        password: input.password,
-        full_name: input.full_name?.trim() || undefined,
-        role: 'gestion',
-        extra_roles: input.extra_roles ?? [],
-        permissions: input.permissions,
-      }),
-    })
-    const payload = (await res.json().catch(() => null)) as {
-      manager?: GestionManager
-      error?: string
-    } | null
-    if (!res.ok || !payload?.manager) {
-      return { ok: false, error: payload?.error || `Erreur création (${res.status}).` }
-    }
-    return { ok: true, manager: payload.manager }
-  } catch {
-    return {
-      ok: false,
-      error: 'API /api/gestion/managers inaccessible dans cet aperçu local.',
-    }
-  }
-}
-
-export async function updateManagerApi(
-  adminApiKey: string,
-  patch: {
-    id: string
-    permissions?: GestionPermissions
-    extra_roles?: string[]
-    is_active?: boolean
-    full_name?: string
-  },
-): Promise<{ ok: true; manager: GestionManager } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/api/gestion/managers', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminApiKey.trim()}`,
-      },
-      body: JSON.stringify(patch),
-    })
-    const payload = (await res.json().catch(() => null)) as {
-      manager?: GestionManager
-      error?: string
-    } | null
-    if (!res.ok || !payload?.manager) {
-      return { ok: false, error: payload?.error || `Erreur mise à jour (${res.status}).` }
-    }
-    return { ok: true, manager: payload.manager }
-  } catch {
-    return {
-      ok: false,
-      error: 'API /api/gestion/managers inaccessible dans cet aperçu local.',
-    }
-  }
-}
-
-export async function deleteManagerApi(
-  adminApiKey: string,
-  id: string,
-): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const res = await fetch('/api/gestion/managers', {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminApiKey.trim()}`,
-      },
-      body: JSON.stringify({ id }),
-    })
-    if (!res.ok) {
-      const payload = (await res.json().catch(() => null)) as { error?: string } | null
-      return { ok: false, error: payload?.error || `Erreur suppression (${res.status}).` }
-    }
-    return { ok: true }
-  } catch {
-    return {
-      ok: false,
-      error: 'API /api/gestion/managers inaccessible dans cet aperçu local.',
-    }
+    return { ok: false, status: 0 }
   }
 }
