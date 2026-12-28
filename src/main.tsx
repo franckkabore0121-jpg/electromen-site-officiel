@@ -1,8 +1,14 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
+
+const GestionApp = lazy(() => import('./gestion/GestionApp'))
+const isGestionRoute =
+  typeof window !== 'undefined' &&
+  (window.location.pathname === '/gestion' ||
+    window.location.pathname.startsWith('/gestion/'))
 
 if (typeof window !== 'undefined') {
   const preventZoom = (event: Event) => {
@@ -51,7 +57,19 @@ if (typeof window !== 'undefined') {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <App />
+      {isGestionRoute ? (
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5] text-xs font-medium text-stone-500">
+              Chargement de ELECTRO-MEN Gestion…
+            </div>
+          }
+        >
+          <GestionApp />
+        </Suspense>
+      ) : (
+        <App />
+      )}
     </ErrorBoundary>
   </React.StrictMode>,
 )

@@ -1,0 +1,105 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import {
+  INVESTMENT_TABLES_ALLOWLIST,
+  applySecurityHeaders,
+  getSupabaseAdmin,
+  readJsonBody,
+  resolveGestionActor,
+  sendJson,
+  writeAuditLog,
+  type AllowedInvestmentTable,
+} from '../_shared'
+
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  applySecurityHeaders(req, res)
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204
+    res.end()
+    return
+  }
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST, OPTIONS')
+    sendJson(res, 405, { error: 'Méthode non autorisée.' })
+    return
+  }
+
+  const auth = resolveGestionActor(req, 'confirm_investments')
+  if (!auth.authorized) {
+    sendJson(res, auth.status, { error: auth.error })
+    return
+  }
+
+  const supabase = getSupabaseAdmin()
+  if (!supabase) {
+    sendJson(res, 503, {
+      error: 'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+    })
+    return
+  }
+
+  try {
+    const body = await readJsonBody(req)
+    const id = typeof body.id === 'string' ? body.id.trim() : ''
+    const tableRaw = typeof body.table === 'string' ? body.table.trim() : ''
+    const decision = body.decision === 'confirmed' || body.decision === 'rejected'
+      ? body.decision
+      : null
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : null
+
+    if (!id || !decision) {
+      sendJson(res, 400, { error: 'Identifiant et décision (confirmed/rejected) requis.' })
+      return
+    }
+
+    if (!(INVESTMENT_TABLES_ALLOWLIST as readonly string[]).includes(tableRaw)) {
+      sendJson(res, 400, { error: 'Table cible non autorisée.' })
+      return
+    }
+    const table = tableRaw as AllowedInvestmentTable
+    const nowIso = new Date().toISOString()
+
+    const { error } = await supabase
+      .from(table)
+      .update({
+        status: decision,
+        confirmed_by: auth.actor.email,
+        confirmed_at: nowIso,
+        source: 'gestion_web',
+        ...(note !== null ? { decision_note: note } : {}),
+      })
+      .eq('id', id)
+
+    if (error) {
+      sendJson(res, 502, { error: error.message })
+      return
+    }
+
+    await writeAuditLog(supabase, {
+      actor_id: auth.actor.sub,
+      actor_email: auth.actor.email,
+      actor_role: auth.actor.role,
+      action: decision === 'confirmed' ? 'investment_confirmed' : 'investment_rejected',
+      entity_type: 'investment',
+      entity_id: id,
+      source: 'gestion_web',
+      summary: `Investissement ${decision === 'confirmed' ? 'confirmé' : 'refusé'} (${table} #${id.slice(0, 8)})`,
+      metadata: { table, decision, note },
+    })
+
+    sendJson(res, 200, {
+      ok: true,
+      id,
+      table,
+      status: decision,
+      confirmed_by: auth.actor.email,
+      confirmed_at: nowIso,
+      source: 'gestion_web',
+    })
+  } catch (err) {
+    sendJson(res, 400, {
+      error: err instanceof Error ? err.message : 'Erreur de mise à jour.',
+    })
+  }
+}
