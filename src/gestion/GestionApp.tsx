@@ -10,13 +10,13 @@ import {
   LogOut,
   RefreshCw,
   Search,
-  ShieldCheck,
   TrendingUp,
   Users,
   X,
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Logo from '../components/Logo'
 import { supabase } from '../lib/supabase'
 import {
   GESTION_AUTH_REQUIRED,
@@ -49,11 +49,11 @@ const NAV_ITEMS: Array<{
   icon: typeof LayoutDashboard
 }> = [
   { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
-  { id: 'investments', label: 'Investissements', icon: TrendingUp },
   { id: 'orders', label: 'Commandes', icon: ClipboardList },
   { id: 'payments', label: 'Paiements', icon: CreditCard },
+  { id: 'investments', label: 'Investissements', icon: TrendingUp },
+  { id: 'managers', label: 'Rôles / Accès', icon: Users },
   { id: 'logs', label: 'Historique / Logs', icon: History },
-  { id: 'managers', label: 'Gestionnaires & Rôles', icon: Users },
 ]
 
 export default function GestionApp() {
@@ -63,6 +63,10 @@ export default function GestionApp() {
   const [orders, setOrders] = useState<GestionOrderRecord[]>([])
   const [logs, setLogs] = useState<GestionAuditLog[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null)
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const [invFilter, setInvFilter] = useState<'all' | 'pending' | 'confirmed' | 'rejected'>('all')
@@ -85,20 +89,35 @@ export default function GestionApp() {
 
   const loadAll = useCallback(async () => {
     setIsLoading(true)
-    const [invRes, ordRes, logRes] = await Promise.all([
-      fetchGestionInvestments(),
-      fetchGestionOrders(),
-      fetchGestionAuditLogs(),
-    ])
-    setInvestments(invRes.items)
-    setOrders(ordRes)
-    setLogs(logRes)
-    setIsLoading(false)
+    try {
+      const [invRes, ordRes, logRes] = await Promise.all([
+        fetchGestionInvestments(),
+        fetchGestionOrders(),
+        fetchGestionAuditLogs(),
+      ])
+      setInvestments(invRes.items)
+      setOrders(ordRes)
+      setLogs(logRes)
+      setLastSyncedAt(new Date())
+    } finally {
+      setIsLoading(false)
+    }
   }, [])
 
   useEffect(() => {
     void loadAll()
   }, [loadAll])
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true)
+    const handleOffline = () => setIsOnline(false)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
 
   // Real-time synchronization on the single Supabase database.
   useEffect(() => {
@@ -255,144 +274,162 @@ export default function GestionApp() {
     return <GestionLoginView onAuthenticated={setSession} />
   }
 
+  const syncTimeLabel = lastSyncedAt
+    ? lastSyncedAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    : null
+
   return (
-    <div className="min-h-screen bg-[#F7F7F5] text-[#1C1917] lg:flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[#EAE7DF] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
-        <div className="flex items-center gap-3 border-b border-[#F0EDE6] px-5 py-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] text-[#1A1407] shadow-sm">
-            <ShieldCheck size={20} strokeWidth={2.1} />
-          </span>
-          <div className="min-w-0">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8F6518]">
-              ELECTRO-MEN
-            </p>
-            <h1 className="truncate text-[15px] font-bold tracking-tight text-[#1C1917]">
-              Gestion
-            </h1>
-          </div>
-        </div>
+    <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
+      {/* Unified Executive Brand Header */}
+      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 shadow-[0_6px_24px_-20px_rgba(28,25,23,0.18)] backdrop-blur-md">
+        <div className="h-[2.5px] w-full bg-gradient-to-r from-[#F3D06B] via-[#D4AF37] to-[#C89B2B]" />
 
-        <nav aria-label="Menu de gestion" className="flex-1 space-y-1 p-3">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-[13px] font-semibold transition ${
-                  active
-                    ? 'bg-[#FCF9F0] text-[#7A6126] ring-1 ring-[#E6D5A3]'
-                    : 'text-stone-600 hover:bg-[#F7F7F5] hover:text-[#1C1917]'
-                }`}
-              >
-                <Icon size={16} className={active ? 'text-[#C89B2B]' : 'text-stone-400'} />
-                <span className="truncate">{label}</span>
-              </button>
-            )
-          })}
-        </nav>
-
-        <div className="space-y-2.5 border-t border-[#F0EDE6] p-4">
-          {!pwa.isInstalled && (
-            <button
-              type="button"
-              onClick={() => void handleInstallClick()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] px-3 py-2.5 text-center text-xs font-semibold text-[#1A1407] shadow-[0_8px_18px_-10px_rgba(200,155,43,0.75)] transition hover:brightness-105 active:scale-[0.99]"
-            >
-              <Download size={15} className="shrink-0" />
-              <span>Télécharger l’application de gestion</span>
-            </button>
-          )}
-
-          {!GESTION_AUTH_REQUIRED ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-center text-[10.5px] font-medium text-amber-900">
-              Accès test sans mot de passe
-            </p>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setSession(null)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#EAE7DF] px-3 py-2 text-xs font-semibold text-stone-600 transition hover:bg-stone-50"
-            >
-              <LogOut size={14} />
-              <span>Déconnexion</span>
-            </button>
-          )}
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-[#EAE7DF] bg-white/95 backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] text-[#1A1407] lg:hidden">
-                <ShieldCheck size={18} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#8F6518]">
-                  {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-                </p>
-                <p className="truncate text-[11px] text-stone-500">
-                  Synchronisé avec la base unique ELECTRO-MEN
-                </p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              {!pwa.isInstalled && (
-                <button
-                  type="button"
-                  onClick={() => void handleInstallClick()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] px-3 text-[11.5px] font-semibold text-[#1A1407] shadow-sm transition hover:brightness-105 lg:hidden"
+        {/* Primary Banner Row */}
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Logo />
+            <span aria-hidden="true" className="hidden h-7 w-px bg-[#EAE7DF] sm:block" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-[15px] font-bold tracking-tight text-[#1C1917] sm:text-base">
+                  Espace de Gestion
+                </h1>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                    !isOnline
+                      ? 'border-rose-200 bg-rose-50 text-rose-800'
+                      : isLoading
+                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  }`}
                 >
-                  <Download size={14} />
-                  <span className="hidden sm:inline">Télécharger l’application de gestion</span>
-                  <span className="sm:hidden">Installer</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => void loadAll()}
-                disabled={isLoading}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#D4AF37] disabled:opacity-60"
-              >
-                <RefreshCw size={14} className={`text-[#C89B2B] ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Actualiser</span>
-              </button>
+                  <span
+                    className={`size-1.5 rounded-full ${
+                      !isOnline
+                        ? 'bg-rose-500'
+                        : isLoading
+                          ? 'animate-pulse bg-amber-500'
+                          : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span>
+                    {!isOnline
+                      ? 'Hors ligne'
+                      : isLoading
+                        ? 'Synchronisation…'
+                        : syncTimeLabel
+                          ? `Synchronisé · ${syncTimeLabel}`
+                          : 'Synchronisé'}
+                  </span>
+                </span>
+              </div>
+              <p className="hidden truncate text-[11px] text-stone-500 sm:block">
+                Base centrale temps réel · Commandes, paiements, investissements et accès
+              </p>
             </div>
           </div>
 
-          {/* Mobile & Tablet tab bar */}
+          <div className="flex shrink-0 items-center gap-2">
+            {!pwa.isInstalled && (
+              <button
+                type="button"
+                onClick={() => void handleInstallClick()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6D5A3] bg-[#FCF9F0] px-3 text-[11.5px] font-semibold text-[#7A6126] transition hover:border-[#D4AF37] hover:bg-[#F7EED3] active:scale-[0.98]"
+                title="Installer l’application ELECTRO-MEN Gestion"
+              >
+                <Download size={14} className="shrink-0 text-[#C89B2B]" />
+                <span className="hidden md:inline">Installer l’application</span>
+                <span className="md:hidden">Installer</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              disabled={isLoading}
+              aria-label="Actualiser les données"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#D4AF37] disabled:opacity-60"
+            >
+              <RefreshCw
+                size={14}
+                className={`text-[#C89B2B] ${isLoading ? 'animate-spin' : ''}`}
+              />
+              <span className="hidden sm:inline">Actualiser</span>
+            </button>
+
+            {!GESTION_AUTH_REQUIRED ? (
+              <span className="hidden rounded-full border border-amber-200 bg-amber-50/90 px-2.5 py-1 text-[10.5px] font-semibold text-amber-900 lg:inline-flex">
+                Mode test
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSession(null)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50"
+              >
+                <LogOut size={14} />
+                <span className="hidden sm:inline">Déconnexion</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tab Navigation Row */}
+        <div className="border-t border-[#F0EDE6] bg-[#FCFCFB]/80">
           <nav
-            aria-label="Navigation gestion mobile"
-            className="em-no-scrollbar flex gap-1.5 overflow-x-auto border-t border-[#F0EDE6] px-4 py-2 lg:hidden"
+            aria-label="Navigation Espace de Gestion"
+            className="em-no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6"
           >
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id
+              const badgeCount =
+                id === 'orders'
+                  ? kpis.pendingOrdersCount
+                  : id === 'investments'
+                    ? kpis.pendingInvestmentsCount
+                    : 0
               return (
                 <button
                   key={id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveTab(id)}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[11.5px] font-semibold transition ${
+                  className={`relative inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap px-3.5 text-[12.5px] font-semibold transition ${
                     active
-                      ? 'bg-[#FCF9F0] text-[#7A6126] ring-1 ring-[#D4AF37]'
-                      : 'text-stone-600 hover:bg-stone-100'
+                      ? 'text-[#7A6126]'
+                      : 'text-stone-600 hover:text-[#1C1917]'
                   }`}
                 >
-                  <Icon size={13} />
+                  <Icon
+                    size={15}
+                    className={active ? 'text-[#C89B2B]' : 'text-stone-400'}
+                  />
                   <span>{label}</span>
+                  {badgeCount > 0 && (
+                    <span
+                      className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums leading-none ${
+                        active
+                          ? 'bg-[#D4AF37]/20 text-[#7A6126]'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {badgeCount}
+                    </span>
+                  )}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-gradient-to-r from-[#F3D06B] via-[#D4AF37] to-[#C89B2B]"
+                    />
+                  )}
                 </button>
               )
             })}
           </nav>
-        </header>
+        </div>
+      </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 sm:px-6">
           {pwa.installFeedback && (
             <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#E6D5A3] bg-[#FCF9F0] px-4 py-3 text-xs text-[#5C4718]">
               <span>{pwa.installFeedback}</span>
@@ -967,8 +1004,7 @@ export default function GestionApp() {
           {activeTab === 'managers' && (
             <GestionManagersPanel onAuditUpdated={() => void loadAll()} />
           )}
-        </main>
-      </div>
+      </main>
 
       {/* iOS Safari install sheet */}
       {showIOSGuide && (

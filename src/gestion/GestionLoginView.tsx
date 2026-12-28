@@ -1,5 +1,6 @@
-import { Lock, ShieldCheck } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { useState } from 'react'
+import Logo from '../components/Logo'
 import { loginGestionAccount } from './dataService'
 import type { GestionSession } from './types'
 
@@ -28,24 +29,20 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5] px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-[#EAE7DF] bg-white p-7 shadow-[0_18px_48px_-24px_rgba(28,25,23,0.18)]">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] text-[#1A1407] shadow-sm">
-            <ShieldCheck size={22} strokeWidth={2} />
-          </span>
-          <div>
-            <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8F6518]">
-              ELECTRO-MEN
-            </p>
-            <h1 className="text-lg font-bold tracking-tight text-[#1C1917]">
-              Espace Gestion
-            </h1>
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_18px_48px_-24px_rgba(28,25,23,0.18)]">
+        <div className="h-[3px] w-full bg-gradient-to-r from-[#F3D06B] via-[#D4AF37] to-[#C89B2B]" />
+        <div className="p-7">
+          <div className="mb-5 flex flex-col gap-3 border-b border-[#F0EDE6] pb-5">
+            <Logo />
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-[#1C1917]">
+                Espace de Gestion
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                Connectez-vous avec votre compte gestionnaire attribué depuis l’espace administrateur.
+              </p>
+            </div>
           </div>
-        </div>
-
-        <p className="mb-5 text-xs leading-relaxed text-stone-600">
-          Connectez-vous avec votre compte gestionnaire attribué depuis l’espace administrateur.
-        </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <label className="block">
@@ -96,6 +93,7 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
             <span>{isSubmitting ? 'Vérification…' : 'Se connecter'}</span>
           </button>
         </form>
+        </div>
       </div>
     </div>
   )
