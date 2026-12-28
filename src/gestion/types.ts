@@ -21,8 +21,13 @@ export type GestionTab =
   | 'payments'
   | 'investments'
   | 'investors'
-  | 'managers'
   | 'logs'
+
+export type GestionLoginMode =
+  | 'manager'
+  | 'master_code'
+  | 'admin_primary'
+  | 'admin_secondary'
 
 export type PaymentCategory = 'client' | 'training' | 'investor' | 'dividend'
 

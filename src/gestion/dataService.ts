@@ -5,6 +5,7 @@ import type {
   GestionExtraPaymentRow,
   GestionInvestmentRecord,
   GestionInvestorAccount,
+  GestionLoginMode,
   GestionOrderItem,
   GestionOrderRecord,
   GestionPaymentRecord,
@@ -633,15 +634,35 @@ export async function submitOrderStatusUpdate(input: {
   return { ok: true }
 }
 
-export async function loginGestionAccount(
-  email: string,
-  password: string,
-): Promise<{ ok: true; session: GestionSession } | { ok: false; error: string }> {
+export async function fetchGestionAuthStatus(): Promise<boolean | null> {
   try {
+    const res = await fetch('/api/gestion/auth/status', { method: 'GET' })
+    if (!res.ok) return null
+    const payload = (await res.json().catch(() => null)) as {
+      authRequired?: unknown
+    } | null
+    return typeof payload?.authRequired === 'boolean' ? payload.authRequired : null
+  } catch {
+    return null
+  }
+}
+
+export async function loginGestionAccount(input: {
+  mode: GestionLoginMode
+  email?: string
+  password?: string
+  masterCode?: string
+}): Promise<{ ok: true; session: GestionSession } | { ok: false; error: string }> {
+  try {
+    const body: Record<string, string> = { mode: input.mode }
+    if (input.email) body.email = input.email.trim().toLowerCase()
+    if (input.password) body.password = input.password
+    if (input.masterCode) body.master_code = input.masterCode.trim()
+
     const res = await fetch('/api/gestion/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      body: JSON.stringify(body),
     })
     const payload = (await res.json().catch(() => null)) as
       | (GestionSession & { error?: string })

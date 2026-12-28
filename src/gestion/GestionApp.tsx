@@ -13,7 +13,6 @@ import {
   Share2,
   TrendingUp,
   UserRoundCheck,
-  Users,
   X,
   XCircle,
 } from 'lucide-react'
@@ -31,6 +30,7 @@ import {
   buildPaymentsFeed,
   fetchCurrentGestionProfile,
   fetchGestionAuditLogs,
+  fetchGestionAuthStatus,
   fetchGestionExtraPayments,
   fetchGestionInvestments,
   fetchGestionInvestors,
@@ -40,7 +40,6 @@ import {
   submitPaymentAction,
 } from './dataService'
 import GestionLoginView from './GestionLoginView'
-import GestionManagersPanel from './GestionManagersPanel'
 import type {
   GestionAuditLog,
   GestionExtraPaymentRow,
@@ -84,7 +83,6 @@ const ALL_NAV_ITEMS: Array<{
   { id: 'payments', label: 'Paiements', icon: CreditCard },
   { id: 'investments', label: 'Investissements', icon: TrendingUp },
   { id: 'investors', label: 'Investisseurs', icon: UserRoundCheck },
-  { id: 'managers', label: 'Rôles / Accès', icon: Users },
   { id: 'logs', label: 'Historique / Logs', icon: History },
 ]
 
@@ -97,6 +95,8 @@ const PAYMENT_CATEGORY_LABELS: Record<PaymentCategory, string> = {
 
 export default function GestionApp() {
   const [session, setSession] = useState<GestionSession | null>(null)
+  const [authRequired, setAuthRequired] = useState<boolean>(GESTION_AUTH_REQUIRED)
+  const [authChecked, setAuthChecked] = useState(false)
   const [activeTab, setActiveTab] = useState<GestionTab>('dashboard')
   const [investments, setInvestments] = useState<GestionInvestmentRecord[]>([])
   const [investors, setInvestors] = useState<GestionInvestorAccount[]>([])
@@ -128,8 +128,6 @@ export default function GestionApp() {
     [session],
   )
   const actorEmail = session?.user.email ?? 'gestion-test@electromen'
-  const actorFullName = session?.user.fullName ?? 'Gestionnaire (Mode test)'
-  const activeExtraRoles = session?.user.extraRoles ?? []
 
   const canAccessPayments =
     isSuperAdmin ||
@@ -202,9 +200,26 @@ export default function GestionApp() {
     }
   }, [session?.token])
 
+  // Honor GESTION_AUTH_REQUIRED configured on the server without exposing secrets client-side.
   useEffect(() => {
+    let active = true
+    void fetchGestionAuthStatus().then((serverFlag) => {
+      if (!active) return
+      if (typeof serverFlag === 'boolean') {
+        setAuthRequired(serverFlag)
+      }
+      setAuthChecked(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!authChecked) return
+    if (authRequired && !session) return
     void loadAll()
-  }, [loadAll])
+  }, [authChecked, authRequired, loadAll, session])
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true)
@@ -219,7 +234,7 @@ export default function GestionApp() {
 
   // Direct real-time synchronization with the single Supabase database.
   useEffect(() => {
-    if (!supabase) return
+    if (!supabase || !authChecked || (authRequired && !session)) return
     const client = supabase
     let channel = client.channel('gestion-direct-realtime')
 
@@ -238,7 +253,7 @@ export default function GestionApp() {
     return () => {
       void client.removeChannel(channel).catch(() => undefined)
     }
-  }, [loadAll])
+  }, [authChecked, authRequired, loadAll, session])
 
   const payments = useMemo(
     () => buildPaymentsFeed(investments, orders, extraPayments),
@@ -408,106 +423,118 @@ export default function GestionApp() {
     }
   }
 
-  if (GESTION_AUTH_REQUIRED && !session) {
+  if (!authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5]">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-[#EAE7DF] bg-white px-5 py-3.5 text-xs font-semibold text-[#7A6126] shadow-sm">
+          <RefreshCw size={15} className="animate-spin text-[#C89B2B]" />
+          <span>Vérification de l’accès…</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (authRequired && !session) {
     return <GestionLoginView onAuthenticated={setSession} />
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
-      {/* Unified Executive Brand Header */}
-      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 shadow-[0_6px_24px_-20px_rgba(28,25,23,0.18)] backdrop-blur-md">
-        <div className="h-[2.5px] w-full bg-gradient-to-r from-[#F3D06B] via-[#D4AF37] to-[#C89B2B]" />
-
-        {/* Primary Banner Row */}
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Logo />
-            <span aria-hidden="true" className="hidden h-7 w-px bg-[#EAE7DF] sm:block" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-[15px] font-bold tracking-tight text-[#1C1917] sm:text-base">
-                  Espace de Gestion
-                </h1>
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
-                    !isOnline
-                      ? 'border-rose-200 bg-rose-50 text-rose-800'
-                      : isLoading
-                        ? 'border-amber-200 bg-amber-50 text-amber-800'
-                        : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  }`}
-                >
-                  <span
-                    className={`size-1.5 rounded-full ${
-                      !isOnline
-                        ? 'bg-rose-500'
-                        : isLoading
-                          ? 'animate-pulse bg-amber-500'
-                          : 'bg-emerald-500'
-                    }`}
-                  />
-                  <span>
-                    {!isOnline
-                      ? 'Hors ligne'
-                      : isLoading
-                        ? 'Synchronisation…'
-                        : 'Synchronisé'}
-                  </span>
-                </span>
-              </div>
-              <p className="hidden truncate text-[11px] text-stone-500 sm:block">
-                Commandes, paiements, investissements, dividendes et accès synchronisés en direct
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {!pwa.isInstalled && (
-              <button
-                type="button"
-                onClick={() => void handleInstallClick()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6D5A3] bg-[#FCF9F0] px-3 text-[11.5px] font-semibold text-[#7A6126] transition hover:border-[#D4AF37] hover:bg-[#F7EED3] active:scale-[0.98]"
-                title="Installer l’application ELECTRO-MEN Gestion"
-              >
-                <Download size={14} className="shrink-0 text-[#C89B2B]" />
-                <span className="hidden md:inline">Installer l’application</span>
-                <span className="md:hidden">Installer</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              disabled={isLoading}
-              aria-label="Actualiser les données"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#D4AF37] disabled:opacity-60"
-            >
-              <RefreshCw
-                size={14}
-                className={`text-[#C89B2B] ${isLoading ? 'animate-spin' : ''}`}
-              />
-              <span className="hidden sm:inline">Actualiser</span>
-            </button>
-
-            {!GESTION_AUTH_REQUIRED ? (
-              <span className="hidden rounded-full border border-amber-200 bg-amber-50/90 px-2.5 py-1 text-[10.5px] font-semibold text-amber-900 lg:inline-flex">
-                Mode test
+      {/* Gold Top Executive Header */}
+      <header className="sticky top-0 z-30 shadow-[0_8px_28px_-16px_rgba(143,101,24,0.45)]">
+        <div className="bg-gradient-to-r from-[#C89B2B] via-[#D4AF37] to-[#E6C45B]">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="inline-flex shrink-0 rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm ring-1 ring-[#8F6518]/15">
+                <Logo />
               </span>
-            ) : (
+              <span aria-hidden="true" className="hidden h-7 w-px bg-[#1A1407]/20 sm:block" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-[15px] font-extrabold tracking-tight text-[#1A1407] sm:text-base">
+                    Espace de Gestion
+                  </h1>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                      !isOnline
+                        ? 'border-rose-300 bg-rose-50 text-rose-900'
+                        : isLoading
+                          ? 'border-amber-200 bg-white/90 text-[#7A6126]'
+                          : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        !isOnline
+                          ? 'bg-rose-600'
+                          : isLoading
+                            ? 'animate-pulse bg-amber-600'
+                            : 'bg-emerald-600'
+                      }`}
+                    />
+                    <span>
+                      {!isOnline
+                        ? 'Hors ligne'
+                        : isLoading
+                          ? 'Synchronisation…'
+                          : 'Synchronisé'}
+                    </span>
+                  </span>
+                </div>
+                <p className="hidden truncate text-[11px] font-medium text-[#1A1407]/75 sm:block">
+                  Commandes, paiements, investissements et dividendes synchronisés en direct
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {!pwa.isInstalled && (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallClick()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#1A1407]/20 bg-white/95 px-3 text-[11.5px] font-bold text-[#1A1407] shadow-xs transition hover:bg-white active:scale-[0.98]"
+                  title="Installer l’application ELECTRO-MEN Gestion"
+                >
+                  <Download size={14} className="shrink-0 text-[#9A741B]" />
+                  <span className="hidden md:inline">Installer l’application</span>
+                  <span className="md:hidden">Installer</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setSession(null)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50"
+                onClick={() => void loadAll()}
+                disabled={isLoading}
+                aria-label="Actualiser les données"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#1A1407]/20 bg-[#1A1407] px-3 text-xs font-semibold text-[#F3D06B] shadow-xs transition hover:bg-[#2E2410] disabled:opacity-60"
               >
-                <LogOut size={14} />
-                <span className="hidden sm:inline">Déconnexion</span>
+                <RefreshCw
+                  size={14}
+                  className={isLoading ? 'animate-spin' : ''}
+                />
+                <span className="hidden sm:inline">Actualiser</span>
               </button>
-            )}
+
+              {!authRequired ? (
+                <span className="hidden rounded-full border border-[#1A1407]/20 bg-[#1A1407]/10 px-2.5 py-1 text-[10.5px] font-semibold text-[#1A1407] lg:inline-flex">
+                  Mode test
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSession(null)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#1A1407]/20 bg-white/90 px-3 text-xs font-semibold text-[#1A1407] transition hover:bg-white"
+                >
+                  <LogOut size={14} />
+                  <span className="hidden sm:inline">Déconnexion</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Tab Navigation Row */}
-        <div className="border-t border-[#F0EDE6] bg-[#FCFCFB]/80">
+        <div className="border-b border-[#EAE7DF] bg-white">
           <nav
             aria-label="Navigation Espace de Gestion"
             className="em-no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6"
@@ -972,7 +999,7 @@ export default function GestionApp() {
                                       type="button"
                                       disabled={busy}
                                       onClick={() => void handlePaymentAction(payment, 'share_dividend')}
-                                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#D4AF37] bg-[#FCF9F0] px-2.5 text-[11px] font-semibold text-[#7A6126] transition hover:bg-[#F7EED3] disabled:opacity-60"
+                                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] px-2.5 text-[11px] font-bold text-[#1A1407] shadow-xs transition hover:brightness-105 disabled:opacity-60"
                                     >
                                       <Share2 size={12} />
                                       <span>Partager</span>
@@ -988,7 +1015,7 @@ export default function GestionApp() {
                                             isInvestor ? 'approve_payment' : 'confirm_payment',
                                           )
                                         }
-                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-700 bg-emerald-600 px-2.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] px-2.5 text-[11px] font-bold text-[#1A1407] shadow-xs transition hover:brightness-105 disabled:opacity-60"
                                       >
                                         <CheckCircle2 size={12} />
                                         <span>{isInvestor ? 'Approuver' : 'Confirmer'}</span>
@@ -1154,7 +1181,7 @@ export default function GestionApp() {
                               type="button"
                               disabled={busy}
                               onClick={() => void handleDecision(record, 'confirmed')}
-                              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-700 bg-emerald-600 px-3.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+                              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] px-3.5 text-xs font-bold text-[#1A1407] shadow-[0_6px_14px_-8px_rgba(200,155,43,0.75)] transition hover:brightness-105 disabled:opacity-60"
                             >
                               <CheckCircle2 size={14} />
                               <span>Confirmer</span>
@@ -1264,7 +1291,6 @@ export default function GestionApp() {
                 { id: 'dividend', label: 'Dividendes' },
                 { id: 'investment', label: 'Investissements' },
                 { id: 'order', label: 'Commandes' },
-                { id: 'manager', label: 'Rôles / Accès' },
                 { id: 'auth', label: 'Connexions' },
               ].map((item) => (
                 <button
@@ -1308,18 +1334,22 @@ export default function GestionApp() {
             </div>
           </div>
         )}
-
-        {/* ROLES / ACCESS (READ-ONLY — SINGLE SOURCE = MOBILE ADMIN) */}
-        {activeTab === 'managers' && (
-          <GestionManagersPanel
-            activeRole={activeRole}
-            activeEmail={actorEmail}
-            activeFullName={actorFullName}
-            extraRoles={activeExtraRoles}
-            permissions={permissions}
-          />
-        )}
       </main>
+
+      {/* Gold Footer */}
+      <footer className="mt-auto bg-gradient-to-r from-[#C89B2B] via-[#D4AF37] to-[#E6C45B] shadow-[0_-6px_22px_-14px_rgba(143,101,24,0.4)]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs font-semibold text-[#1A1407] sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex rounded-lg bg-white/95 px-2 py-1 shadow-xs ring-1 ring-[#8F6518]/15">
+              <Logo className="scale-90 origin-left" />
+            </span>
+            <span className="font-bold">Espace de Gestion</span>
+          </div>
+          <span className="text-[11px] font-medium text-[#1A1407]/85">
+            Ouagadougou, Burkina Faso
+          </span>
+        </div>
+      </footer>
 
       {/* iOS Safari install sheet */}
       {showIOSGuide && (

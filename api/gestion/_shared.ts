@@ -222,10 +222,32 @@ function extractBearer(req: IncomingMessage): string | null {
   return match ? match[1] : null
 }
 
-function constantTimeMatch(provided: string, expected: string): boolean {
+export function constantTimeMatch(provided: string, expected: string): boolean {
   const a = Buffer.from(provided)
   const b = Buffer.from(expected)
   return a.length === b.length && timingSafeEqual(a, b)
+}
+
+export function isMasterCodeConfigured(): boolean {
+  const expected = process.env.GESTION_MASTER_CODE?.trim() ?? ''
+  return expected.length >= 4
+}
+
+export function verifyMasterCode(provided: string): boolean {
+  const expected = process.env.GESTION_MASTER_CODE?.trim() ?? ''
+  if (expected.length < 4 || !provided.trim()) return false
+  return constantTimeMatch(provided.trim(), expected)
+}
+
+export function isPrimaryAdminPasswordConfigured(): boolean {
+  const expected = process.env.GESTION_ADMIN_PASSWORD?.trim() ?? ''
+  return expected.length >= 6
+}
+
+export function verifyPrimaryAdminPassword(provided: string): boolean {
+  const expected = process.env.GESTION_ADMIN_PASSWORD?.trim() ?? ''
+  if (expected.length < 6 || !provided) return false
+  return constantTimeMatch(provided, expected)
 }
 
 export function isAdminApiKeyAuthorized(req: IncomingMessage): boolean {
