@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  ArrowRight,
+  Boxes,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -11,10 +13,13 @@ import {
   LayoutDashboard,
   LogOut,
   RefreshCw,
+  Scale,
   Search,
   Share2,
+  SlidersHorizontal,
   TrendingUp,
   UserRoundCheck,
+  Wallet,
   X,
   XCircle,
 } from 'lucide-react'
@@ -39,12 +44,16 @@ import {
   fetchGestionInvestors,
   fetchGestionOrders,
   fetchMonitoredTableDiagnostics,
+  fetchStocksOverview,
+  fetchTreasuryOverview,
   submitInvestmentDecision,
   submitOrderStatusUpdate,
   submitPaymentAction,
 } from './dataService'
 import GestionLoginView from './GestionLoginView'
 import LotsFinancePanel from './LotsFinancePanel'
+import StocksPanel from './StocksPanel'
+import TreasuryPanel from './TreasuryPanel'
 import type {
   FinanceOverviewResponse,
   GestionAuditLog,
@@ -59,6 +68,8 @@ import type {
   MissingTableDiagnostic,
   PaymentActionType,
   PaymentCategory,
+  StocksOverviewResponse,
+  TreasuryOverviewResponse,
 } from './types'
 import { useGestionPWA } from './useGestionPWA'
 
@@ -71,6 +82,8 @@ const REALTIME_TABLES = [
   'finance_coefficient_snapshots',
   'finance_payments',
   'finance_ledger_entries',
+  'gestion_stock_movements',
+  'gestion_treasury_entries',
   'investments',
   'share_subscriptions',
   'fund_requests',
@@ -94,7 +107,9 @@ const ALL_NAV_ITEMS: Array<{
   { id: 'finance', label: 'Lots & Finance', icon: Layers },
   { id: 'orders', label: 'Commandes', icon: ClipboardList },
   { id: 'payments', label: 'Paiements', icon: CreditCard },
-  { id: 'investments', label: 'Investissements', icon: TrendingUp },
+  { id: 'stocks', label: 'Stocks', icon: Boxes },
+  { id: 'treasury', label: 'Trésorerie & Dépenses', icon: Wallet },
+  { id: 'investments', label: 'Investissements & Clôture', icon: TrendingUp },
   { id: 'investors', label: 'Investisseurs', icon: UserRoundCheck },
   { id: 'logs', label: 'Audit', icon: History },
 ]
@@ -118,12 +133,22 @@ export default function GestionApp() {
   const [logs, setLogs] = useState<GestionAuditLog[]>([])
   const [auditSourceDb, setAuditSourceDb] = useState<string>('site_supabase')
   const [financeOverview, setFinanceOverview] = useState<FinanceOverviewResponse | null>(null)
+  const [stocksOverview, setStocksOverview] = useState<StocksOverviewResponse | null>(null)
+  const [treasuryOverview, setTreasuryOverview] = useState<TreasuryOverviewResponse | null>(null)
   const [missingTables, setMissingTables] = useState<MissingTableDiagnostic[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const [dashDateFilter, setDashDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all')
+  const [dashBoutiqueFilter, setDashBoutiqueFilter] = useState<
+    'all' | 'Électronique' | 'Informatique' | 'Électrotechnique'
+  >('all')
+  const [dashOperationFilter, setDashOperationFilter] = useState<string>('all')
+  const [dashStatusFilter, setDashStatusFilter] = useState<string>('all')
 
   const [invFilter, setInvFilter] = useState<'all' | 'pending' | 'confirmed' | 'rejected'>('all')
   const [invSearch, setInvSearch] = useState('')
@@ -158,7 +183,10 @@ export default function GestionApp() {
       if (isSuperAdmin) return true
       switch (item.id) {
         case 'finance':
-          return permissions.view_investments || permissions.confirm_investments
+        case 'stocks':
+          return permissions.view_investments || permissions.confirm_investments || permissions.view_orders
+        case 'treasury':
+          return canAccessPayments || permissions.confirm_investments
         case 'orders':
           return permissions.view_orders || permissions.manage_orders
         case 'payments':
@@ -188,6 +216,7 @@ export default function GestionApp() {
 
   const loadAll = useCallback(async () => {
     setIsLoading(true)
+    setLoadError(null)
     try {
       const token = session?.token ?? null
       const [
@@ -198,6 +227,8 @@ export default function GestionApp() {
         extraPayRes,
         logRes,
         finRes,
+        stocksRes,
+        treasuryRes,
         optionalMissing,
       ] = await Promise.all([
         token ? fetchCurrentGestionProfile(token) : Promise.resolve(null),
@@ -207,6 +238,8 @@ export default function GestionApp() {
         fetchGestionExtraPayments(),
         fetchGestionAuditLogs(token),
         fetchFinanceOverview(token),
+        fetchStocksOverview(token),
+        fetchTreasuryOverview(token),
         fetchMonitoredTableDiagnostics(),
       ])
 
@@ -226,6 +259,8 @@ export default function GestionApp() {
       setLogs(logRes.logs)
       setAuditSourceDb(logRes.sourceDatabase)
       setFinanceOverview(finRes)
+      setStocksOverview(stocksRes)
+      setTreasuryOverview(treasuryRes)
 
       const merged = new Map<string, MissingTableDiagnostic>()
       for (const item of [
@@ -233,10 +268,18 @@ export default function GestionApp() {
         ...investorsRes.missingTables,
         ...logRes.missingTables,
         ...finRes.missingTables,
+        ...stocksRes.missingTables,
+        ...treasuryRes.missingTables,
       ]) {
         if (!merged.has(item.table)) merged.set(item.table, item)
       }
       setMissingTables(Array.from(merged.values()))
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors de la synchronisation avec les API /gestion.',
+      )
     } finally {
       setIsLoading(false)
     }
@@ -302,11 +345,99 @@ export default function GestionApp() {
     [extraPayments, investments, orders],
   )
 
+  const dashCutoffMs = useMemo(() => {
+    if (dashDateFilter === 'all') return null
+    const now = new Date()
+    if (dashDateFilter === 'today') {
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    }
+    const days = dashDateFilter === '7d' ? 7 : 30
+    return Date.now() - days * 24 * 60 * 60 * 1000
+  }, [dashDateFilter])
+
+  const matchesDashDate = useCallback(
+    (iso: string | null | undefined) => {
+      if (dashCutoffMs === null) return true
+      const ts = Date.parse(iso ?? '')
+      if (!Number.isFinite(ts)) return false
+      return ts >= dashCutoffMs
+    },
+    [dashCutoffMs],
+  )
+
+  const matchesDashStatus = useCallback(
+    (rawStatus: string) => {
+      if (dashStatusFilter === 'all') return true
+      const normalized = rawStatus.trim().toLowerCase()
+      if (normalized === dashStatusFilter) return true
+      return getStatusMeta(rawStatus).group === dashStatusFilter
+    },
+    [dashStatusFilter],
+  )
+
+  const dashOperations = useMemo(() => {
+    const ops = financeOverview?.operations ?? []
+    return ops.filter((op) => {
+      if (dashBoutiqueFilter !== 'all' && op.boutique !== dashBoutiqueFilter) return false
+      if (dashOperationFilter !== 'all' && op.id !== dashOperationFilter) return false
+      if (dashStatusFilter !== 'all' && !matchesDashStatus(op.status)) return false
+      return matchesDashDate(op.created_at)
+    })
+  }, [dashBoutiqueFilter, dashOperationFilter, dashStatusFilter, financeOverview?.operations, matchesDashDate, matchesDashStatus])
+
+  const dashOrders = useMemo(
+    () =>
+      orders.filter((o) => matchesDashDate(o.created_at) && matchesDashStatus(o.status)),
+    [matchesDashDate, matchesDashStatus, orders],
+  )
+
+  const dashInvestments = useMemo(
+    () =>
+      investments.filter((i) => matchesDashDate(i.createdAt) && matchesDashStatus(i.status)),
+    [investments, matchesDashDate, matchesDashStatus],
+  )
+
+  const dashPayments = useMemo(
+    () =>
+      payments.filter((p) => matchesDashDate(p.date) && matchesDashStatus(p.status)),
+    [matchesDashDate, matchesDashStatus, payments],
+  )
+
+  const dashStocksMovements = useMemo(
+    () =>
+      (stocksOverview?.movements ?? []).filter(
+        (m) =>
+          (dashBoutiqueFilter === 'all' || m.boutique === dashBoutiqueFilter) &&
+          matchesDashDate(m.created_at),
+      ),
+    [dashBoutiqueFilter, matchesDashDate, stocksOverview?.movements],
+  )
+
+  const dashTreasuryEntries = useMemo(
+    () =>
+      (treasuryOverview?.entries ?? []).filter(
+        (e) =>
+          (dashBoutiqueFilter === 'all' || e.boutique === dashBoutiqueFilter) &&
+          (dashOperationFilter === 'all' || e.operation_id === dashOperationFilter) &&
+          matchesDashDate(e.created_at),
+      ),
+    [dashBoutiqueFilter, dashOperationFilter, matchesDashDate, treasuryOverview?.entries],
+  )
+
   const kpis = useMemo(() => {
     const pendingInv = investments.filter((i) => getStatusMeta(i.status).group === 'pending')
     const confirmedInv = investments.filter((i) => getStatusMeta(i.status).group === 'confirmed')
     const pendingOrders = orders.filter((o) => getStatusMeta(o.status).group === 'pending')
     const paymentsTotal = payments
+      .filter((p) => {
+        const g = getStatusMeta(p.status).group
+        return g === 'confirmed' || g === 'completed'
+      })
+      .reduce((sum, p) => sum + p.amountFcfa, 0)
+
+    const dashPendingInv = dashInvestments.filter((i) => getStatusMeta(i.status).group === 'pending')
+    const dashConfirmedInv = dashInvestments.filter((i) => getStatusMeta(i.status).group === 'confirmed')
+    const dashPaymentsTotal = dashPayments
       .filter((p) => {
         const g = getStatusMeta(p.status).group
         return g === 'confirmed' || g === 'completed'
@@ -323,8 +454,16 @@ export default function GestionApp() {
       paymentsCount: payments.length,
       paymentsTotal,
       investorsCount: investors.length,
+      dashPendingInvCount: dashPendingInv.length,
+      dashPendingInvAmount: dashPendingInv.reduce((sum, i) => sum + i.amountFcfa, 0),
+      dashConfirmedInvCount: dashConfirmedInv.length,
+      dashConfirmedInvAmount: dashConfirmedInv.reduce((sum, i) => sum + i.amountFcfa, 0),
+      dashOrdersCount: dashOrders.length,
+      dashPendingOrdersCount: dashOrders.filter((o) => getStatusMeta(o.status).group === 'pending').length,
+      dashPaymentsCount: dashPayments.length,
+      dashPaymentsTotal,
     }
-  }, [investments, investors.length, orders, payments])
+  }, [dashInvestments, dashOrders, dashPayments, investments, investors.length, orders, payments])
 
   const filteredInvestments = useMemo(() => {
     const q = invSearch.trim().toLocaleLowerCase('fr')
@@ -440,7 +579,14 @@ export default function GestionApp() {
 
   const handleOrderStatus = async (
     order: GestionOrderRecord,
-    status: 'pending' | 'confirmed' | 'completed' | 'cancelled',
+    status:
+      | 'pending'
+      | 'partial_paid'
+      | 'paid'
+      | 'confirmed'
+      | 'completed'
+      | 'cancelled'
+      | 'refunded',
   ) => {
     setBusyKey(`ord-${order.order_code || order.id}`)
     const result = await submitOrderStatusUpdate({
@@ -597,20 +743,55 @@ export default function GestionApp() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 sm:px-6">
-        {missingTables.length > 0 && activeTab !== 'finance' && (
+        {loadError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
           >
-            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-700" />
-            <div>
-              <p className="font-semibold">
-                Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)
-              </p>
-              <p className="mt-0.5 font-mono text-[11px] text-rose-800">
-                {missingTables.map((m) => `${m.table} (${m.code})`).join(' · ')}
-              </p>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
+              <div>
+                <p className="font-semibold">Erreur de synchronisation API</p>
+                <p className="mt-0.5">{loadError}</p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              <RefreshCw size={12} />
+              Réessayer
+            </button>
+          </div>
+        )}
+        {missingTables.length > 0 &&
+          activeTab !== 'finance' &&
+          activeTab !== 'stocks' &&
+          activeTab !== 'treasury' && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-700" />
+              <div>
+                <p className="font-semibold">
+                  Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)
+                </p>
+                <p className="mt-0.5 font-mono text-[11px] text-rose-800">
+                  {missingTables.map((m) => `${m.table} (${m.code})`).join(' · ')}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
+            >
+              <RefreshCw size={12} />
+              Réessayer
+            </button>
           </div>
         )}
         {pwa.installFeedback && (
@@ -643,11 +824,97 @@ export default function GestionApp() {
           </div>
         )}
 
-        {/* DASHBOARD */}
+        {/* DASHBOARD — Actionable command center with real filters & clickable module cards */}
         {activeTab === 'dashboard' && (
           <div className="space-y-5">
+            {/* Filters bar */}
+            <section
+              aria-label="Filtres du tableau de bord"
+              className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.08)]"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
+                  <SlidersHorizontal size={14} className="text-[#C89B2B]" />
+                  <span>Filtres d’analyse réelle</span>
+                </div>
+                {(dashDateFilter !== 'all' ||
+                  dashBoutiqueFilter !== 'all' ||
+                  dashOperationFilter !== 'all' ||
+                  dashStatusFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDashDateFilter('all')
+                      setDashBoutiqueFilter('all')
+                      setDashOperationFilter('all')
+                      setDashStatusFilter('all')
+                    }}
+                    className="text-[11px] font-semibold text-[#8F6518] hover:underline"
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <select
+                  aria-label="Filtrer par date"
+                  value={dashDateFilter}
+                  onChange={(e) => setDashDateFilter(e.target.value as typeof dashDateFilter)}
+                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="all">Période : Toutes dates</option>
+                  <option value="today">Aujourd’hui</option>
+                  <option value="7d">7 derniers jours</option>
+                  <option value="30d">30 derniers jours</option>
+                </select>
+
+                <select
+                  aria-label="Filtrer par boutique"
+                  value={dashBoutiqueFilter}
+                  onChange={(e) => setDashBoutiqueFilter(e.target.value as typeof dashBoutiqueFilter)}
+                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="all">Catégorie : Toutes boutiques</option>
+                  <option value="Électronique">Électronique</option>
+                  <option value="Informatique">Informatique</option>
+                  <option value="Électrotechnique">Électrotechnique</option>
+                </select>
+
+                <select
+                  aria-label="Filtrer par opération"
+                  value={dashOperationFilter}
+                  onChange={(e) => setDashOperationFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="all">Opération : Toutes</option>
+                  {(financeOverview?.operations ?? []).map((op) => (
+                    <option key={op.id} value={op.id}>
+                      {op.code} — {op.title}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filtrer par statut"
+                  value={dashStatusFilter}
+                  onChange={(e) => setDashStatusFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="all">Statut : Tous</option>
+                  <option value="pending">En attente</option>
+                  <option value="partial_paid">Paiement partiel</option>
+                  <option value="paid">Payée</option>
+                  <option value="confirmed">Confirmée</option>
+                  <option value="completed">Terminée</option>
+                  <option value="cancelled">Annulée</option>
+                  <option value="refunded">Remboursée</option>
+                </select>
+              </div>
+            </section>
+
+            {/* Primary real KPIs */}
             <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.12)] sm:p-5">
+              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-semibold text-stone-500">
                     Inv. en attente
@@ -655,14 +922,14 @@ export default function GestionApp() {
                   <Clock size={16} className="text-[#C89B2B]" />
                 </div>
                 <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
-                  {kpis.pendingInvestmentsCount}
+                  {kpis.dashPendingInvCount}
                 </p>
                 <p className="mt-1 font-mono text-[11px] tabular-nums text-stone-500">
-                  {formatFcfa(kpis.pendingInvestmentsAmount)}
+                  {formatFcfa(kpis.dashPendingInvAmount)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.12)] sm:p-5">
+              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-semibold text-stone-500">
                     Inv. confirmés
@@ -670,14 +937,14 @@ export default function GestionApp() {
                   <CheckCircle2 size={16} className="text-emerald-600" />
                 </div>
                 <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
-                  {kpis.confirmedInvestmentsCount}
+                  {kpis.dashConfirmedInvCount}
                 </p>
                 <p className="mt-1 font-mono text-[11px] tabular-nums text-emerald-700">
-                  {formatFcfa(kpis.confirmedInvestmentsAmount)}
+                  {formatFcfa(kpis.dashConfirmedInvAmount)}
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.12)] sm:p-5">
+              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-semibold text-stone-500">
                     Commandes
@@ -685,14 +952,14 @@ export default function GestionApp() {
                   <ClipboardList size={16} className="text-[#C89B2B]" />
                 </div>
                 <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
-                  {kpis.ordersCount}
+                  {kpis.dashOrdersCount}
                 </p>
                 <p className="mt-1 text-[11px] text-amber-700">
-                  {kpis.pendingOrdersCount} en attente
+                  {kpis.dashPendingOrdersCount} en attente
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.12)] sm:p-5">
+              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] font-semibold text-stone-500">
                     Paiements
@@ -700,16 +967,93 @@ export default function GestionApp() {
                   <CreditCard size={16} className="text-[#C89B2B]" />
                 </div>
                 <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
-                  {kpis.paymentsCount}
+                  {kpis.dashPaymentsCount}
                 </p>
-                <p className="mt-1 font-mono text-[11px] tabular-nums text-[#7A6126]">
-                  {formatFcfa(kpis.paymentsTotal)}
+                <p className="mt-1 font-mono text-[11px] tabular-nums text-[#8F6518]">
+                  {formatFcfa(kpis.dashPaymentsTotal)}
                 </p>
               </div>
             </div>
 
+            {/* Actionable clickable module control cards */}
+            <section aria-label="Accès direct aux modules de gestion">
+              <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.06em] text-stone-500">
+                Modules de contrôle
+              </h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  {
+                    id: 'finance' as GestionTab,
+                    title: 'Lots & Finance',
+                    subtitle: `${dashOperations.length} opération(s) · ${financeOverview?.lots.length ?? 0} lot(s) NUMERIC exact`,
+                    cta: 'Ouvrir Lots & Finance',
+                    icon: Layers,
+                  },
+                  {
+                    id: 'orders' as GestionTab,
+                    title: 'Commandes & Paiements',
+                    subtitle: `${kpis.dashOrdersCount} commande(s) · ${kpis.dashPaymentsCount} flux`,
+                    cta: 'Gérer les commandes',
+                    icon: ClipboardList,
+                  },
+                  {
+                    id: 'stocks' as GestionTab,
+                    title: 'Stocks',
+                    subtitle: `${dashStocksMovements.length} mouvement(s) · ${stocksOverview?.balances.length ?? 0} réf.`,
+                    cta: 'Ouvrir les stocks',
+                    icon: Boxes,
+                  },
+                  {
+                    id: 'treasury' as GestionTab,
+                    title: 'Trésorerie & Dépenses',
+                    subtitle: `${dashTreasuryEntries.length} écriture(s) · Caisse, Mobile Money, Banque`,
+                    cta: 'Ouvrir la trésorerie',
+                    icon: Wallet,
+                  },
+                  {
+                    id: 'investments' as GestionTab,
+                    title: 'Investissements & Clôture',
+                    subtitle: `${kpis.dashPendingInvCount} en attente · Règle 12–18 % net positif`,
+                    cta: 'Traiter & clôturer',
+                    icon: TrendingUp,
+                  },
+                  {
+                    id: 'investors' as GestionTab,
+                    title: 'Investisseurs',
+                    subtitle: `${investors.length} compte(s) synchronisé(s)`,
+                    cta: 'Consulter les comptes',
+                    icon: UserRoundCheck,
+                  },
+                ]
+                  .filter((card) => navItems.some((item) => item.id === card.id))
+                  .map((card) => {
+                    const CardIcon = card.icon
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => setActiveTab(card.id)}
+                        className="group flex flex-col justify-between rounded-2xl border border-[#EAE7DF] bg-white p-4 text-left transition hover:border-[#D4AF37] hover:shadow-[0_10px_28px_-18px_rgba(200,155,43,0.45)]"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-bold text-[#1C1917]">{card.title}</p>
+                            <p className="mt-1 text-xs text-stone-500">{card.subtitle}</p>
+                          </div>
+                          <CardIcon size={18} className="shrink-0 text-[#C89B2B]" />
+                        </div>
+                        <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#8F6518]">
+                          <span>{card.cta}</span>
+                          <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
+                        </span>
+                      </button>
+                    )
+                  })}
+              </div>
+            </section>
+
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.12)]">
+              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)]">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
                     Investissements récents
@@ -718,19 +1062,19 @@ export default function GestionApp() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('investments')}
-                      className="text-xs font-semibold text-[#7A6126] hover:underline"
+                      className="text-xs font-semibold text-[#8F6518] hover:underline"
                     >
                       Tout voir
                     </button>
                   )}
                 </div>
-                {investments.length === 0 ? (
+                {dashInvestments.length === 0 ? (
                   <p className="py-6 text-center text-xs text-stone-500">
-                    Aucun investissement enregistré pour le moment dans la base.
+                    Aucun investissement enregistré pour ces filtres.
                   </p>
                 ) : (
                   <div className="divide-y divide-[#F0EDE6]">
-                    {investments.slice(0, 5).map((item) => {
+                    {dashInvestments.slice(0, 5).map((item) => {
                       const meta = getStatusMeta(item.status)
                       return (
                         <div
@@ -760,17 +1104,17 @@ export default function GestionApp() {
                 )}
               </section>
 
-              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.12)]">
+              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)]">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
-                    Dernières actions (Logs)
+                    Dernières actions (Audit)
                   </h2>
                   <button
                     type="button"
                     onClick={() => setActiveTab('logs')}
-                    className="text-xs font-semibold text-[#7A6126] hover:underline"
+                    className="text-xs font-semibold text-[#8F6518] hover:underline"
                   >
-                    Historique
+                    Journal unique
                   </button>
                 </div>
                 {logs.length === 0 ? (
@@ -861,17 +1205,23 @@ export default function GestionApp() {
                                   order,
                                   event.target.value as
                                     | 'pending'
+                                    | 'partial_paid'
+                                    | 'paid'
                                     | 'confirmed'
                                     | 'completed'
-                                    | 'cancelled',
+                                    | 'cancelled'
+                                    | 'refunded',
                                 )
                               }
                               className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] outline-none focus:border-[#D4AF37]"
                             >
                               <option value="pending">En attente</option>
+                              <option value="partial_paid">Paiement partiel</option>
+                              <option value="paid">Payée</option>
                               <option value="confirmed">Confirmée</option>
                               <option value="completed">Terminée</option>
                               <option value="cancelled">Annulée</option>
+                              <option value="refunded">Remboursée</option>
                             </select>
                           )}
                         </div>
@@ -1071,9 +1421,34 @@ export default function GestionApp() {
           </div>
         )}
 
-        {/* INVESTMENTS */}
+        {/* INVESTMENTS & CLOSE */}
         {activeTab === 'investments' && (
           <div className="space-y-4">
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6D5A3] bg-[#FCF9F0]/70 px-4 py-3.5 text-xs text-stone-700">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#1C1917]">
+                  <Scale size={14} className="text-[#C89B2B]" />
+                  Note officielle
+                </span>
+                <span>Investissement ≠ prêt</span>
+                <span className="text-stone-300">·</span>
+                <span>Résultat net = CA − COGS − dépenses</span>
+                <span className="text-stone-300">·</span>
+                <span>Part investisseurs par défaut : 12 % à 18 % du bénéfice net positif uniquement</span>
+                <span className="text-stone-300">·</span>
+                <span>Pertes imputées au capital restant · Retrait anticipé manuel · Dérogation auditée</span>
+              </div>
+              {navItems.some((item) => item.id === 'finance') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('finance')}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-[11.5px] font-semibold text-white hover:bg-[#B28722]"
+                >
+                  <span>Clôturer une opération</span>
+                  <ArrowRight size={12} />
+                </button>
+              )}
+            </section>
             <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center">
               <label className="relative flex-1">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -1242,6 +1617,29 @@ export default function GestionApp() {
           />
         )}
 
+        {/* STOCKS */}
+        {activeTab === 'stocks' && (
+          <StocksPanel
+            overview={stocksOverview}
+            sessionToken={session?.token ?? null}
+            canManage={isSuperAdmin || permissions.confirm_investments || permissions.manage_orders}
+            onRefresh={loadAll}
+            onNotify={showToast}
+          />
+        )}
+
+        {/* TREASURY & EXPENSES */}
+        {activeTab === 'treasury' && (
+          <TreasuryPanel
+            overview={treasuryOverview}
+            operations={financeOverview?.operations ?? []}
+            sessionToken={session?.token ?? null}
+            canManage={isSuperAdmin || permissions.confirm_investments || canAccessPayments}
+            onRefresh={loadAll}
+            onNotify={showToast}
+          />
+        )}
+
         {/* INVESTORS DIRECTORY */}
         {activeTab === 'investors' && (
           <div className="space-y-4">
@@ -1331,6 +1729,8 @@ export default function GestionApp() {
                   { id: 'finance_operation', label: 'Opérations' },
                   { id: 'finance_lot', label: 'Lots' },
                   { id: 'finance_payment', label: 'Paiements fin.' },
+                  { id: 'stock_movement', label: 'Stocks' },
+                  { id: 'treasury_entry', label: 'Trésorerie' },
                   { id: 'investor', label: 'Investisseurs' },
                   { id: 'payment', label: 'Paiements' },
                   { id: 'dividend', label: 'Dividendes' },

@@ -943,9 +943,101 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       return
     }
 
+    if (action === 'close_operation') {
+      const operationId = typeof body.operation_id === 'string' ? body.operation_id.trim() : ''
+      if (!isValidUuid(operationId)) {
+        sendJson(res, 400, { error: 'operation_id invalide.' })
+        return
+      }
+      if (reason.length < 5) {
+        sendJson(res, 400, {
+          error: 'Un motif explicite (min. 5 caractères) est obligatoire pour clôturer une opération.',
+        })
+        return
+      }
+
+      const { data: op, error: opErr } = await supabase
+        .from('finance_operations')
+        .select('*')
+        .eq('id', operationId)
+        .maybeSingle()
+
+      if (opErr) {
+        sendJson(res, isPgrst205Error(opErr) ? 503 : 502, {
+          error: opErr.message,
+          code: opErr.code ?? null,
+        })
+        return
+      }
+      if (!op) {
+        sendJson(res, 404, { error: 'Opération introuvable.' })
+        return
+      }
+      const opRec = op as Record<string, unknown>
+      if (opRec.status === 'closed') {
+        sendJson(res, 409, { error: 'Cette opération est déjà clôturée.' })
+        return
+      }
+
+      const metrics = computeOperationMetrics(opRec)
+      const { data: updatedOp, error: updErr } = await supabase
+        .from('finance_operations')
+        .update({
+          status: 'closed',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', operationId)
+        .select('*')
+        .single()
+
+      if (updErr) {
+        sendJson(res, 502, { error: updErr.message, code: updErr.code ?? null })
+        return
+      }
+
+      const netScaled = parseScaled(metrics.net_result_fcfa, 4) ?? 0n
+      if (netScaled > 0n && (parseScaled(metrics.investor_share_fcfa, 4) ?? 0n) > 0n) {
+        await supabase.from('finance_ledger_entries').insert({
+          operation_id: operationId,
+          entry_type: 'dividend_accrual',
+          amount_fcfa: metrics.investor_share_fcfa,
+          reason: `Clôture opération ${String(opRec.code ?? operationId)} : ${reason}`,
+          created_by: auth.actor.email,
+        })
+      } else if (netScaled < 0n) {
+        await supabase.from('finance_ledger_entries').insert({
+          operation_id: operationId,
+          entry_type: 'loss_imputation',
+          amount_fcfa: formatScaled(netScaled, 4),
+          reason: `Clôture avec perte imputée au capital : ${reason}`,
+          created_by: auth.actor.email,
+        })
+      }
+
+      await writeAuditLog(supabase, {
+        actor_id: auth.actor.sub,
+        actor_email: auth.actor.email,
+        actor_role: auth.actor.role,
+        action: 'finance_operation_closed',
+        entity_type: 'finance_operation',
+        entity_id: operationId,
+        source,
+        summary: `Clôture de l’opération ${String(opRec.code ?? operationId)} (résultat net : ${metrics.net_result_fcfa} FCFA, part inv. : ${metrics.investor_share_fcfa} FCFA)`,
+        reason,
+        old_values: { status: opRec.status },
+        new_values: { status: 'closed', ...metrics },
+      })
+
+      sendJson(res, 200, {
+        ok: true,
+        operation: { ...(updatedOp as Record<string, unknown>), ...metrics },
+      })
+      return
+    }
+
     sendJson(res, 400, {
       error:
-        'Action finance invalide. Actions supportées : create_operation, update_operation_figures, create_lot, update_coefficient, update_share_policy, validate_payment, record_early_withdrawal, record_correction.',
+        'Action finance invalide. Actions supportées : create_operation, update_operation_figures, create_lot, update_coefficient, update_share_policy, validate_payment, record_early_withdrawal, record_correction, close_operation.',
     })
   } catch (err) {
     sendJson(res, 500, {

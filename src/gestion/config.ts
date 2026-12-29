@@ -60,6 +60,27 @@ export function getStatusMeta(status: string): {
       group: 'completed',
     }
   }
+  if (s === 'partial_paid' || s === 'partiel' || s === 'paiement_partiel') {
+    return {
+      label: 'Paiement partiel',
+      className: 'bg-amber-50 text-amber-800 border-amber-200',
+      group: 'pending',
+    }
+  }
+  if (s === 'paid' || s === 'payee' || s === 'paye') {
+    return {
+      label: 'Payée',
+      className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      group: 'confirmed',
+    }
+  }
+  if (s === 'refunded' || s === 'remboursee' || s === 'rembourse') {
+    return {
+      label: 'Remboursée',
+      className: 'bg-purple-50 text-purple-800 border-purple-200',
+      group: 'rejected',
+    }
+  }
   if (s === 'approved' || s === 'approuve') {
     return {
       label: 'Approuvé',
@@ -67,23 +88,23 @@ export function getStatusMeta(status: string): {
       group: 'confirmed',
     }
   }
-  if (s === 'confirmed' || s === 'confirme' || s === 'validated' || s === 'paid') {
+  if (s === 'confirmed' || s === 'confirme' || s === 'validated') {
     return {
       label: 'Confirmé',
       className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
       group: 'confirmed',
     }
   }
-  if (s === 'completed' || s === 'delivered' || s === 'termine' || s === 'livre') {
+  if (s === 'completed' || s === 'delivered' || s === 'termine' || s === 'livre' || s === 'closed' || s === 'cloturee') {
     return {
-      label: 'Terminé',
+      label: s === 'closed' || s === 'cloturee' ? 'Clôturée' : 'Terminé',
       className: 'bg-sky-50 text-sky-800 border-sky-200',
       group: 'completed',
     }
   }
-  if (s === 'rejected' || s === 'refuse' || s === 'cancelled' || s === 'canceled' || s === 'annule') {
+  if (s === 'rejected' || s === 'refuse' || s === 'cancelled' || s === 'canceled' || s === 'annule' || s === 'annulee') {
     return {
-      label: s.includes('cancel') || s.includes('annul') ? 'Annulé' : 'Refusé',
+      label: s.includes('cancel') || s.includes('annul') ? 'Annulée' : 'Refusé',
       className: 'bg-rose-50 text-rose-800 border-rose-200',
       group: 'rejected',
     }

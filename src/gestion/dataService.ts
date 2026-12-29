@@ -16,6 +16,8 @@ import type {
   PaymentActionType,
   PaymentCategory,
   PaymentTableName,
+  StocksOverviewResponse,
+  TreasuryOverviewResponse,
 } from './types'
 
 const INVESTMENT_TABLES: InvestmentTableName[] = [
@@ -631,6 +633,163 @@ export async function submitFinanceAction(
   }
 }
 
+export async function fetchStocksOverview(
+  sessionToken?: string | null,
+): Promise<StocksOverviewResponse> {
+  const empty: StocksOverviewResponse = {
+    ok: false,
+    boutiquesScope: ['Électronique', 'Informatique', 'Électrotechnique'],
+    totals: {
+      total_in: '0.0000',
+      total_out: '0.0000',
+      total_reserved: '0.0000',
+      total_returned: '0.0000',
+      total_damaged: '0.0000',
+      net_available: '0.0000',
+    },
+    balances: [],
+    movements: [],
+    missingTables: [],
+  }
+
+  try {
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/stocks', {
+      method: 'GET',
+      cache: 'no-store',
+      headers,
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (StocksOverviewResponse & { error?: string })
+      | null
+    if (!res.ok || !payload) {
+      return {
+        ...empty,
+        error: payload?.error || `HTTP ${res.status} sur /api/gestion/stocks`,
+        missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+      }
+    }
+    return payload
+  } catch {
+    return {
+      ...empty,
+      error: 'Route /api/gestion/stocks indisponible dans cet environnement.',
+    }
+  }
+}
+
+export async function submitStockMovement(
+  body: Record<string, unknown>,
+  sessionToken?: string | null,
+): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/stocks', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify(body),
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (Record<string, unknown> & { error?: string })
+      | null
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: payload?.error || `Mouvement refusé (HTTP ${res.status}).`,
+      }
+    }
+    return { ok: true, data: payload ?? undefined }
+  } catch {
+    return { ok: false, error: 'Impossible de joindre /api/gestion/stocks.' }
+  }
+}
+
+export async function fetchTreasuryOverview(
+  sessionToken?: string | null,
+): Promise<TreasuryOverviewResponse> {
+  const empty: TreasuryOverviewResponse = {
+    ok: false,
+    balances: {
+      cash: '0.0000',
+      mobile_money: '0.0000',
+      bank: '0.0000',
+      total_liquidity: '0.0000',
+      revenue_excl_transfers: '0.0000',
+      expenses_excl_transfers: '0.0000',
+      internal_transfers_volume: '0.0000',
+    },
+    entries: [],
+    missingTables: [],
+  }
+
+  try {
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/treasury', {
+      method: 'GET',
+      cache: 'no-store',
+      headers,
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (TreasuryOverviewResponse & { error?: string })
+      | null
+    if (!res.ok || !payload) {
+      return {
+        ...empty,
+        error: payload?.error || `HTTP ${res.status} sur /api/gestion/treasury`,
+        missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+      }
+    }
+    return payload
+  } catch {
+    return {
+      ...empty,
+      error: 'Route /api/gestion/treasury indisponible dans cet environnement.',
+    }
+  }
+}
+
+export async function submitTreasuryEntry(
+  body: Record<string, unknown>,
+  sessionToken?: string | null,
+): Promise<{ ok: boolean; error?: string; idempotentReplay?: boolean; data?: Record<string, unknown> }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/treasury', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify(body),
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (Record<string, unknown> & { error?: string; idempotentReplay?: boolean })
+      | null
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: payload?.error || `Écriture trésorerie refusée (HTTP ${res.status}).`,
+      }
+    }
+    return {
+      ok: true,
+      idempotentReplay: payload?.idempotentReplay === true,
+      data: payload ?? undefined,
+    }
+  } catch {
+    return { ok: false, error: 'Impossible de joindre /api/gestion/treasury.' }
+  }
+}
+
 export async function submitPaymentAction(input: {
   payment: GestionPaymentRecord
   action: PaymentActionType
@@ -798,7 +957,14 @@ export async function submitInvestmentDecision(input: {
 
 export async function submitOrderStatusUpdate(input: {
   order: GestionOrderRecord
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled'
+  status:
+    | 'pending'
+    | 'partial_paid'
+    | 'paid'
+    | 'confirmed'
+    | 'completed'
+    | 'cancelled'
+    | 'refunded'
   actorEmail: string
   sessionToken?: string | null
 }): Promise<{ ok: boolean; error?: string }> {

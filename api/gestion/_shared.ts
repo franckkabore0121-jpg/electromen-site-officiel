@@ -140,9 +140,12 @@ export const CATEGORY_TABLES_ALLOWLIST: Record<AllowedPaymentCategory, readonly 
 
 export const ORDER_STATUS_ALLOWLIST = [
   'pending',
+  'partial_paid',
+  'paid',
   'confirmed',
   'completed',
   'cancelled',
+  'refunded',
 ] as const
 
 export type AllowedOrderStatus = (typeof ORDER_STATUS_ALLOWLIST)[number]

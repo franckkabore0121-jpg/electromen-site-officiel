@@ -20,9 +20,102 @@ export type GestionTab =
   | 'finance'
   | 'orders'
   | 'payments'
+  | 'stocks'
+  | 'treasury'
   | 'investments'
   | 'investors'
   | 'logs'
+
+export type StockMovementType = 'in' | 'out' | 'reservation' | 'return' | 'damaged'
+
+export interface StockMovementRecord {
+  id: string
+  boutique: FinanceBoutique
+  sku: string
+  product_name: string
+  movement_type: StockMovementType | string
+  quantity: string | number
+  lot_id: string | null
+  reference: string | null
+  reason: string
+  created_by: string
+  created_at: string | null
+}
+
+export interface StockBalanceRow {
+  sku: string
+  product_name: string
+  boutique: string
+  qty_in: string
+  qty_out: string
+  qty_reserved: string
+  qty_returned: string
+  qty_damaged: string
+  available: string
+}
+
+export interface StocksOverviewResponse {
+  ok: boolean
+  boutiquesScope: FinanceBoutique[]
+  movements: StockMovementRecord[]
+  balances: StockBalanceRow[]
+  totals: {
+    total_in: string
+    total_out: string
+    total_reserved: string
+    total_returned: string
+    total_damaged: string
+    net_available: string
+  }
+  missingTables: MissingTableDiagnostic[]
+  error?: string
+}
+
+export type TreasuryAccount = 'cash' | 'mobile_money' | 'bank'
+export type TreasuryCategory =
+  | 'sale_revenue'
+  | 'expense'
+  | 'capital_in'
+  | 'dividend_payout'
+  | 'refund'
+  | 'internal_transfer'
+  | 'other'
+
+export interface TreasuryEntryRecord {
+  id: string
+  account: TreasuryAccount | string
+  direction: 'inflow' | 'outflow' | string
+  entry_category: TreasuryCategory | string
+  is_internal_transfer: boolean
+  transfer_pair_id: string | null
+  destination_account: string | null
+  boutique: string | null
+  operation_id: string | null
+  amount_fcfa: string | number
+  label: string
+  receipt_url: string | null
+  receipt_reference: string | null
+  idempotency_key: string | null
+  reason: string
+  created_by: string
+  created_at: string | null
+}
+
+export interface TreasuryOverviewResponse {
+  ok: boolean
+  entries: TreasuryEntryRecord[]
+  balances: {
+    cash: string
+    mobile_money: string
+    bank: string
+    total_liquidity: string
+    revenue_excl_transfers: string
+    expenses_excl_transfers: string
+    internal_transfers_volume: string
+  }
+  missingTables: MissingTableDiagnostic[]
+  error?: string
+}
 
 export type FinanceBoutique = 'Électronique' | 'Informatique' | 'Électrotechnique'
 
@@ -239,7 +332,15 @@ export interface GestionOrderRecord {
   delivery_mode: 'pickup' | 'delivery' | string
   items: GestionOrderItem[]
   total_fcfa: number
-  status: 'pending' | 'confirmed' | 'completed' | 'cancelled' | string
+  status:
+    | 'pending'
+    | 'partial_paid'
+    | 'paid'
+    | 'confirmed'
+    | 'completed'
+    | 'cancelled'
+    | 'refunded'
+    | string
   created_at: string | null
 }
 

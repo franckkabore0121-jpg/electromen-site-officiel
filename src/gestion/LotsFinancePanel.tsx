@@ -1,4 +1,14 @@
-import { AlertTriangle, Calculator, Layers, Lock, Plus, Scale, ShieldAlert } from 'lucide-react'
+import {
+  AlertTriangle,
+  Calculator,
+  CheckCircle2,
+  Layers,
+  Lock,
+  Plus,
+  RefreshCw,
+  Scale,
+  ShieldAlert,
+} from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime } from './config'
 import { submitFinanceAction } from './dataService'
@@ -59,6 +69,7 @@ export default function LotsFinancePanel({
 
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawReason, setWithdrawReason] = useState('')
+  const [closeReason, setCloseReason] = useState('')
 
   // New lot form (exact NUMERIC)
   const [lotOpId, setLotOpId] = useState('')
@@ -144,32 +155,52 @@ export default function LotsFinancePanel({
       {overview?.error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
         >
-          <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
-          <div>
-            <p className="font-semibold">Module Lots &amp; Finance indisponible</p>
-            <p className="mt-0.5 text-amber-800">{overview.error}</p>
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">Module Lots &amp; Finance indisponible</p>
+              <p className="mt-0.5 text-amber-800">{overview.error}</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void onRefresh()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+          >
+            <RefreshCw size={12} />
+            Réessayer
+          </button>
         </div>
       )}
 
       {missingTables.length > 0 && (
         <div
           role="alert"
-          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
         >
-          <div className="flex items-center gap-2 font-semibold">
-            <ShieldAlert size={15} className="shrink-0 text-rose-700" />
-            <span>Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)</span>
+          <div>
+            <div className="flex items-center gap-2 font-semibold">
+              <ShieldAlert size={15} className="shrink-0 text-rose-700" />
+              <span>Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)</span>
+            </div>
+            <ul className="mt-2 space-y-1 font-mono text-[11px] text-rose-800">
+              {missingTables.map((m) => (
+                <li key={m.table}>
+                  {m.table} ({m.code}) — {m.message}
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul className="mt-2 space-y-1 font-mono text-[11px] text-rose-800">
-            {missingTables.map((m) => (
-              <li key={m.table}>
-                {m.table} ({m.code}) — {m.message}
-              </li>
-            ))}
-          </ul>
+          <button
+            type="button"
+            onClick={() => void onRefresh()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
+          >
+            <RefreshCw size={12} />
+            Réessayer
+          </button>
         </div>
       )}
 
@@ -228,6 +259,14 @@ export default function LotsFinancePanel({
             {item.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setSubView('lots')}
+          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
+        >
+          <Plus size={14} />
+          Nouvel approvisionnement
+        </button>
       </div>
 
       {/* OPERATIONS */}
@@ -577,6 +616,63 @@ export default function LotsFinancePanel({
                     Enregistrer le retrait
                   </button>
                 </form>
+
+                {(() => {
+                  const activeOp = operations.find(
+                    (op) => op.id === (selectedOpId || operations[0]?.id),
+                  )
+                  const alreadyClosed = activeOp?.status === 'closed'
+                  return (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (!activeOp || alreadyClosed) return
+                        void runAction(
+                          {
+                            action: 'close_operation',
+                            operation_id: activeOp.id,
+                            reason: closeReason,
+                          },
+                          `Opération ${activeOp.code} clôturée et auditée.`,
+                          () => setCloseReason(''),
+                        )
+                      }}
+                      className="space-y-3 rounded-2xl border border-[#E6D5A3] bg-[#FCF9F0]/60 p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="flex items-center gap-1.5 text-xs font-bold text-[#1C1917]">
+                          <CheckCircle2 size={14} className="text-[#C89B2B]" />
+                          Clôturer l’opération ({activeOp?.code ?? '—'})
+                        </h4>
+                        {alreadyClosed && (
+                          <span className="rounded-md border border-stone-300 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-stone-600">
+                            Déjà clôturée
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-stone-600">
+                        Inscrit la part investisseurs (si bénéfice net positif) ou l’imputation de perte au grand livre et journalise la clôture dans <span className="font-mono">public.audit_logs</span>.
+                      </p>
+                      <input
+                        required
+                        minLength={5}
+                        disabled={alreadyClosed}
+                        value={closeReason}
+                        onChange={(e) => setCloseReason(e.target.value)}
+                        placeholder="Motif de clôture obligatoire (min. 5 caractères)"
+                        className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-white px-3 text-xs outline-none focus:border-[#D4AF37] disabled:bg-stone-100"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy || alreadyClosed || closeReason.trim().length < 5}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-50"
+                      >
+                        <Lock size={13} />
+                        Clôturer l’opération
+                      </button>
+                    </form>
+                  )
+                })()}
               </div>
             </div>
           )}
@@ -615,7 +711,7 @@ export default function LotsFinancePanel({
             >
               <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
                 <Layers size={15} className="text-[#C89B2B]" />
-                Ajouter un lot / approvisionnement (NUMERIC exact sans arrondi prématuré)
+                + Nouvel approvisionnement / lot (NUMERIC exact sans arrondi prématuré)
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <select

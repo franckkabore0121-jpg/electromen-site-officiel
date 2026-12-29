@@ -27,6 +27,8 @@ const ACTIVE_ENDPOINTS = [
   '/api/gestion/investors',
   '/api/gestion/products',
   '/api/gestion/finance',
+  '/api/gestion/stocks',
+  '/api/gestion/treasury',
   '/api/gestion/sync/investor',
   '/api/gestion/auth/status',
   '/api/gestion/auth/login',
@@ -44,6 +46,8 @@ const PROBED_CORE_TABLES = [
   'finance_coefficient_snapshots',
   'finance_payments',
   'finance_ledger_entries',
+  'gestion_stock_movements',
+  'gestion_treasury_entries',
 ] as const
 
 /**
