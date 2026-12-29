@@ -5,7 +5,7 @@ import {
   isMasterCodeConfigured,
   isPrimaryAdminPasswordConfigured,
   sendJson,
-} from '../_shared'
+} from '../_shared.js'
 
 /**
  * Exposes non-sensitive server configuration flags so /gestion always

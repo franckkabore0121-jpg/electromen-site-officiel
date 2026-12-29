@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { getStatusMeta } from './config'
 import type {
+  FinanceOverviewResponse,
   GestionAuditLog,
   GestionExtraPaymentRow,
   GestionInvestmentRecord,
@@ -11,6 +12,7 @@ import type {
   GestionPaymentRecord,
   GestionSession,
   InvestmentTableName,
+  MissingTableDiagnostic,
   PaymentActionType,
   PaymentCategory,
   PaymentTableName,
@@ -24,6 +26,12 @@ const INVESTMENT_TABLES: InvestmentTableName[] = [
 ]
 
 const INVESTOR_ACCOUNT_TABLES = ['investors', 'investor_profiles'] as const
+
+const MONITORED_OPTIONAL_TABLES = [
+  'boutiques',
+  'investor_activities',
+  'investor_documents',
+] as const
 
 const EXTRA_PAYMENT_SOURCES: Array<{
   table: PaymentTableName
@@ -40,6 +48,18 @@ const EXTRA_PAYMENT_SOURCES: Array<{
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPgrst205(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const code = (error as { code?: unknown }).code
+  const message = String((error as { message?: unknown }).message ?? '')
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    message.includes('PGRST205') ||
+    message.toLowerCase().includes('could not find the table')
+  )
 }
 
 function readStr(row: Record<string, unknown>, ...keys: string[]): string | null {
@@ -84,10 +104,43 @@ function inferPaymentCategory(
   if (hint.includes('formation') || hint.includes('training') || hint.includes('academ')) {
     return 'training'
   }
-  if (hint.includes('invest') || hint.includes('part') || hint.includes('share') || hint.includes('depot') || hint.includes('retrait')) {
+  if (
+    hint.includes('invest') ||
+    hint.includes('part') ||
+    hint.includes('share') ||
+    hint.includes('depot') ||
+    hint.includes('retrait')
+  ) {
     return 'investor'
   }
   return fallback
+}
+
+function mapAuditRow(row: Record<string, unknown>): GestionAuditLog {
+  const details = isRecord(row.details) ? row.details : {}
+  const action = readStr(row, 'action') || 'action'
+  const entity = readStr(row, 'entity', 'entity_type') || 'system'
+  const summary =
+    readStr(details, 'summary') ||
+    readStr(row, 'summary') ||
+    `${action} (${entity})`
+
+  return {
+    id: String(row.id ?? ''),
+    actor_id: readStr(details, 'actor_id'),
+    actor_email: readStr(row, 'admin_email', 'actor_email'),
+    actor_role: readStr(details, 'actor_role') || 'gestion',
+    action,
+    entity_type: entity,
+    entity_id: readStr(row, 'entity_id'),
+    source: readStr(details, 'source') || 'gestion_web',
+    summary,
+    reason: readStr(details, 'reason'),
+    old_values: isRecord(details.old_values) ? details.old_values : null,
+    new_values: isRecord(details.new_values) ? details.new_values : null,
+    metadata: details,
+    created_at: readStr(row, 'created_at'),
+  }
 }
 
 function mapInvestmentRow(
@@ -136,6 +189,22 @@ function mapInvestmentRow(
   }
 }
 
+export async function fetchMonitoredTableDiagnostics(): Promise<MissingTableDiagnostic[]> {
+  if (!supabase) return []
+  const missing: MissingTableDiagnostic[] = []
+  for (const table of MONITORED_OPTIONAL_TABLES) {
+    const { error } = await supabase.from(table).select('*', { head: true, count: 'exact' })
+    if (error && isPgrst205(error)) {
+      missing.push({
+        table,
+        code: error.code ?? 'PGRST205',
+        message: error.message,
+      })
+    }
+  }
+  return missing
+}
+
 export async function fetchGestionInvestments(): Promise<{
   items: GestionInvestmentRecord[]
   availableTables: InvestmentTableName[]
@@ -165,65 +234,88 @@ export async function fetchGestionInvestments(): Promise<{
 
 export async function fetchGestionInvestors(
   sessionToken?: string | null,
-): Promise<GestionInvestorAccount[]> {
-  // 1) Prefer permission-checked API route.
+): Promise<{
+  investors: GestionInvestorAccount[]
+  missingTables: MissingTableDiagnostic[]
+}> {
+  // 1) Prefer permission-checked API route with no-store for immediate zeroing/deletion reflection.
   try {
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
     if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
-    const res = await fetch('/api/gestion/investors', { method: 'GET', headers })
+    const res = await fetch('/api/gestion/investors', {
+      method: 'GET',
+      cache: 'no-store',
+      headers,
+    })
     if (res.ok) {
       const payload = (await res.json().catch(() => null)) as {
         investors?: Array<Record<string, unknown>>
+        missingTables?: MissingTableDiagnostic[]
       } | null
       if (Array.isArray(payload?.investors)) {
-        return payload.investors.map((row) => ({
-          id: String(row.id ?? ''),
-          fullName: readStr(row, 'full_name', 'name') || 'Investisseur',
-          email: readStr(row, 'email'),
-          phone: readStr(row, 'phone', 'telephone'),
-          status: readStr(row, 'status') || 'active',
-          balanceFcfa: readNum(row, 'balance_fcfa', 'wallet_balance_fcfa'),
-          investedFcfa: readNum(row, 'invested_fcfa', 'total_invested_fcfa'),
-          sharesCount: Math.trunc(readNum(row, 'shares_count', 'shares')),
-          createdAt: readStr(row, 'created_at'),
-        }))
+        return {
+          investors: payload.investors.map((row) => ({
+            id: String(row.id ?? ''),
+            fullName: readStr(row, 'full_name', 'name') || 'Investisseur',
+            email: readStr(row, 'email'),
+            phone: readStr(row, 'phone', 'telephone'),
+            status: readStr(row, 'status') || 'active',
+            balanceFcfa: readNum(row, 'balance_fcfa', 'wallet_balance_fcfa'),
+            investedFcfa: readNum(row, 'invested_fcfa', 'total_invested_fcfa'),
+            dividendsFcfa: readNum(row, 'dividends_fcfa', 'total_dividends_fcfa'),
+            sharesCount: Math.trunc(readNum(row, 'shares_count', 'shares')),
+            createdAt: readStr(row, 'created_at'),
+          })),
+          missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+        }
       }
     }
   } catch {
-    // Direct Supabase fallback below.
+    // Direct Supabase fallback below (zero mocked data).
   }
 
-  if (!supabase) return []
+  if (!supabase) return { investors: [], missingTables: [] }
+  const missingTables: MissingTableDiagnostic[] = []
   for (const table of INVESTOR_ACCOUNT_TABLES) {
-    const { data, error } = await supabase
-      .from(table)
-      .select('id, full_name, name, email, phone, telephone, status, balance_fcfa, wallet_balance_fcfa, invested_fcfa, total_invested_fcfa, shares_count, shares, created_at')
-      .limit(200)
+    const { data, error } = await supabase.from(table).select('*').limit(200)
 
-    if (error) continue
+    if (error) {
+      if (isPgrst205(error)) {
+        missingTables.push({
+          table,
+          code: error.code ?? 'PGRST205',
+          message: error.message,
+        })
+      }
+      continue
+    }
     if (Array.isArray(data)) {
-      return data.flatMap((row): GestionInvestorAccount[] => {
-        if (!isRecord(row)) return []
-        const rec: Record<string, unknown> = row
-        if (rec.is_deleted === true) return []
-        return [
-          {
-            id: String(rec.id ?? ''),
-            fullName: readStr(rec, 'full_name', 'name') || 'Investisseur',
-            email: readStr(rec, 'email'),
-            phone: readStr(rec, 'phone', 'telephone'),
-            status: readStr(rec, 'status') || 'active',
-            balanceFcfa: readNum(rec, 'balance_fcfa', 'wallet_balance_fcfa'),
-            investedFcfa: readNum(rec, 'invested_fcfa', 'total_invested_fcfa'),
-            sharesCount: Math.trunc(readNum(rec, 'shares_count', 'shares')),
-            createdAt: readStr(rec, 'created_at'),
-          },
-        ]
-      })
+      return {
+        investors: data.flatMap((row): GestionInvestorAccount[] => {
+          if (!isRecord(row)) return []
+          const rec: Record<string, unknown> = row
+          if (rec.is_deleted === true) return []
+          return [
+            {
+              id: String(rec.id ?? ''),
+              fullName: readStr(rec, 'full_name', 'name') || 'Investisseur',
+              email: readStr(rec, 'email'),
+              phone: readStr(rec, 'phone', 'telephone'),
+              status: readStr(rec, 'status') || 'active',
+              balanceFcfa: readNum(rec, 'balance_fcfa', 'wallet_balance_fcfa'),
+              investedFcfa: readNum(rec, 'invested_fcfa', 'total_invested_fcfa'),
+              dividendsFcfa: readNum(rec, 'dividends_fcfa', 'total_dividends_fcfa'),
+              sharesCount: Math.trunc(readNum(rec, 'shares_count', 'shares')),
+              createdAt: readStr(rec, 'created_at'),
+            },
+          ]
+        }),
+        missingTables,
+      }
     }
   }
 
-  return []
+  return { investors: [], missingTables }
 }
 
 export async function fetchGestionExtraPayments(): Promise<GestionExtraPaymentRow[]> {
@@ -389,35 +481,154 @@ export function buildPaymentsFeed(
   return entries.sort((a, b) => (Date.parse(b.date ?? '') || 0) - (Date.parse(a.date ?? '') || 0))
 }
 
-export async function fetchGestionAuditLogs(): Promise<GestionAuditLog[]> {
-  if (!supabase) return []
+/**
+ * Single Admin Audit table (public.audit_logs — ZERO second audit journal).
+ */
+export async function fetchGestionAuditLogs(
+  sessionToken?: string | null,
+): Promise<{
+  logs: GestionAuditLog[]
+  sourceDatabase: string
+  missingTables: MissingTableDiagnostic[]
+}> {
+  try {
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/logs?limit=150', {
+      method: 'GET',
+      cache: 'no-store',
+      headers,
+    })
+    if (res.ok) {
+      const payload = (await res.json().catch(() => null)) as {
+        logs?: Array<Record<string, unknown>>
+        sourceDatabase?: string
+        missingTables?: MissingTableDiagnostic[]
+      } | null
+      if (Array.isArray(payload?.logs)) {
+        return {
+          logs: payload.logs.filter(isRecord).map(mapAuditRow),
+          sourceDatabase: payload.sourceDatabase || 'site_supabase',
+          missingTables: Array.isArray(payload.missingTables) ? payload.missingTables : [],
+        }
+      }
+    }
+  } catch {
+    // Fallback direct query against public.audit_logs below.
+  }
+
+  if (!supabase) return { logs: [], sourceDatabase: 'none', missingTables: [] }
 
   const { data, error } = await supabase
-    .from('gestion_audit_logs')
-    .select('*')
+    .from('audit_logs')
+    .select('id, admin_email, action, entity, entity_id, details, created_at')
     .order('created_at', { ascending: false })
     .limit(150)
 
-  if (error || !Array.isArray(data)) return []
+  if (error) {
+    if (isPgrst205(error)) {
+      return {
+        logs: [],
+        sourceDatabase: 'site_supabase',
+        missingTables: [
+          { table: 'audit_logs', code: error.code ?? 'PGRST205', message: error.message },
+        ],
+      }
+    }
+    return { logs: [], sourceDatabase: 'site_supabase', missingTables: [] }
+  }
 
-  return data.flatMap((row): GestionAuditLog[] => {
-    if (!isRecord(row)) return []
-    return [
-      {
-        id: String(row.id ?? ''),
-        actor_id: readStr(row, 'actor_id'),
-        actor_email: readStr(row, 'actor_email'),
-        actor_role: readStr(row, 'actor_role'),
-        action: readStr(row, 'action') || 'action',
-        entity_type: readStr(row, 'entity_type') || 'system',
-        entity_id: readStr(row, 'entity_id'),
-        source: readStr(row, 'source') || 'gestion_web',
-        summary: readStr(row, 'summary') || '',
-        metadata: isRecord(row.metadata) ? row.metadata : {},
-        created_at: readStr(row, 'created_at'),
-      },
-    ]
-  })
+  return {
+    logs: Array.isArray(data) ? data.filter(isRecord).map(mapAuditRow) : [],
+    sourceDatabase: 'site_supabase',
+    missingTables: [],
+  }
+}
+
+export async function fetchFinanceOverview(
+  sessionToken?: string | null,
+): Promise<FinanceOverviewResponse> {
+  const empty: FinanceOverviewResponse = {
+    ok: false,
+    boutiquesScope: ['Électronique', 'Informatique', 'Électrotechnique'],
+    summary: {
+      operations_count: 0,
+      total_cash_collected_fcfa: '0.0000',
+      total_cogs_fcfa: '0.0000',
+      total_expenses_fcfa: '0.0000',
+      total_net_result_fcfa: '0.0000',
+      total_investor_share_fcfa: '0.0000',
+      total_capital_invested_fcfa: '0.0000',
+      total_remaining_capital_fcfa: '0.0000',
+    },
+    operations: [],
+    lots: [],
+    snapshots: [],
+    payments: [],
+    ledger: [],
+    missingTables: [],
+  }
+
+  try {
+    const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/finance', {
+      method: 'GET',
+      cache: 'no-store',
+      headers,
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (FinanceOverviewResponse & { error?: string })
+      | null
+    if (!res.ok || !payload) {
+      return {
+        ...empty,
+        error: payload?.error || `HTTP ${res.status} sur /api/gestion/finance`,
+        missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+      }
+    }
+    return payload
+  } catch {
+    return {
+      ...empty,
+      error: 'Route /api/gestion/finance indisponible dans cet environnement.',
+    }
+  }
+}
+
+export async function submitFinanceAction(
+  body: Record<string, unknown>,
+  sessionToken?: string | null,
+): Promise<{ ok: boolean; error?: string; idempotentReplay?: boolean; data?: Record<string, unknown> }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/finance', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify(body),
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (Record<string, unknown> & { error?: string; idempotentReplay?: boolean })
+      | null
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: payload?.error || `Action refusée (HTTP ${res.status}).`,
+      }
+    }
+    return {
+      ok: true,
+      idempotentReplay: payload?.idempotentReplay === true,
+      data: payload ?? undefined,
+    }
+  } catch {
+    return { ok: false, error: 'Impossible de joindre /api/gestion/finance.' }
+  }
 }
 
 export async function submitPaymentAction(input: {
@@ -435,6 +646,7 @@ export async function submitPaymentAction(input: {
   try {
     const res = await fetch('/api/gestion/payments/action', {
       method: 'POST',
+      cache: 'no-store',
       headers,
       body: JSON.stringify({
         id: input.payment.recordId,
@@ -489,15 +701,18 @@ export async function submitPaymentAction(input: {
     return { ok: false, error: error.message }
   }
 
-  await supabase.from('gestion_audit_logs').insert({
-    actor_email: input.actorEmail,
-    actor_role: 'gestion',
+  await supabase.from('audit_logs').insert({
+    admin_email: input.actorEmail,
     action: input.action,
-    entity_type: input.payment.category === 'dividend' ? 'dividend' : 'payment',
+    entity: input.payment.category === 'dividend' ? 'dividend' : 'payment',
     entity_id: input.payment.orderCode || input.payment.recordId,
-    source: 'gestion_web',
-    summary: `${input.payment.label} → ${getStatusMeta(payload.status).label}`,
-    metadata: {
+    details: {
+      source: 'gestion_web',
+      actor_role: 'gestion',
+      summary: `${input.payment.label} → ${getStatusMeta(payload.status).label}`,
+      reason: input.note?.trim() || `Action manuelle : ${input.action}`,
+      old_values: { status: input.payment.status },
+      new_values: payload,
       category: input.payment.category,
       table: input.payment.sourceTable,
       amount_fcfa: input.payment.amountFcfa,
@@ -522,6 +737,7 @@ export async function submitInvestmentDecision(input: {
   try {
     const res = await fetch('/api/gestion/investments/decision', {
       method: 'POST',
+      cache: 'no-store',
       headers,
       body: JSON.stringify({
         id: input.record.id,
@@ -544,33 +760,36 @@ export async function submitInvestmentDecision(input: {
   }
 
   const nowIso = new Date().toISOString()
+  const newValues = {
+    status: input.decision,
+    confirmed_by: input.actorEmail,
+    confirmed_at: nowIso,
+    source: 'gestion_web',
+    ...(input.note?.trim() ? { decision_note: input.note.trim() } : {}),
+  }
   const { error } = await supabase
     .from(input.record.sourceTable)
-    .update({
-      status: input.decision,
-      confirmed_by: input.actorEmail,
-      confirmed_at: nowIso,
-      source: 'gestion_web',
-      ...(input.note?.trim() ? { decision_note: input.note.trim() } : {}),
-    })
+    .update(newValues)
     .eq('id', input.record.id)
 
   if (error) {
     return { ok: false, error: error.message }
   }
 
-  await supabase.from('gestion_audit_logs').insert({
-    actor_email: input.actorEmail,
-    actor_role: 'gestion',
+  await supabase.from('audit_logs').insert({
+    admin_email: input.actorEmail,
     action: input.decision === 'confirmed' ? 'investment_confirmed' : 'investment_rejected',
-    entity_type: 'investment',
+    entity: 'investment',
     entity_id: input.record.id,
-    source: 'gestion_web',
-    summary: `Investissement ${input.decision === 'confirmed' ? 'confirmé' : 'refusé'} (${input.record.investorName})`,
-    metadata: {
+    details: {
+      source: 'gestion_web',
+      actor_role: 'gestion',
+      summary: `Investissement ${input.decision === 'confirmed' ? 'confirmé' : 'refusé'} (${input.record.investorName})`,
+      reason: input.note?.trim() || `Décision manuelle : ${input.decision}`,
+      old_values: { status: input.record.status },
+      new_values: newValues,
       table: input.record.sourceTable,
       amount_fcfa: input.record.amountFcfa,
-      note: input.note?.trim() || null,
     },
   })
 
@@ -591,6 +810,7 @@ export async function submitOrderStatusUpdate(input: {
   try {
     const res = await fetch('/api/gestion/orders/status', {
       method: 'POST',
+      cache: 'no-store',
       headers,
       body: JSON.stringify({
         id: input.order.id || undefined,
@@ -620,15 +840,19 @@ export async function submitOrderStatusUpdate(input: {
     return { ok: false, error: error.message }
   }
 
-  await supabase.from('gestion_audit_logs').insert({
-    actor_email: input.actorEmail,
-    actor_role: 'gestion',
+  await supabase.from('audit_logs').insert({
+    admin_email: input.actorEmail,
     action: 'order_status_updated',
-    entity_type: 'order',
+    entity: 'order',
     entity_id: input.order.order_code || input.order.id,
-    source: 'gestion_web',
-    summary: `Commande ${input.order.order_code} → ${getStatusMeta(input.status).label}`,
-    metadata: { status: input.status },
+    details: {
+      source: 'gestion_web',
+      actor_role: 'gestion',
+      summary: `Commande ${input.order.order_code} → ${getStatusMeta(input.status).label}`,
+      reason: `Mise à jour manuelle du statut vers ${input.status}`,
+      old_values: { status: input.order.status },
+      new_values: { status: input.status },
+    },
   })
 
   return { ok: true }
@@ -636,7 +860,10 @@ export async function submitOrderStatusUpdate(input: {
 
 export async function fetchGestionAuthStatus(): Promise<boolean | null> {
   try {
-    const res = await fetch('/api/gestion/auth/status', { method: 'GET' })
+    const res = await fetch('/api/gestion/auth/status', {
+      method: 'GET',
+      cache: 'no-store',
+    })
     if (!res.ok) return null
     const payload = (await res.json().catch(() => null)) as {
       authRequired?: unknown
@@ -661,6 +888,7 @@ export async function loginGestionAccount(input: {
 
     const res = await fetch('/api/gestion/auth/login', {
       method: 'POST',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
@@ -691,6 +919,7 @@ export async function fetchCurrentGestionProfile(
   try {
     const res = await fetch('/api/gestion/auth/me', {
       method: 'GET',
+      cache: 'no-store',
       headers: { Authorization: `Bearer ${sessionToken}` },
     })
     if (!res.ok) return { ok: false, status: res.status }

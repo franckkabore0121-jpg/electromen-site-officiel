@@ -16,7 +16,7 @@ import {
   verifyPassword,
   verifyPrimaryAdminPassword,
   writeAuditLog,
-} from '../_shared'
+} from '../_shared.js'
 
 type LoginMode = 'manager' | 'master_code' | 'admin_primary' | 'admin_secondary'
 

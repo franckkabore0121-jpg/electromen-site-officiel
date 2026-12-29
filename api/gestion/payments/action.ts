@@ -14,7 +14,7 @@ import {
   type AllowedPaymentAction,
   type AllowedPaymentCategory,
   type AllowedPaymentTable,
-} from '../_shared'
+} from '../_shared.js'
 
 const ACTION_TO_STATUS: Record<AllowedPaymentAction, string> = {
   confirm_payment: 'confirmed',
@@ -45,17 +45,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const supabase = getSupabaseAdmin()
-  if (!supabase) {
-    sendJson(res, 503, {
-      error:
-        getSupabaseConfigError() ||
-        'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
-    })
-    return
-  }
-
   try {
+    const supabase = getSupabaseAdmin()
+    if (!supabase) {
+      sendJson(res, 503, {
+        error:
+          getSupabaseConfigError() ||
+          'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      })
+      return
+    }
+
     const body = await readJsonBody(req)
     const id = typeof body.id === 'string' ? body.id.trim() : ''
     const orderCode = typeof body.order_code === 'string' ? body.order_code.trim() : ''
@@ -98,7 +98,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const targetStatus = ACTION_TO_STATUS[action]
     const nowIso = new Date().toISOString()
 
-    // For orders table, preserve compatibility if optional audit columns are not yet migrated.
+    const oldQuery = supabase.from(table).select('*')
+    const { data: oldRow } =
+      table === 'orders' && orderCode
+        ? await oldQuery.eq('order_code', orderCode).maybeSingle()
+        : await oldQuery.eq('id', id).maybeSingle()
+
     const payload =
       table === 'orders'
         ? { status: targetStatus === 'approved' ? 'confirmed' : targetStatus }
@@ -117,7 +122,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         : await updateQuery.eq('id', id)
 
     if (error) {
-      sendJson(res, 502, { error: error.message })
+      sendJson(res, 502, { error: error.message, code: error.code ?? null })
       return
     }
 
@@ -131,12 +136,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       entity_id: id || orderCode,
       source: 'gestion_web',
       summary,
-      metadata: {
-        category,
-        table,
-        status: payload.status,
-        note,
-      },
+      reason: note || `Action manuelle : ${action}`,
+      old_values: oldRow ? { status: (oldRow as Record<string, unknown>).status ?? null } : null,
+      new_values: payload,
+      metadata: { category, table, status: payload.status, note },
     })
 
     sendJson(res, 200, {
@@ -150,7 +153,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       source: 'gestion_web',
     })
   } catch (err) {
-    sendJson(res, 400, {
+    sendJson(res, 500, {
       error: err instanceof Error ? err.message : 'Erreur lors de la validation du paiement.',
     })
   }

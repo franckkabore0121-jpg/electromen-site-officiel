@@ -9,7 +9,7 @@ import {
   sendJson,
   writeAuditLog,
   type AllowedOrderStatus,
-} from '../_shared'
+} from '../_shared.js'
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   applySecurityHeaders(req, res)
@@ -26,17 +26,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const supabase = getSupabaseAdmin()
-  if (!supabase) {
-    sendJson(res, 503, {
-      error:
-        getSupabaseConfigError() ||
-        'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
-    })
-    return
-  }
-
   try {
+    const supabase = getSupabaseAdmin()
+    if (!supabase) {
+      sendJson(res, 503, {
+        error:
+          getSupabaseConfigError() ||
+          'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      })
+      return
+    }
+
     const auth = await resolveGestionActor(req, 'manage_orders', supabase)
     if (!auth.authorized) {
       sendJson(res, auth.status, { error: auth.error })
@@ -47,6 +47,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const id = typeof body.id === 'string' ? body.id.trim() : ''
     const orderCode = typeof body.order_code === 'string' ? body.order_code.trim() : ''
     const statusRaw = typeof body.status === 'string' ? body.status.trim() : ''
+    const reason =
+      typeof body.reason === 'string' && body.reason.trim()
+        ? body.reason.trim().slice(0, 300)
+        : `Changement manuel du statut commande vers ${statusRaw}`
 
     if ((!id && !orderCode) || !(ORDER_STATUS_ALLOWLIST as readonly string[]).includes(statusRaw)) {
       sendJson(res, 400, { error: 'Identifiant commande et statut valide requis.' })
@@ -54,11 +58,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
     const status = statusRaw as AllowedOrderStatus
 
+    const oldQuery = supabase.from('orders').select('id, order_code, status')
+    const { data: oldRow } = id
+      ? await oldQuery.eq('id', id).maybeSingle()
+      : await oldQuery.eq('order_code', orderCode).maybeSingle()
+
     const query = supabase.from('orders').update({ status })
     const { error } = id ? await query.eq('id', id) : await query.eq('order_code', orderCode)
 
     if (error) {
-      sendJson(res, 502, { error: error.message })
+      sendJson(res, 502, { error: error.message, code: error.code ?? null })
       return
     }
 
@@ -71,12 +80,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       entity_id: id || orderCode,
       source: 'gestion_web',
       summary: `Commande ${orderCode || id} passée à « ${status} »`,
-      metadata: { status, order_code: orderCode || null },
+      reason,
+      old_values: oldRow ? { status: (oldRow as Record<string, unknown>).status ?? null } : null,
+      new_values: { status, order_code: orderCode || null },
     })
 
     sendJson(res, 200, { ok: true, id: id || orderCode, status, source: 'gestion_web' })
   } catch (err) {
-    sendJson(res, 400, {
+    sendJson(res, 500, {
       error: err instanceof Error ? err.message : 'Erreur de mise à jour commande.',
     })
   }

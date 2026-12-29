@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -6,6 +7,7 @@ import {
   Download,
   ExternalLink,
   History,
+  Layers,
   LayoutDashboard,
   LogOut,
   RefreshCw,
@@ -29,18 +31,22 @@ import {
 import {
   buildPaymentsFeed,
   fetchCurrentGestionProfile,
+  fetchFinanceOverview,
   fetchGestionAuditLogs,
   fetchGestionAuthStatus,
   fetchGestionExtraPayments,
   fetchGestionInvestments,
   fetchGestionInvestors,
   fetchGestionOrders,
+  fetchMonitoredTableDiagnostics,
   submitInvestmentDecision,
   submitOrderStatusUpdate,
   submitPaymentAction,
 } from './dataService'
 import GestionLoginView from './GestionLoginView'
+import LotsFinancePanel from './LotsFinancePanel'
 import type {
+  FinanceOverviewResponse,
   GestionAuditLog,
   GestionExtraPaymentRow,
   GestionInvestmentRecord,
@@ -50,6 +56,7 @@ import type {
   GestionPermissions,
   GestionSession,
   GestionTab,
+  MissingTableDiagnostic,
   PaymentActionType,
   PaymentCategory,
 } from './types'
@@ -57,8 +64,13 @@ import { useGestionPWA } from './useGestionPWA'
 
 const REALTIME_TABLES = [
   'orders',
-  'gestion_audit_logs',
+  'audit_logs',
   'gestion_managers',
+  'finance_operations',
+  'finance_lots',
+  'finance_coefficient_snapshots',
+  'finance_payments',
+  'finance_ledger_entries',
   'investments',
   'share_subscriptions',
   'fund_requests',
@@ -79,11 +91,12 @@ const ALL_NAV_ITEMS: Array<{
   icon: typeof LayoutDashboard
 }> = [
   { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+  { id: 'finance', label: 'Lots & Finance', icon: Layers },
   { id: 'orders', label: 'Commandes', icon: ClipboardList },
   { id: 'payments', label: 'Paiements', icon: CreditCard },
   { id: 'investments', label: 'Investissements', icon: TrendingUp },
   { id: 'investors', label: 'Investisseurs', icon: UserRoundCheck },
-  { id: 'logs', label: 'Historique / Logs', icon: History },
+  { id: 'logs', label: 'Audit', icon: History },
 ]
 
 const PAYMENT_CATEGORY_LABELS: Record<PaymentCategory, string> = {
@@ -103,6 +116,9 @@ export default function GestionApp() {
   const [orders, setOrders] = useState<GestionOrderRecord[]>([])
   const [extraPayments, setExtraPayments] = useState<GestionExtraPaymentRow[]>([])
   const [logs, setLogs] = useState<GestionAuditLog[]>([])
+  const [auditSourceDb, setAuditSourceDb] = useState<string>('site_supabase')
+  const [financeOverview, setFinanceOverview] = useState<FinanceOverviewResponse | null>(null)
+  const [missingTables, setMissingTables] = useState<MissingTableDiagnostic[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -141,6 +157,8 @@ export default function GestionApp() {
     return ALL_NAV_ITEMS.filter((item) => {
       if (isSuperAdmin) return true
       switch (item.id) {
+        case 'finance':
+          return permissions.view_investments || permissions.confirm_investments
         case 'orders':
           return permissions.view_orders || permissions.manage_orders
         case 'payments':
@@ -172,13 +190,24 @@ export default function GestionApp() {
     setIsLoading(true)
     try {
       const token = session?.token ?? null
-      const [profileRes, invRes, investorsRes, ordRes, extraPayRes, logRes] = await Promise.all([
+      const [
+        profileRes,
+        invRes,
+        investorsRes,
+        ordRes,
+        extraPayRes,
+        logRes,
+        finRes,
+        optionalMissing,
+      ] = await Promise.all([
         token ? fetchCurrentGestionProfile(token) : Promise.resolve(null),
         fetchGestionInvestments(),
         fetchGestionInvestors(token),
         fetchGestionOrders(),
         fetchGestionExtraPayments(),
-        fetchGestionAuditLogs(),
+        fetchGestionAuditLogs(token),
+        fetchFinanceOverview(token),
+        fetchMonitoredTableDiagnostics(),
       ])
 
       if (profileRes) {
@@ -191,10 +220,23 @@ export default function GestionApp() {
       }
 
       setInvestments(invRes.items)
-      setInvestors(investorsRes)
+      setInvestors(investorsRes.investors)
       setOrders(ordRes)
       setExtraPayments(extraPayRes)
-      setLogs(logRes)
+      setLogs(logRes.logs)
+      setAuditSourceDb(logRes.sourceDatabase)
+      setFinanceOverview(finRes)
+
+      const merged = new Map<string, MissingTableDiagnostic>()
+      for (const item of [
+        ...optionalMissing,
+        ...investorsRes.missingTables,
+        ...logRes.missingTables,
+        ...finRes.missingTables,
+      ]) {
+        if (!merged.has(item.table)) merged.set(item.table, item)
+      }
+      setMissingTables(Array.from(merged.values()))
     } finally {
       setIsLoading(false)
     }
@@ -232,7 +274,7 @@ export default function GestionApp() {
     }
   }, [])
 
-  // Direct real-time synchronization with the single Supabase database.
+  // Direct real-time synchronization with siteSupabase (zero delay text in UI).
   useEffect(() => {
     if (!supabase || !authChecked || (authRequired && !session)) return
     const client = supabase
@@ -440,101 +482,69 @@ export default function GestionApp() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
-      {/* Gold Top Executive Header */}
-      <header className="sticky top-0 z-30 shadow-[0_8px_28px_-16px_rgba(143,101,24,0.45)]">
-        <div className="bg-gradient-to-r from-[#C89B2B] via-[#D4AF37] to-[#E6C45B]">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="inline-flex shrink-0 rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm ring-1 ring-[#8F6518]/15">
-                <Logo />
+      {/* Pure White Header: bare ELECTRO-MEN logo & name only (zero border, circle, frame, or gold lid) */}
+      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Logo bare />
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className="hidden items-center gap-1.5 px-2 text-[11px] font-medium text-stone-600 sm:inline-flex"
+              aria-live="polite"
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  !isOnline
+                    ? 'bg-rose-600'
+                    : isLoading
+                      ? 'animate-pulse bg-[#C89B2B]'
+                      : 'bg-emerald-600'
+                }`}
+              />
+              <span>
+                {!isOnline ? 'Hors ligne' : isLoading ? 'Synchronisation…' : 'Synchronisé'}
               </span>
-              <span aria-hidden="true" className="hidden h-7 w-px bg-[#1A1407]/20 sm:block" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-[15px] font-extrabold tracking-tight text-[#1A1407] sm:text-base">
-                    Espace de Gestion
-                  </h1>
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
-                      !isOnline
-                        ? 'border-rose-300 bg-rose-50 text-rose-900'
-                        : isLoading
-                          ? 'border-amber-200 bg-white/90 text-[#7A6126]'
-                          : 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                    }`}
-                  >
-                    <span
-                      className={`size-1.5 rounded-full ${
-                        !isOnline
-                          ? 'bg-rose-600'
-                          : isLoading
-                            ? 'animate-pulse bg-amber-600'
-                            : 'bg-emerald-600'
-                      }`}
-                    />
-                    <span>
-                      {!isOnline
-                        ? 'Hors ligne'
-                        : isLoading
-                          ? 'Synchronisation…'
-                          : 'Synchronisé'}
-                    </span>
-                  </span>
-                </div>
-                <p className="hidden truncate text-[11px] font-medium text-[#1A1407]/75 sm:block">
-                  Commandes, paiements, investissements et dividendes synchronisés en direct
-                </p>
-              </div>
-            </div>
+            </span>
 
-            <div className="flex shrink-0 items-center gap-2">
-              {!pwa.isInstalled && (
-                <button
-                  type="button"
-                  onClick={() => void handleInstallClick()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#1A1407]/20 bg-white/95 px-3 text-[11.5px] font-bold text-[#1A1407] shadow-xs transition hover:bg-white active:scale-[0.98]"
-                  title="Installer l’application ELECTRO-MEN Gestion"
-                >
-                  <Download size={14} className="shrink-0 text-[#9A741B]" />
-                  <span className="hidden md:inline">Installer l’application</span>
-                  <span className="md:hidden">Installer</span>
-                </button>
-              )}
-
+            {!pwa.isInstalled && (
               <button
                 type="button"
-                onClick={() => void loadAll()}
-                disabled={isLoading}
-                aria-label="Actualiser les données"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#1A1407]/20 bg-[#1A1407] px-3 text-xs font-semibold text-[#F3D06B] shadow-xs transition hover:bg-[#2E2410] disabled:opacity-60"
+                onClick={() => void handleInstallClick()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:bg-stone-50"
+                title="Installer l’application ELECTRO-MEN Gestion"
               >
-                <RefreshCw
-                  size={14}
-                  className={isLoading ? 'animate-spin' : ''}
-                />
-                <span className="hidden sm:inline">Actualiser</span>
+                <Download size={14} className="shrink-0 text-[#C89B2B]" />
+                <span className="hidden md:inline">Installer l’application</span>
+                <span className="md:hidden">Installer</span>
               </button>
+            )}
 
-              {!authRequired ? (
-                <span className="hidden rounded-full border border-[#1A1407]/20 bg-[#1A1407]/10 px-2.5 py-1 text-[10.5px] font-semibold text-[#1A1407] lg:inline-flex">
-                  Mode test
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setSession(null)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#1A1407]/20 bg-white/90 px-3 text-xs font-semibold text-[#1A1407] transition hover:bg-white"
-                >
-                  <LogOut size={14} />
-                  <span className="hidden sm:inline">Déconnexion</span>
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              disabled={isLoading}
+              aria-label="Actualiser les données"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">Actualiser</span>
+            </button>
+
+            {authRequired && (
+              <button
+                type="button"
+                onClick={() => setSession(null)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+              >
+                <LogOut size={14} />
+                <span className="hidden sm:inline">Déconnexion</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Tab Navigation Row */}
-        <div className="border-b border-[#EAE7DF] bg-white">
+        {/* Clean Tab Navigation Row */}
+        <div className="border-t border-[#F2EFE8] bg-white">
           <nav
             aria-label="Navigation Espace de Gestion"
             className="em-no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6"
@@ -554,9 +564,7 @@ export default function GestionApp() {
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setActiveTab(id)}
                   className={`relative inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap px-3.5 text-[12.5px] font-semibold transition ${
-                    active
-                      ? 'text-[#7A6126]'
-                      : 'text-stone-600 hover:text-[#1C1917]'
+                    active ? 'text-[#8F6518]' : 'text-stone-600 hover:text-[#1C1917]'
                   }`}
                 >
                   <Icon
@@ -568,7 +576,7 @@ export default function GestionApp() {
                     <span
                       className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums leading-none ${
                         active
-                          ? 'bg-[#D4AF37]/20 text-[#7A6126]'
+                          ? 'bg-[#D4AF37]/20 text-[#8F6518]'
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
@@ -578,7 +586,7 @@ export default function GestionApp() {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-gradient-to-r from-[#F3D06B] via-[#D4AF37] to-[#C89B2B]"
+                      className="absolute inset-x-2 bottom-0 h-[2px] bg-[#C89B2B]"
                     />
                   )}
                 </button>
@@ -589,6 +597,22 @@ export default function GestionApp() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 sm:px-6">
+        {missingTables.length > 0 && activeTab !== 'finance' && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+          >
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-700" />
+            <div>
+              <p className="font-semibold">
+                Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-rose-800">
+                {missingTables.map((m) => `${m.table} (${m.code})`).join(' · ')}
+              </p>
+            </div>
+          </div>
+        )}
         {pwa.installFeedback && (
           <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#E6D5A3] bg-[#FCF9F0] px-4 py-3 text-xs text-[#5C4718]">
             <span>{pwa.installFeedback}</span>
@@ -1206,6 +1230,18 @@ export default function GestionApp() {
           </div>
         )}
 
+        {/* LOTS & FINANCE (exclusively in /gestion — NEVER in Admin) */}
+        {activeTab === 'finance' && (
+          <LotsFinancePanel
+            overview={financeOverview}
+            sessionToken={session?.token ?? null}
+            canManageFinance={isSuperAdmin || permissions.confirm_investments}
+            canManageDividends={isSuperAdmin || permissions.manage_dividends}
+            onRefresh={loadAll}
+            onNotify={showToast}
+          />
+        )}
+
         {/* INVESTORS DIRECTORY */}
         {activeTab === 'investors' && (
           <div className="space-y-4">
@@ -1229,7 +1265,7 @@ export default function GestionApp() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-xs">
+                  <table className="w-full min-w-[760px] text-left text-xs">
                     <thead className="border-b border-[#F0EDE6] bg-[#FCFCFB] text-[10.5px] uppercase tracking-[0.06em] text-stone-500">
                       <tr>
                         <th className="px-4 py-3 font-semibold">Investisseur</th>
@@ -1237,6 +1273,7 @@ export default function GestionApp() {
                         <th className="px-4 py-3 font-semibold">Statut</th>
                         <th className="px-4 py-3 text-right font-semibold">Parts</th>
                         <th className="px-4 py-3 text-right font-semibold">Investi</th>
+                        <th className="px-4 py-3 text-right font-semibold">Dividendes</th>
                         <th className="px-4 py-3 text-right font-semibold">Solde</th>
                       </tr>
                     </thead>
@@ -1267,7 +1304,10 @@ export default function GestionApp() {
                             <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-[#1C1917]">
                               {formatFcfa(investor.investedFcfa)}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#7A6126]">
+                            <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-emerald-700">
+                              {formatFcfa(investor.dividendsFcfa)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#8F6518]">
                               {formatFcfa(investor.balanceFcfa)}
                             </td>
                           </tr>
@@ -1281,52 +1321,80 @@ export default function GestionApp() {
           </div>
         )}
 
-        {/* AUDIT LOGS */}
+        {/* SINGLE AUDIT JOURNAL (public.audit_logs) */}
         {activeTab === 'logs' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: 'all', label: 'Tout' },
-                { id: 'payment', label: 'Paiements' },
-                { id: 'dividend', label: 'Dividendes' },
-                { id: 'investment', label: 'Investissements' },
-                { id: 'order', label: 'Commandes' },
-                { id: 'auth', label: 'Connexions' },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setLogFilter(item.id)}
-                  className={`h-8 rounded-full border px-3 text-xs font-semibold transition ${
-                    logFilter === item.id
-                      ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                      : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'all', label: 'Tout' },
+                  { id: 'finance_operation', label: 'Opérations' },
+                  { id: 'finance_lot', label: 'Lots' },
+                  { id: 'finance_payment', label: 'Paiements fin.' },
+                  { id: 'investor', label: 'Investisseurs' },
+                  { id: 'payment', label: 'Paiements' },
+                  { id: 'dividend', label: 'Dividendes' },
+                  { id: 'investment', label: 'Investissements' },
+                  { id: 'order', label: 'Commandes' },
+                  { id: 'auth', label: 'Connexions' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setLogFilter(item.id)}
+                    className={`h-8 rounded-lg border px-3 text-xs font-semibold transition ${
+                      logFilter === item.id
+                        ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
+                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <span className="font-mono text-[10.5px] text-stone-500">
+                Table unique : public.audit_logs ({auditSourceDb})
+              </span>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
+            <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
               {filteredLogs.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
-                  Aucune entrée dans le journal d’audit pour le moment.
+                  Aucune entrée dans public.audit_logs pour ce filtre.
                 </p>
               ) : (
                 <ul className="divide-y divide-[#F0EDE6]">
                   {filteredLogs.map((log) => (
-                    <li key={log.id} className="px-4 py-3.5 sm:px-5">
+                    <li key={log.id} className="space-y-1.5 px-4 py-3.5 sm:px-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-semibold text-[#1C1917]">{log.summary}</p>
-                        <span className="rounded-full border border-[#E6D5A3] bg-[#FCF9F0] px-2 py-0.5 font-mono text-[10px] font-medium text-[#7A6126]">
+                        <span className="rounded-md border border-[#EAE7DF] bg-[#FCFCFB] px-2 py-0.5 font-mono text-[10px] font-medium text-stone-600">
                           {log.source}
                         </span>
                       </div>
-                      <p className="mt-1 font-mono text-[10.5px] text-stone-500">
+                      <p className="font-mono text-[10.5px] text-stone-500">
                         {log.actor_email || 'Système'} ({log.actor_role || 'gestion'}) · {log.action} ·{' '}
                         {formatDateTime(log.created_at)}
                       </p>
+                      {log.reason && (
+                        <p className="text-[11px] text-stone-700">
+                          <span className="font-semibold">Motif :</span> {log.reason}
+                        </p>
+                      )}
+                      {(log.old_values || log.new_values) && (
+                        <div className="grid grid-cols-1 gap-2 pt-1 font-mono text-[10px] sm:grid-cols-2">
+                          {log.old_values && (
+                            <pre className="overflow-x-auto rounded-lg border border-[#F0EDE6] bg-[#FCFCFB] p-2 text-stone-600">
+                              {`Avant: ${JSON.stringify(log.old_values)}`}
+                            </pre>
+                          )}
+                          {log.new_values && (
+                            <pre className="overflow-x-auto rounded-lg border border-[#E6D5A3]/60 bg-[#FCF9F0] p-2 text-[#5C4718]">
+                              {`Après: ${JSON.stringify(log.new_values)}`}
+                            </pre>
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1336,18 +1404,10 @@ export default function GestionApp() {
         )}
       </main>
 
-      {/* Gold Footer */}
-      <footer className="mt-auto bg-gradient-to-r from-[#C89B2B] via-[#D4AF37] to-[#E6C45B] shadow-[0_-6px_22px_-14px_rgba(143,101,24,0.4)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs font-semibold text-[#1A1407] sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex rounded-lg bg-white/95 px-2 py-1 shadow-xs ring-1 ring-[#8F6518]/15">
-              <Logo className="scale-90 origin-left" />
-            </span>
-            <span className="font-bold">Espace de Gestion</span>
-          </div>
-          <span className="text-[11px] font-medium text-[#1A1407]/85">
-            Ouagadougou, Burkina Faso
-          </span>
+      {/* Pure White Footer: bare ELECTRO-MEN logo & name only */}
+      <footer className="mt-auto border-t border-[#EAE7DF] bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-4 sm:px-6">
+          <Logo bare />
         </div>
       </footer>
 

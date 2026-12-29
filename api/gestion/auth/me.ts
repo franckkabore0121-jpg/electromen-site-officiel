@@ -5,7 +5,7 @@ import {
   isAuthRequired,
   resolveGestionActor,
   sendJson,
-} from '../_shared'
+} from '../_shared.js'
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   applySecurityHeaders(req, res)

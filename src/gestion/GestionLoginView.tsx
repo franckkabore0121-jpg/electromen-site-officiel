@@ -54,27 +54,15 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
-      {/* Gold Top Banner */}
-      <header className="bg-gradient-to-r from-[#C89B2B] via-[#D4AF37] to-[#E6C45B] shadow-[0_6px_22px_-12px_rgba(143,101,24,0.45)]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm ring-1 ring-[#8F6518]/15">
-              <Logo />
-            </span>
-            <span className="hidden text-sm font-bold tracking-tight text-[#1A1407] sm:inline">
-              Espace de Gestion
-            </span>
-          </div>
-          <span className="rounded-full border border-[#1A1407]/15 bg-[#1A1407]/10 px-3 py-1 text-[11px] font-semibold text-[#1A1407]">
-            Accès sécurisé
-          </span>
+      {/* Pure White Header: logo + ELECTRO-MEN name only */}
+      <header className="bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
+          <Logo bare />
         </div>
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_20px_52px_-26px_rgba(28,25,23,0.2)]">
-          <div className="h-[3px] w-full bg-gradient-to-r from-[#F3D06B] via-[#D4AF37] to-[#C89B2B]" />
-
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_18px_48px_-28px_rgba(28,25,23,0.16)]">
           <div className="p-7">
             <div className="mb-5">
               <h1 className="text-lg font-bold tracking-tight text-[#1C1917]">
@@ -245,11 +233,10 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
         </div>
       </main>
 
-      {/* Gold Footer */}
-      <footer className="bg-gradient-to-r from-[#C89B2B] via-[#D4AF37] to-[#E6C45B]">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 text-xs font-semibold text-[#1A1407] sm:px-6">
-          <span>ELECTRO-MEN · Espace de Gestion</span>
-          <span className="opacity-80">Ouagadougou, Burkina Faso</span>
+      {/* Pure White Footer: logo + ELECTRO-MEN name only */}
+      <footer className="bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-center px-4 py-4 sm:px-6">
+          <Logo bare />
         </div>
       </footer>
     </div>

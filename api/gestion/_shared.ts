@@ -67,6 +67,20 @@ export const AVAILABLE_EXTRA_ROLES = [
   'dividend_manager',
 ] as const
 
+export const REAL_BOUTIQUES_ALLOWLIST = [
+  'Électronique',
+  'Informatique',
+  'Électrotechnique',
+] as const
+
+export type AllowedBoutiqueName = (typeof REAL_BOUTIQUES_ALLOWLIST)[number]
+
+export const MONITORED_OPTIONAL_TABLES = [
+  'boutiques',
+  'investor_activities',
+  'investor_documents',
+] as const
+
 export const INVESTMENT_TABLES_ALLOWLIST = [
   'investments',
   'investment_operations',
@@ -265,6 +279,36 @@ export function isAdminApiKeyAuthorized(req: IncomingMessage): boolean {
   return constantTimeMatch(bearer, expected)
 }
 
+export function isDualBridgeAuthorized(req: IncomingMessage): boolean {
+  if (isAdminApiKeyAuthorized(req)) return true
+  const syncKey = process.env.DUAL_DB_SYNC_KEY?.trim()
+  if (!syncKey || syncKey.length < 16) return false
+  const bearer = extractBearer(req)
+  if (!bearer) return false
+  return constantTimeMatch(bearer, syncKey)
+}
+
+export function getBridgeKeyStatus(): 'configured' | 'missing' | 'too_short' {
+  const adminStatus = getAdminApiKeyStatus()
+  if (adminStatus === 'configured') return 'configured'
+  const syncKey = process.env.DUAL_DB_SYNC_KEY?.trim() ?? ''
+  if (syncKey.length >= 16) return 'configured'
+  if (syncKey.length > 0 || adminStatus === 'too_short') return 'too_short'
+  return 'missing'
+}
+
+export function isPgrst205Error(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const code = (error as { code?: unknown }).code
+  const message = String((error as { message?: unknown }).message ?? '')
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    message.includes('PGRST205') ||
+    message.toLowerCase().includes('could not find the table')
+  )
+}
+
 export function getAuthenticatedSession(req: IncomingMessage): SessionPayload | null {
   const bearer = extractBearer(req)
   if (!bearer) return null
@@ -411,41 +455,83 @@ export async function resolveGestionActor(
   }
 }
 
-export function getSupabaseConfigError(): string | null {
-  const url =
-    process.env.SUPABASE_URL?.trim() ||
-    process.env.VITE_SITE_SUPABASE_URL?.trim() ||
-    ''
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
-
-  if (!url) {
-    return 'Variable serveur SUPABASE_URL manquante.'
-  }
+function validateSupabaseConfig(url: string, serviceKey: string, label: string): string | null {
+  if (!url) return `Variable serveur ${label}_URL manquante.`
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return 'Variable serveur SUPABASE_URL invalide (protocole http/https requis).'
+      return `Variable serveur ${label}_URL invalide (protocole http/https requis).`
     }
   } catch {
-    return 'Variable serveur SUPABASE_URL malformée.'
+    return `Variable serveur ${label}_URL malformée.`
   }
-  if (!serviceKey) {
-    return 'Variable serveur SUPABASE_SERVICE_ROLE_KEY manquante.'
-  }
+  if (!serviceKey) return `Variable serveur ${label}_SERVICE_ROLE_KEY manquante.`
   return null
+}
+
+export function getSupabaseConfigError(): string | null {
+  const url =
+    process.env.SUPABASE_URL?.trim() ||
+    process.env.SITE_SUPABASE_URL?.trim() ||
+    process.env.VITE_SITE_SUPABASE_URL?.trim() ||
+    ''
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SITE_SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    ''
+  return validateSupabaseConfig(url, serviceKey, 'SUPABASE')
 }
 
 export function getSupabaseAdmin(): SupabaseClient | null {
   if (getSupabaseConfigError() !== null) return null
   const url =
     process.env.SUPABASE_URL?.trim() ||
+    process.env.SITE_SUPABASE_URL?.trim() ||
     process.env.VITE_SITE_SUPABASE_URL?.trim() ||
     ''
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
+  const serviceKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.SITE_SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    ''
   try {
     return createClient(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
+  } catch {
+    return null
+  }
+}
+
+export function getAdminAppSupabaseConfigError(): string | null {
+  const url = process.env.ADMIN_APP_SUPABASE_URL?.trim() || ''
+  const serviceKey = process.env.ADMIN_APP_SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
+  if (!url && !serviceKey) return null // optional bridge when webhook API is used
+  return validateSupabaseConfig(url, serviceKey, 'ADMIN_APP_SUPABASE')
+}
+
+export function getAdminAppSupabaseAdmin(): SupabaseClient | null {
+  const url = process.env.ADMIN_APP_SUPABASE_URL?.trim() || ''
+  const serviceKey = process.env.ADMIN_APP_SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
+  if (validateSupabaseConfig(url, serviceKey, 'ADMIN_APP_SUPABASE') !== null) {
+    return null
+  }
+  try {
+    return createClient(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  } catch {
+    return null
+  }
+}
+
+export function getAdminWebhookConfig(): { url: string; apiKey: string } | null {
+  const rawUrl = process.env.ADMIN_APP_API_URL?.trim() || ''
+  const apiKey = process.env.ADMIN_APP_API_KEY?.trim() || ''
+  if (!rawUrl || !apiKey) return null
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    return { url: parsed.toString().replace(/\/+$/, ''), apiKey }
   } catch {
     return null
   }
@@ -495,6 +581,37 @@ export function sendJson(res: ServerResponse, status: number, payload: unknown):
 }
 
 export async function readJsonBody(req: IncomingMessage, maxBytes = 65536): Promise<Record<string, unknown>> {
+  // Handle Vercel pre-parsed bodies to prevent hanging stream reads / FUNCTION_INVOCATION_FAILED.
+  const maybeBody = (req as { body?: unknown }).body
+  if (maybeBody !== undefined && maybeBody !== null) {
+    if (typeof maybeBody === 'string') {
+      const trimmed = maybeBody.trim()
+      if (!trimmed) return {}
+      try {
+        const parsed = JSON.parse(trimmed) as unknown
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Corps JSON invalide.')
+        }
+        return parsed as Record<string, unknown>
+      } catch {
+        throw new Error('Format JSON invalide.')
+      }
+    }
+    if (Buffer.isBuffer(maybeBody)) {
+      const trimmed = maybeBody.toString('utf8').trim()
+      if (!trimmed) return {}
+      const parsed = JSON.parse(trimmed) as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Corps JSON invalide.')
+      }
+      return parsed as Record<string, unknown>
+    }
+    if (typeof maybeBody === 'object' && !Array.isArray(maybeBody)) {
+      return maybeBody as Record<string, unknown>
+    }
+    throw new Error('Corps JSON invalide.')
+  }
+
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks: Buffer[] = []
@@ -528,8 +645,20 @@ export async function readJsonBody(req: IncomingMessage, maxBytes = 65536): Prom
   })
 }
 
+export interface UnifiedAuditResult {
+  writtenToAdminDb: boolean
+  writtenToSiteAudit: boolean
+  forwardedWebhook: boolean
+  error: string | null
+}
+
+/**
+ * Single Admin Audit trail writer (public.audit_logs — ZERO second audit journal).
+ * Records author, date, entity, old_values, new_values, and mandatory reason.
+ * Forwards directly to Admin App Supabase and/or authenticated webhook when configured.
+ */
 export async function writeAuditLog(
-  client: SupabaseClient,
+  siteClient: SupabaseClient | null,
   entry: {
     actor_id?: string | null
     actor_email?: string | null
@@ -539,22 +668,88 @@ export async function writeAuditLog(
     entity_id?: string | null
     source: 'gestion_web' | 'admin_mobile' | 'system'
     summary: string
+    reason?: string | null
+    old_values?: Record<string, unknown> | null
+    new_values?: Record<string, unknown> | null
     metadata?: Record<string, unknown>
   },
-): Promise<void> {
-  const { error } = await client.from('gestion_audit_logs').insert({
-    actor_id: entry.actor_id ?? null,
-    actor_email: entry.actor_email ?? null,
-    actor_role: entry.actor_role ?? 'gestion',
-    action: entry.action,
-    entity_type: entry.entity_type,
-    entity_id: entry.entity_id ?? null,
-    source: entry.source,
+): Promise<UnifiedAuditResult> {
+  const createdAt = new Date().toISOString()
+  const adminEmail = (entry.actor_email || 'system@electromen.bf').trim().toLowerCase()
+  const details: Record<string, unknown> = {
     summary: entry.summary,
-    metadata: entry.metadata ?? {},
-  })
-  if (error) {
-    console.error('Échec d’écriture du journal gestion_audit_logs:', error.message)
+    source: entry.source,
+    actor_id: entry.actor_id ?? null,
+    actor_role: entry.actor_role ?? 'gestion',
+    reason: entry.reason ?? null,
+    old_values: entry.old_values ?? null,
+    new_values: entry.new_values ?? null,
+    recorded_at: createdAt,
+    ...(entry.metadata ?? {}),
+  }
+
+  const row = {
+    admin_email: adminEmail,
+    action: entry.action,
+    entity: entry.entity_type,
+    entity_id: entry.entity_id ?? null,
+    details,
+  }
+
+  let writtenToAdminDb = false
+  let writtenToSiteAudit = false
+  let forwardedWebhook = false
+  let lastError: string | null = null
+
+  // 1) Primary target: Main Admin App Supabase (single public.audit_logs table)
+  const adminAppClient = getAdminAppSupabaseAdmin()
+  if (adminAppClient) {
+    const { error } = await adminAppClient.from('audit_logs').insert(row)
+    if (!error) {
+      writtenToAdminDb = true
+    } else {
+      lastError = `Admin audit_logs: ${error.code ? `${error.code} - ` : ''}${error.message}`
+    }
+  }
+
+  // 2) Authenticated server-to-server webhook bridge to Admin App (when configured)
+  const webhook = getAdminWebhookConfig()
+  if (webhook) {
+    try {
+      const response = await fetch(`${webhook.url}/api/admin/audit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${webhook.apiKey}`,
+          'X-ElectroMen-Source': entry.source,
+        },
+        body: JSON.stringify(row),
+      })
+      if (response.ok) {
+        forwardedWebhook = true
+      } else {
+        lastError = `Webhook audit HTTP ${response.status}`
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'Échec webhook audit'
+    }
+  }
+
+  // 3) Mirror into siteSupabase public.audit_logs (same table schema, never a 2nd journal)
+  if (siteClient && (!writtenToAdminDb || siteClient !== adminAppClient)) {
+    const { error } = await siteClient.from('audit_logs').insert(row)
+    if (!error) {
+      writtenToSiteAudit = true
+    } else if (!writtenToAdminDb && !forwardedWebhook) {
+      lastError = `siteSupabase audit_logs: ${error.code ? `${error.code} - ` : ''}${error.message}`
+    }
+  }
+
+  return {
+    writtenToAdminDb,
+    writtenToSiteAudit,
+    forwardedWebhook,
+    error: writtenToAdminDb || writtenToSiteAudit || forwardedWebhook ? null : lastError,
   }
 }
 

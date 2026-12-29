@@ -7,8 +7,10 @@ import {
   PAYMENT_ACTIONS_ALLOWLIST,
   PAYMENT_CATEGORIES_ALLOWLIST,
   applySecurityHeaders,
+  getAdminAppSupabaseAdmin,
   getSupabaseAdmin,
   getSupabaseConfigError,
+  isPgrst205Error,
   readJsonBody,
   resolveGestionActor,
   sendJson,
@@ -18,7 +20,7 @@ import {
   type AllowedPaymentAction,
   type AllowedPaymentCategory,
   type AllowedPaymentTable,
-} from './_shared'
+} from './_shared.js'
 
 const DECISION_ACTIONS = [
   'investment_confirmed',
@@ -39,7 +41,7 @@ const ACTION_TO_STATUS: Record<AllowedPaymentAction, string> = {
 
 /**
  * Unified decisions endpoint for both /gestion and the mobile admin app.
- * - GET  /api/gestion/decisions : lists recent validated/rejected decisions.
+ * - GET  /api/gestion/decisions : lists recent validated/rejected decisions from public.audit_logs.
  * - POST /api/gestion/decisions : records an investment, payment, dividend, or order decision.
  * Always returns structured JSON (never a silent 404 or plain-text 500).
  */
@@ -71,30 +73,45 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
 
       const url = new URL(req.url ?? '/', 'http://localhost')
-      const entityType = url.searchParams.get('entity_type')?.trim()
+      const entity = (url.searchParams.get('entity') ?? url.searchParams.get('entity_type'))?.trim()
       const rawLimit = Number(url.searchParams.get('limit') ?? '100')
       const limit = Number.isFinite(rawLimit)
         ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200)
         : 100
 
-      let query = supabase
-        .from('gestion_audit_logs')
-        .select('*')
+      const auditClient = getAdminAppSupabaseAdmin() ?? supabase
+      let query = auditClient
+        .from('audit_logs')
+        .select('id, admin_email, action, entity, entity_id, details, created_at')
         .in('action', [...DECISION_ACTIONS])
         .order('created_at', { ascending: false })
         .limit(limit)
 
-      if (entityType) {
-        query = query.eq('entity_type', entityType)
+      if (entity) {
+        query = query.eq('entity', entity)
       }
 
       const { data, error } = await query
       if (error) {
-        sendJson(res, 502, { error: error.message })
+        if (isPgrst205Error(error)) {
+          sendJson(res, 200, {
+            ok: true,
+            decisions: [],
+            missingTables: [
+              {
+                table: 'audit_logs',
+                code: error.code ?? 'PGRST205',
+                message: error.message,
+              },
+            ],
+          })
+          return
+        }
+        sendJson(res, 502, { error: error.message, code: error.code ?? null })
         return
       }
 
-      sendJson(res, 200, { ok: true, decisions: data ?? [] })
+      sendJson(res, 200, { ok: true, decisions: data ?? [], missingTables: [] })
       return
     }
 
@@ -167,6 +184,12 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
               ...(note !== null ? { decision_note: note } : {}),
             }
 
+      const oldQuery = supabase.from(table).select('*')
+      const { data: oldRow } =
+        table === 'orders' && orderCode
+          ? await oldQuery.eq('order_code', orderCode).maybeSingle()
+          : await oldQuery.eq('id', id).maybeSingle()
+
       const updateQuery = supabase.from(table).update(payload)
       const { error } =
         table === 'orders' && orderCode
@@ -174,7 +197,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           : await updateQuery.eq('id', id)
 
       if (error) {
-        sendJson(res, 502, { error: error.message })
+        sendJson(res, 502, { error: error.message, code: error.code ?? null })
         return
       }
 
@@ -187,6 +210,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         entity_id: id || orderCode,
         source,
         summary: `Décision ${category} → ${payload.status} (${table} #${(id || orderCode).slice(0, 12)})`,
+        reason: note || `Décision manuelle : ${action}`,
+        old_values: oldRow ? { status: (oldRow as Record<string, unknown>).status ?? null } : null,
+        new_values: payload,
         metadata: { category, table, status: payload.status, note },
       })
 
@@ -219,10 +245,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const status = statusRaw as AllowedOrderStatus
       const source = auth.actor.sub === 'admin_api' ? 'admin_mobile' : 'gestion_web'
 
+      const oldQuery = supabase.from('orders').select('id, order_code, status')
+      const { data: oldRow } = id
+        ? await oldQuery.eq('id', id).maybeSingle()
+        : await oldQuery.eq('order_code', orderCode).maybeSingle()
+
       const query = supabase.from('orders').update({ status })
       const { error } = id ? await query.eq('id', id) : await query.eq('order_code', orderCode)
       if (error) {
-        sendJson(res, 502, { error: error.message })
+        sendJson(res, 502, { error: error.message, code: error.code ?? null })
         return
       }
 
@@ -235,6 +266,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         entity_id: id || orderCode,
         source,
         summary: `Commande ${orderCode || id} → ${status}`,
+        reason: note || `Statut commande mis à jour vers ${status}`,
+        old_values: oldRow ? { status: (oldRow as Record<string, unknown>).status ?? null } : null,
+        new_values: { status, order_code: orderCode || null },
         metadata: { status, order_code: orderCode || null, note },
       })
 
@@ -276,19 +310,19 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const table = tableRaw as AllowedInvestmentTable
     const source = auth.actor.sub === 'admin_api' ? 'admin_mobile' : 'gestion_web'
 
-    const { error } = await supabase
-      .from(table)
-      .update({
-        status: decision,
-        confirmed_by: auth.actor.email,
-        confirmed_at: nowIso,
-        source,
-        ...(note !== null ? { decision_note: note } : {}),
-      })
-      .eq('id', id)
+    const { data: oldRow } = await supabase.from(table).select('*').eq('id', id).maybeSingle()
+    const newFields = {
+      status: decision,
+      confirmed_by: auth.actor.email,
+      confirmed_at: nowIso,
+      source,
+      ...(note !== null ? { decision_note: note } : {}),
+    }
+
+    const { error } = await supabase.from(table).update(newFields).eq('id', id)
 
     if (error) {
-      sendJson(res, 502, { error: error.message })
+      sendJson(res, 502, { error: error.message, code: error.code ?? null })
       return
     }
 
@@ -301,6 +335,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       entity_id: id,
       source,
       summary: `Investissement ${decision === 'confirmed' ? 'confirmé' : 'refusé'} (${table} #${id.slice(0, 8)})`,
+      reason: note || `Décision investissement : ${decision}`,
+      old_values: oldRow ? { status: (oldRow as Record<string, unknown>).status ?? null } : null,
+      new_values: newFields,
       metadata: { table, decision, note },
     })
 

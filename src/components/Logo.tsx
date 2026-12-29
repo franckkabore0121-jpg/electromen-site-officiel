@@ -2,9 +2,10 @@ import { useState } from 'react'
 
 interface LogoProps {
   className?: string
+  bare?: boolean
 }
 
-export default function Logo({ className = '' }: LogoProps) {
+export default function Logo({ className = '', bare = false }: LogoProps) {
   const [hasLogo, setHasLogo] = useState(true)
 
   return (
@@ -14,7 +15,11 @@ export default function Logo({ className = '' }: LogoProps) {
           src="/electromen.jpeg"
           alt=""
           aria-hidden="true"
-          className="h-9 w-11 rounded-md border border-[#E6BE53]/35 object-contain shadow-xs"
+          className={
+            bare
+              ? 'h-9 w-11 object-contain'
+              : 'h-9 w-11 rounded-md border border-[#E6BE53]/35 object-contain shadow-xs'
+          }
           onError={() => setHasLogo(false)}
         />
       ) : null}

@@ -9,7 +9,7 @@ import {
   sendJson,
   writeAuditLog,
   type AllowedInvestmentTable,
-} from '../_shared'
+} from '../_shared.js'
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   applySecurityHeaders(req, res)
@@ -26,17 +26,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const supabase = getSupabaseAdmin()
-  if (!supabase) {
-    sendJson(res, 503, {
-      error:
-        getSupabaseConfigError() ||
-        'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
-    })
-    return
-  }
-
   try {
+    const supabase = getSupabaseAdmin()
+    if (!supabase) {
+      sendJson(res, 503, {
+        error:
+          getSupabaseConfigError() ||
+          'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      })
+      return
+    }
+
     const auth = await resolveGestionActor(req, 'confirm_investments', supabase)
     if (!auth.authorized) {
       sendJson(res, auth.status, { error: auth.error })
@@ -46,9 +46,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const body = await readJsonBody(req)
     const id = typeof body.id === 'string' ? body.id.trim() : ''
     const tableRaw = typeof body.table === 'string' ? body.table.trim() : ''
-    const decision = body.decision === 'confirmed' || body.decision === 'rejected'
-      ? body.decision
-      : null
+    const decision =
+      body.decision === 'confirmed' || body.decision === 'rejected'
+        ? body.decision
+        : null
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : null
 
     if (!id || !decision) {
@@ -63,19 +64,19 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const table = tableRaw as AllowedInvestmentTable
     const nowIso = new Date().toISOString()
 
-    const { error } = await supabase
-      .from(table)
-      .update({
-        status: decision,
-        confirmed_by: auth.actor.email,
-        confirmed_at: nowIso,
-        source: 'gestion_web',
-        ...(note !== null ? { decision_note: note } : {}),
-      })
-      .eq('id', id)
+    const { data: oldRow } = await supabase.from(table).select('*').eq('id', id).maybeSingle()
+    const newFields = {
+      status: decision,
+      confirmed_by: auth.actor.email,
+      confirmed_at: nowIso,
+      source: 'gestion_web',
+      ...(note !== null ? { decision_note: note } : {}),
+    }
+
+    const { error } = await supabase.from(table).update(newFields).eq('id', id)
 
     if (error) {
-      sendJson(res, 502, { error: error.message })
+      sendJson(res, 502, { error: error.message, code: error.code ?? null })
       return
     }
 
@@ -88,6 +89,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       entity_id: id,
       source: 'gestion_web',
       summary: `Investissement ${decision === 'confirmed' ? 'confirmé' : 'refusé'} (${table} #${id.slice(0, 8)})`,
+      reason: note || `Décision manuelle : ${decision}`,
+      old_values: oldRow ? { status: (oldRow as Record<string, unknown>).status ?? null } : null,
+      new_values: newFields,
       metadata: { table, decision, note },
     })
 
@@ -101,7 +105,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       source: 'gestion_web',
     })
   } catch (err) {
-    sendJson(res, 400, {
+    sendJson(res, 500, {
       error: err instanceof Error ? err.message : 'Erreur de mise à jour.',
     })
   }

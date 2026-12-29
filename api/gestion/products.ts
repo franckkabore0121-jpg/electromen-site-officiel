@@ -5,7 +5,7 @@ import {
   getSupabaseConfigError,
   resolveGestionActor,
   sendJson,
-} from './_shared'
+} from './_shared.js'
 
 /**
  * Product catalog access boundary for /gestion.

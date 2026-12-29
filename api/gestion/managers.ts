@@ -17,7 +17,7 @@ import {
   sanitizeManagerRow,
   sendJson,
   writeAuditLog,
-} from './_shared'
+} from './_shared.js'
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   applySecurityHeaders(req, res)
@@ -28,39 +28,39 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  // Single source of truth: ONLY the main administrator (mobile app with GESTION_ADMIN_API_KEY)
-  // can create, update, or delete manager accounts and roles.
-  const keyStatus = getAdminApiKeyStatus()
-  if (keyStatus !== 'configured') {
-    sendJson(res, 503, {
-      error:
-        keyStatus === 'missing'
-          ? 'Variable serveur GESTION_ADMIN_API_KEY manquante.'
-          : 'Variable serveur GESTION_ADMIN_API_KEY trop courte (16 caractères minimum).',
-    })
-    return
-  }
-
-  if (!isAdminApiKeyAuthorized(req)) {
-    const managerSession = getAuthenticatedSession(req)
-    sendJson(res, managerSession ? 403 : 401, {
-      error:
-        'Seul l’administrateur principal (depuis l’application mobile avec GESTION_ADMIN_API_KEY) peut créer, modifier ou attribuer les comptes et rôles des gestionnaires.',
-    })
-    return
-  }
-
-  const supabase = getSupabaseAdmin()
-  if (!supabase) {
-    sendJson(res, 503, {
-      error:
-        getSupabaseConfigError() ||
-        'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
-    })
-    return
-  }
-
   try {
+    // Single source of truth: ONLY the main administrator (mobile app with GESTION_ADMIN_API_KEY)
+    // can create, update, or delete manager accounts and roles.
+    const keyStatus = getAdminApiKeyStatus()
+    if (keyStatus !== 'configured') {
+      sendJson(res, 503, {
+        error:
+          keyStatus === 'missing'
+            ? 'Variable serveur GESTION_ADMIN_API_KEY manquante.'
+            : 'Variable serveur GESTION_ADMIN_API_KEY trop courte (16 caractères minimum).',
+      })
+      return
+    }
+
+    if (!isAdminApiKeyAuthorized(req)) {
+      const managerSession = getAuthenticatedSession(req)
+      sendJson(res, managerSession ? 403 : 401, {
+        error:
+          'Seul l’administrateur principal (depuis l’application mobile avec GESTION_ADMIN_API_KEY) peut créer, modifier ou attribuer les comptes et rôles des gestionnaires.',
+      })
+      return
+    }
+
+    const supabase = getSupabaseAdmin()
+    if (!supabase) {
+      sendJson(res, 503, {
+        error:
+          getSupabaseConfigError() ||
+          'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      })
+      return
+    }
+
     if (req.method === 'GET') {
       const { data, error } = await supabase
         .from('gestion_managers')
@@ -68,7 +68,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         .order('created_at', { ascending: false })
 
       if (error) {
-        sendJson(res, 502, { error: error.message })
+        sendJson(res, 502, {
+          error: error.message,
+          code: error.code ?? null,
+        })
         return
       }
 
@@ -87,6 +90,10 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const body = await readJsonBody(req)
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
       const password = typeof body.password === 'string' ? body.password : ''
+      const reason =
+        typeof body.reason === 'string' && body.reason.trim()
+          ? body.reason.trim().slice(0, 300)
+          : 'Création du compte gestionnaire depuis l’espace Administrateur'
       const fullName =
         typeof body.full_name === 'string' && body.full_name.trim()
           ? body.full_name.trim().slice(0, 120)
@@ -112,7 +119,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           )
         : []
 
-      // Automatically activate all 5 default gestion permissions when role === 'gestion'.
+      // Automatically activate default gestion permissions when role === 'gestion'.
       const basePermissions =
         role === 'gestion'
           ? { ...DEFAULT_GESTION_PERMISSIONS }
@@ -143,6 +150,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           error: isDuplicate
             ? 'Un gestionnaire existe déjà avec cet e-mail.'
             : error.message,
+          code: error.code ?? null,
         })
         return
       }
@@ -150,14 +158,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const sanitized = sanitizeManagerRow(data as unknown as Record<string, unknown>)
       await writeAuditLog(supabase, {
         actor_id: 'admin_api',
-        actor_email: 'admin@electromen',
-        actor_role: 'admin',
+        actor_email: 'admin@electromen.bf',
+        actor_role: 'super_admin',
         action: 'manager_created',
         entity_type: 'manager',
         entity_id: sanitized.id,
         source: 'admin_mobile',
         summary: `Compte gestionnaire créé : ${sanitized.email} (rôle ${sanitized.role})`,
-        metadata: { permissions: sanitized.permissions, extra_roles: sanitized.extra_roles },
+        reason,
+        old_values: null,
+        new_values: sanitized as unknown as Record<string, unknown>,
       })
 
       sendJson(res, 201, { manager: sanitized })
@@ -171,6 +181,21 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         sendJson(res, 400, { error: 'Identifiant gestionnaire invalide.' })
         return
       }
+
+      const reason =
+        typeof body.reason === 'string' && body.reason.trim()
+          ? body.reason.trim().slice(0, 300)
+          : 'Mise à jour du compte/permissions gestionnaire depuis l’espace Administrateur'
+
+      const { data: existingRow } = await supabase
+        .from('gestion_managers')
+        .select('id, email, full_name, role, extra_roles, permissions, is_active, created_at, updated_at')
+        .eq('id', id)
+        .maybeSingle()
+
+      const oldValues = existingRow
+        ? (sanitizeManagerRow(existingRow as unknown as Record<string, unknown>) as unknown as Record<string, unknown>)
+        : null
 
       const patch: Record<string, unknown> = {}
       if (typeof body.full_name === 'string') {
@@ -215,24 +240,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         .single()
 
       if (error) {
-        sendJson(res, 502, { error: error.message })
+        sendJson(res, 502, { error: error.message, code: error.code ?? null })
         return
       }
 
       const sanitized = sanitizeManagerRow(data as unknown as Record<string, unknown>)
       await writeAuditLog(supabase, {
         actor_id: 'admin_api',
-        actor_email: 'admin@electromen',
-        actor_role: 'admin',
+        actor_email: 'admin@electromen.bf',
+        actor_role: 'super_admin',
         action: 'manager_updated',
         entity_type: 'manager',
         entity_id: sanitized.id,
         source: 'admin_mobile',
         summary: `Permissions/rôles mis à jour pour ${sanitized.email}`,
+        reason,
+        old_values: oldValues,
+        new_values: sanitized as unknown as Record<string, unknown>,
         metadata: {
           updated_fields: Object.keys(patch).filter((k) => k !== 'password_hash'),
-          permissions: sanitized.permissions,
-          is_active: sanitized.is_active,
         },
       })
 
@@ -249,6 +275,17 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         return
       }
 
+      const reason =
+        typeof body.reason === 'string' && body.reason.trim()
+          ? body.reason.trim().slice(0, 300)
+          : 'Suppression du compte gestionnaire depuis l’espace Administrateur'
+
+      const { data: existingRow } = await supabase
+        .from('gestion_managers')
+        .select('id, email, full_name, role, extra_roles, permissions, is_active, created_at, updated_at')
+        .eq('id', id)
+        .maybeSingle()
+
       const { data, error } = await supabase
         .from('gestion_managers')
         .delete()
@@ -257,19 +294,24 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         .maybeSingle()
 
       if (error) {
-        sendJson(res, 502, { error: error.message })
+        sendJson(res, 502, { error: error.message, code: error.code ?? null })
         return
       }
 
       await writeAuditLog(supabase, {
         actor_id: 'admin_api',
-        actor_email: 'admin@electromen',
-        actor_role: 'admin',
+        actor_email: 'admin@electromen.bf',
+        actor_role: 'super_admin',
         action: 'manager_deleted',
         entity_type: 'manager',
         entity_id: id,
         source: 'admin_mobile',
         summary: `Compte gestionnaire supprimé : ${data?.email ?? id}`,
+        reason,
+        old_values: existingRow
+          ? (sanitizeManagerRow(existingRow as unknown as Record<string, unknown>) as unknown as Record<string, unknown>)
+          : null,
+        new_values: null,
       })
 
       sendJson(res, 200, { deleted: true, id })
@@ -279,8 +321,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     res.setHeader('Allow', 'GET, POST, PATCH, DELETE, OPTIONS')
     sendJson(res, 405, { error: 'Méthode non autorisée.' })
   } catch (err) {
-    sendJson(res, 400, {
-      error: err instanceof Error ? err.message : 'Erreur de traitement.',
+    sendJson(res, 500, {
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Erreur interne lors du traitement des gestionnaires.',
     })
   }
 }
