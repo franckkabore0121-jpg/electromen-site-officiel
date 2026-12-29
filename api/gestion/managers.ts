@@ -3,8 +3,10 @@ import {
   AVAILABLE_EXTRA_ROLES,
   DEFAULT_GESTION_PERMISSIONS,
   applySecurityHeaders,
+  getAdminApiKeyStatus,
   getAuthenticatedSession,
   getSupabaseAdmin,
+  getSupabaseConfigError,
   hashPassword,
   isAdminApiKeyAuthorized,
   isAuthRequired,
@@ -28,11 +30,22 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   // Single source of truth: ONLY the main administrator (mobile app with GESTION_ADMIN_API_KEY)
   // can create, update, or delete manager accounts and roles.
+  const keyStatus = getAdminApiKeyStatus()
+  if (keyStatus !== 'configured') {
+    sendJson(res, 503, {
+      error:
+        keyStatus === 'missing'
+          ? 'Variable serveur GESTION_ADMIN_API_KEY manquante.'
+          : 'Variable serveur GESTION_ADMIN_API_KEY trop courte (16 caractères minimum).',
+    })
+    return
+  }
+
   if (!isAdminApiKeyAuthorized(req)) {
     const managerSession = getAuthenticatedSession(req)
     sendJson(res, managerSession ? 403 : 401, {
       error:
-        'Seul l’administrateur principal (depuis l’application mobile) peut créer, modifier ou attribuer les comptes et rôles des gestionnaires.',
+        'Seul l’administrateur principal (depuis l’application mobile avec GESTION_ADMIN_API_KEY) peut créer, modifier ou attribuer les comptes et rôles des gestionnaires.',
     })
     return
   }
@@ -41,6 +54,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (!supabase) {
     sendJson(res, 503, {
       error:
+        getSupabaseConfigError() ||
         'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
     })
     return

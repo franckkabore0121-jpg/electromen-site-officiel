@@ -22,22 +22,28 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const supabase = getSupabaseAdmin()
-  const auth = await resolveGestionActor(req, undefined, supabase)
-  if (!auth.authorized) {
-    sendJson(res, auth.status, { error: auth.error })
-    return
-  }
+  try {
+    const supabase = getSupabaseAdmin()
+    const auth = await resolveGestionActor(req, undefined, supabase)
+    if (!auth.authorized) {
+      sendJson(res, auth.status, { error: auth.error })
+      return
+    }
 
-  sendJson(res, 200, {
-    authRequired: isAuthRequired(),
-    user: {
-      id: auth.actor.sub,
-      email: auth.actor.email,
-      fullName: auth.actor.fullName,
-      role: auth.actor.role,
-      extraRoles: auth.actor.extraRoles,
-      permissions: auth.actor.permissions,
-    },
-  })
+    sendJson(res, 200, {
+      authRequired: isAuthRequired(),
+      user: {
+        id: auth.actor.sub,
+        email: auth.actor.email,
+        fullName: auth.actor.fullName,
+        role: auth.actor.role,
+        extraRoles: auth.actor.extraRoles,
+        permissions: auth.actor.permissions,
+      },
+    })
+  } catch (err) {
+    sendJson(res, 500, {
+      error: err instanceof Error ? err.message : 'Erreur interne de vérification de session.',
+    })
+  }
 }

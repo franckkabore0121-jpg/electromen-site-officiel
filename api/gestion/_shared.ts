@@ -250,6 +250,13 @@ export function verifyPrimaryAdminPassword(provided: string): boolean {
   return constantTimeMatch(provided, expected)
 }
 
+export function getAdminApiKeyStatus(): 'configured' | 'missing' | 'too_short' {
+  const expected = process.env.GESTION_ADMIN_API_KEY?.trim() ?? ''
+  if (!expected) return 'missing'
+  if (expected.length < 16) return 'too_short'
+  return 'configured'
+}
+
 export function isAdminApiKeyAuthorized(req: IncomingMessage): boolean {
   const expected = process.env.GESTION_ADMIN_API_KEY?.trim()
   if (!expected || expected.length < 16) return false
@@ -404,16 +411,44 @@ export async function resolveGestionActor(
   }
 }
 
-export function getSupabaseAdmin(): SupabaseClient | null {
+export function getSupabaseConfigError(): string | null {
   const url =
     process.env.SUPABASE_URL?.trim() ||
     process.env.VITE_SITE_SUPABASE_URL?.trim() ||
     ''
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
-  if (!url || !serviceKey) return null
-  return createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+
+  if (!url) {
+    return 'Variable serveur SUPABASE_URL manquante.'
+  }
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return 'Variable serveur SUPABASE_URL invalide (protocole http/https requis).'
+    }
+  } catch {
+    return 'Variable serveur SUPABASE_URL malformée.'
+  }
+  if (!serviceKey) {
+    return 'Variable serveur SUPABASE_SERVICE_ROLE_KEY manquante.'
+  }
+  return null
+}
+
+export function getSupabaseAdmin(): SupabaseClient | null {
+  if (getSupabaseConfigError() !== null) return null
+  const url =
+    process.env.SUPABASE_URL?.trim() ||
+    process.env.VITE_SITE_SUPABASE_URL?.trim() ||
+    ''
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || ''
+  try {
+    return createClient(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  } catch {
+    return null
+  }
 }
 
 export function sanitizeManagerRow(row: Record<string, unknown>) {
@@ -433,11 +468,14 @@ export function sanitizeManagerRow(row: Record<string, unknown>) {
 }
 
 export function applySecurityHeaders(req: IncomingMessage, res: ServerResponse): void {
-  res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  if (!res.headersSent) {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+  }
   const allowedOrigin = process.env.GESTION_ALLOWED_ORIGIN?.trim()
   const origin = req.headers.origin
-  if (allowedOrigin && origin === allowedOrigin) {
+  if (allowedOrigin && origin === allowedOrigin && !res.headersSent) {
     res.setHeader('Access-Control-Allow-Origin', allowedOrigin)
     res.setHeader('Vary', 'Origin')
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type')
@@ -446,7 +484,13 @@ export function applySecurityHeaders(req: IncomingMessage, res: ServerResponse):
 }
 
 export function sendJson(res: ServerResponse, status: number, payload: unknown): void {
-  res.statusCode = status
+  if (res.writableEnded) return
+  if (!res.headersSent) {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.statusCode = status
+  }
   res.end(JSON.stringify(payload))
 }
 

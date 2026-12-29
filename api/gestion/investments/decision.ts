@@ -3,6 +3,7 @@ import {
   INVESTMENT_TABLES_ALLOWLIST,
   applySecurityHeaders,
   getSupabaseAdmin,
+  getSupabaseConfigError,
   readJsonBody,
   resolveGestionActor,
   sendJson,
@@ -28,18 +29,20 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const supabase = getSupabaseAdmin()
   if (!supabase) {
     sendJson(res, 503, {
-      error: 'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      error:
+        getSupabaseConfigError() ||
+        'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
     })
     return
   }
 
-  const auth = await resolveGestionActor(req, 'confirm_investments', supabase)
-  if (!auth.authorized) {
-    sendJson(res, auth.status, { error: auth.error })
-    return
-  }
-
   try {
+    const auth = await resolveGestionActor(req, 'confirm_investments', supabase)
+    if (!auth.authorized) {
+      sendJson(res, auth.status, { error: auth.error })
+      return
+    }
+
     const body = await readJsonBody(req)
     const id = typeof body.id === 'string' ? body.id.trim() : ''
     const tableRaw = typeof body.table === 'string' ? body.table.trim() : ''

@@ -6,6 +6,7 @@ import {
   PAYMENT_CATEGORIES_ALLOWLIST,
   applySecurityHeaders,
   getSupabaseAdmin,
+  getSupabaseConfigError,
   readJsonBody,
   resolveGestionActor,
   sendJson,
@@ -47,7 +48,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const supabase = getSupabaseAdmin()
   if (!supabase) {
     sendJson(res, 503, {
-      error: 'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      error:
+        getSupabaseConfigError() ||
+        'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
     })
     return
   }

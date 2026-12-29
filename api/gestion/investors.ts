@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   applySecurityHeaders,
   getSupabaseAdmin,
+  getSupabaseConfigError,
   resolveGestionActor,
   sendJson,
 } from './_shared'
@@ -47,50 +48,57 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     return
   }
 
-  const supabase = getSupabaseAdmin()
-  if (!supabase) {
-    sendJson(res, 503, {
-      error: 'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
-    })
-    return
-  }
-
-  const auth = await resolveGestionActor(req, 'view_investors', supabase)
-  if (!auth.authorized) {
-    sendJson(res, auth.status, { error: auth.error })
-    return
-  }
-
-  for (const table of INVESTOR_TABLES) {
-    const { data, error } = await supabase
-      .from(table)
-      .select('id, full_name, name, email, phone, telephone, status, balance_fcfa, wallet_balance_fcfa, invested_fcfa, total_invested_fcfa, shares_count, shares, created_at')
-      .limit(200)
-
-    if (error) {
-      // Fall back if table or optional column doesn't exist yet.
-      if (error.code === '42P01' || error.code === 'PGRST205') continue
-      const retry = await supabase.from(table).select('*').limit(200)
-      if (!retry.error && Array.isArray(retry.data)) {
-        sendJson(res, 200, {
-          source_table: table,
-          investors: retry.data.map((row) =>
-            sanitizeInvestorRow(row as unknown as Record<string, unknown>),
-          ),
-        })
-        return
-      }
-      continue
+  try {
+    const supabase = getSupabaseAdmin()
+    if (!supabase) {
+      sendJson(res, 503, {
+        error:
+          getSupabaseConfigError() ||
+          'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
+      })
+      return
     }
 
-    sendJson(res, 200, {
-      source_table: table,
-      investors: (data ?? []).map((row) =>
-        sanitizeInvestorRow(row as unknown as Record<string, unknown>),
-      ),
-    })
-    return
-  }
+    const auth = await resolveGestionActor(req, 'view_investors', supabase)
+    if (!auth.authorized) {
+      sendJson(res, auth.status, { error: auth.error })
+      return
+    }
 
-  sendJson(res, 200, { source_table: null, investors: [] })
+    for (const table of INVESTOR_TABLES) {
+      const { data, error } = await supabase
+        .from(table)
+        .select('id, full_name, name, email, phone, telephone, status, balance_fcfa, wallet_balance_fcfa, invested_fcfa, total_invested_fcfa, shares_count, shares, created_at')
+        .limit(200)
+
+      if (error) {
+        if (error.code === '42P01' || error.code === 'PGRST205') continue
+        const retry = await supabase.from(table).select('*').limit(200)
+        if (!retry.error && Array.isArray(retry.data)) {
+          sendJson(res, 200, {
+            source_table: table,
+            investors: retry.data.map((row) =>
+              sanitizeInvestorRow(row as unknown as Record<string, unknown>),
+            ),
+          })
+          return
+        }
+        continue
+      }
+
+      sendJson(res, 200, {
+        source_table: table,
+        investors: (data ?? []).map((row) =>
+          sanitizeInvestorRow(row as unknown as Record<string, unknown>),
+        ),
+      })
+      return
+    }
+
+    sendJson(res, 200, { source_table: null, investors: [] })
+  } catch (err) {
+    sendJson(res, 500, {
+      error: err instanceof Error ? err.message : 'Erreur interne investisseurs.',
+    })
+  }
 }

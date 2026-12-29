@@ -3,6 +3,7 @@ import {
   applySecurityHeaders,
   getAdminPermissions,
   getSupabaseAdmin,
+  getSupabaseConfigError,
   isAuthRequired,
   isMasterCodeConfigured,
   isPrimaryAdminPasswordConfigured,
@@ -162,7 +163,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     // 3. Database-backed logins: Manager (email + password) & Secondary Admin (email + password)
     if (!supabase) {
       sendJson(res, 503, {
-        error: 'Service d’authentification non configuré sur le serveur.',
+        error:
+          getSupabaseConfigError() ||
+          'Service d’authentification non configuré sur le serveur.',
       })
       return
     }
