@@ -55,6 +55,7 @@ export default function StocksPanel({
   const balances = (overview?.balances ?? []).filter(
     (b) => filterBoutique === 'all' || b.boutique === filterBoutique,
   )
+  const rupturesCount = balances.filter((b) => Number(b.available) <= 0).length
   const totals = overview?.totals
   const missingTables = overview?.missingTables ?? []
 
@@ -142,14 +143,19 @@ export default function StocksPanel({
       )}
 
       {/* Totals strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
         {[
           { label: 'Entrées', value: fmtQty(totals?.total_in), tone: 'text-emerald-700' },
           { label: 'Sorties', value: fmtQty(totals?.total_out), tone: 'text-sky-700' },
           { label: 'Réservations', value: fmtQty(totals?.total_reserved), tone: 'text-amber-700' },
           { label: 'Retours', value: fmtQty(totals?.total_returned), tone: 'text-stone-700' },
-          { label: 'Endommagés', value: fmtQty(totals?.total_damaged), tone: 'text-rose-700' },
+          { label: 'Pertes / Endom.', value: fmtQty(totals?.total_damaged), tone: 'text-rose-700' },
           { label: 'Net disponible', value: fmtQty(totals?.net_available), tone: 'text-[#8F6518]' },
+          {
+            label: 'Ruptures',
+            value: String(rupturesCount),
+            tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
+          },
         ].map((kpi) => (
           <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
             <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
@@ -190,7 +196,7 @@ export default function StocksPanel({
               <option value="out">Sortie</option>
               <option value="reservation">Réservation</option>
               <option value="return">Retour</option>
-              <option value="damaged">Endommagé</option>
+              <option value="damaged">Endommagé / Perte</option>
             </select>
             <input
               required
@@ -307,7 +313,12 @@ export default function StocksPanel({
                       {fmtQty(b.qty_damaged)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#8F6518]">
-                      {fmtQty(b.available)}
+                      <span>{fmtQty(b.available)}</span>
+                      {Number(b.available) <= 0 && (
+                        <span className="ml-1.5 inline-flex rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
+                          Rupture
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

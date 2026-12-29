@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Boxes,
+  Calculator,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -13,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   RefreshCw,
+  RotateCcw,
   Scale,
   Search,
   Share2,
@@ -51,7 +53,7 @@ import {
   submitPaymentAction,
 } from './dataService'
 import GestionLoginView from './GestionLoginView'
-import LotsFinancePanel from './LotsFinancePanel'
+import LotsFinancePanel, { type FinanceSubView } from './LotsFinancePanel'
 import StocksPanel from './StocksPanel'
 import TreasuryPanel from './TreasuryPanel'
 import type {
@@ -126,6 +128,7 @@ export default function GestionApp() {
   const [authRequired, setAuthRequired] = useState<boolean>(GESTION_AUTH_REQUIRED)
   const [authChecked, setAuthChecked] = useState(false)
   const [activeTab, setActiveTab] = useState<GestionTab>('dashboard')
+  const [financeSubView, setFinanceSubView] = useState<FinanceSubView>('operations')
   const [investments, setInvestments] = useState<GestionInvestmentRecord[]>([])
   const [investors, setInvestors] = useState<GestionInvestorAccount[]>([])
   const [orders, setOrders] = useState<GestionOrderRecord[]>([])
@@ -148,6 +151,10 @@ export default function GestionApp() {
     'all' | 'Électronique' | 'Informatique' | 'Électrotechnique'
   >('all')
   const [dashOperationFilter, setDashOperationFilter] = useState<string>('all')
+  const [dashProductFilter, setDashProductFilter] = useState<string>('')
+  const [dashTypeFilter, setDashTypeFilter] = useState<
+    'all' | 'orders' | 'payments' | 'investments' | 'stocks' | 'treasury'
+  >('all')
   const [dashStatusFilter, setDashStatusFilter] = useState<string>('all')
 
   const [invFilter, setInvFilter] = useState<'all' | 'pending' | 'confirmed' | 'rejected'>('all')
@@ -375,53 +382,115 @@ export default function GestionApp() {
     [dashStatusFilter],
   )
 
+  const dashProductQ = dashProductFilter.trim().toLocaleLowerCase('fr')
+
   const dashOperations = useMemo(() => {
     const ops = financeOverview?.operations ?? []
     return ops.filter((op) => {
       if (dashBoutiqueFilter !== 'all' && op.boutique !== dashBoutiqueFilter) return false
       if (dashOperationFilter !== 'all' && op.id !== dashOperationFilter) return false
       if (dashStatusFilter !== 'all' && !matchesDashStatus(op.status)) return false
+      if (dashProductQ && !`${op.code} ${op.title} ${op.boutique}`.toLocaleLowerCase('fr').includes(dashProductQ)) {
+        return false
+      }
       return matchesDashDate(op.created_at)
     })
-  }, [dashBoutiqueFilter, dashOperationFilter, dashStatusFilter, financeOverview?.operations, matchesDashDate, matchesDashStatus])
+  }, [dashBoutiqueFilter, dashOperationFilter, dashProductQ, dashStatusFilter, financeOverview?.operations, matchesDashDate, matchesDashStatus])
 
   const dashOrders = useMemo(
     () =>
-      orders.filter((o) => matchesDashDate(o.created_at) && matchesDashStatus(o.status)),
-    [matchesDashDate, matchesDashStatus, orders],
+      orders.filter((o) => {
+        if (dashTypeFilter !== 'all' && dashTypeFilter !== 'orders') return false
+        if (
+          dashProductQ &&
+          !`${o.order_code} ${o.customer_name} ${o.items.map((it) => it.sku).join(' ')}`
+            .toLocaleLowerCase('fr')
+            .includes(dashProductQ)
+        ) {
+          return false
+        }
+        return matchesDashDate(o.created_at) && matchesDashStatus(o.status)
+      }),
+    [dashProductQ, dashTypeFilter, matchesDashDate, matchesDashStatus, orders],
   )
 
   const dashInvestments = useMemo(
     () =>
-      investments.filter((i) => matchesDashDate(i.createdAt) && matchesDashStatus(i.status)),
-    [investments, matchesDashDate, matchesDashStatus],
+      investments.filter((i) => {
+        if (dashTypeFilter !== 'all' && dashTypeFilter !== 'investments') return false
+        if (
+          dashProductQ &&
+          !`${i.investorName} ${i.title} ${i.reference ?? ''}`.toLocaleLowerCase('fr').includes(dashProductQ)
+        ) {
+          return false
+        }
+        return matchesDashDate(i.createdAt) && matchesDashStatus(i.status)
+      }),
+    [dashProductQ, dashTypeFilter, investments, matchesDashDate, matchesDashStatus],
   )
 
   const dashPayments = useMemo(
     () =>
-      payments.filter((p) => matchesDashDate(p.date) && matchesDashStatus(p.status)),
-    [matchesDashDate, matchesDashStatus, payments],
+      payments.filter((p) => {
+        if (dashTypeFilter !== 'all' && dashTypeFilter !== 'payments') return false
+        if (
+          dashProductQ &&
+          !`${p.label} ${p.party} ${p.reference ?? ''}`.toLocaleLowerCase('fr').includes(dashProductQ)
+        ) {
+          return false
+        }
+        return matchesDashDate(p.date) && matchesDashStatus(p.status)
+      }),
+    [dashProductQ, dashTypeFilter, matchesDashDate, matchesDashStatus, payments],
+  )
+
+  const dashLots = useMemo(
+    () =>
+      (financeOverview?.lots ?? []).filter((lot) => {
+        if (dashBoutiqueFilter !== 'all' && lot.boutique !== dashBoutiqueFilter) return false
+        if (dashOperationFilter !== 'all' && lot.operation_id !== dashOperationFilter) return false
+        if (
+          dashProductQ &&
+          !`${lot.label} ${lot.boutique}`.toLocaleLowerCase('fr').includes(dashProductQ)
+        ) {
+          return false
+        }
+        return matchesDashDate(lot.created_at)
+      }),
+    [dashBoutiqueFilter, dashOperationFilter, dashProductQ, financeOverview?.lots, matchesDashDate],
   )
 
   const dashStocksMovements = useMemo(
     () =>
-      (stocksOverview?.movements ?? []).filter(
-        (m) =>
-          (dashBoutiqueFilter === 'all' || m.boutique === dashBoutiqueFilter) &&
-          matchesDashDate(m.created_at),
-      ),
-    [dashBoutiqueFilter, matchesDashDate, stocksOverview?.movements],
+      (stocksOverview?.movements ?? []).filter((m) => {
+        if (dashTypeFilter !== 'all' && dashTypeFilter !== 'stocks') return false
+        if (dashBoutiqueFilter !== 'all' && m.boutique !== dashBoutiqueFilter) return false
+        if (
+          dashProductQ &&
+          !`${m.sku} ${m.product_name} ${m.reason}`.toLocaleLowerCase('fr').includes(dashProductQ)
+        ) {
+          return false
+        }
+        return matchesDashDate(m.created_at)
+      }),
+    [dashBoutiqueFilter, dashProductQ, dashTypeFilter, matchesDashDate, stocksOverview?.movements],
   )
 
   const dashTreasuryEntries = useMemo(
     () =>
-      (treasuryOverview?.entries ?? []).filter(
-        (e) =>
-          (dashBoutiqueFilter === 'all' || e.boutique === dashBoutiqueFilter) &&
-          (dashOperationFilter === 'all' || e.operation_id === dashOperationFilter) &&
-          matchesDashDate(e.created_at),
-      ),
-    [dashBoutiqueFilter, dashOperationFilter, matchesDashDate, treasuryOverview?.entries],
+      (treasuryOverview?.entries ?? []).filter((e) => {
+        if (dashTypeFilter !== 'all' && dashTypeFilter !== 'treasury') return false
+        if (dashBoutiqueFilter !== 'all' && e.boutique !== dashBoutiqueFilter) return false
+        if (dashOperationFilter !== 'all' && e.operation_id !== dashOperationFilter) return false
+        if (
+          dashProductQ &&
+          !`${e.label} ${e.reason} ${e.receipt_reference ?? ''}`.toLocaleLowerCase('fr').includes(dashProductQ)
+        ) {
+          return false
+        }
+        return matchesDashDate(e.created_at)
+      }),
+    [dashBoutiqueFilter, dashOperationFilter, dashProductQ, dashTypeFilter, matchesDashDate, treasuryOverview?.entries],
   )
 
   const kpis = useMemo(() => {
@@ -840,6 +909,8 @@ export default function GestionApp() {
                 {(dashDateFilter !== 'all' ||
                   dashBoutiqueFilter !== 'all' ||
                   dashOperationFilter !== 'all' ||
+                  dashProductFilter.trim().length > 0 ||
+                  dashTypeFilter !== 'all' ||
                   dashStatusFilter !== 'all') && (
                   <button
                     type="button"
@@ -847,6 +918,8 @@ export default function GestionApp() {
                       setDashDateFilter('all')
                       setDashBoutiqueFilter('all')
                       setDashOperationFilter('all')
+                      setDashProductFilter('')
+                      setDashTypeFilter('all')
                       setDashStatusFilter('all')
                     }}
                     className="text-[11px] font-semibold text-[#8F6518] hover:underline"
@@ -855,7 +928,7 @@ export default function GestionApp() {
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 <select
                   aria-label="Filtrer par date"
                   value={dashDateFilter}
@@ -874,11 +947,20 @@ export default function GestionApp() {
                   onChange={(e) => setDashBoutiqueFilter(e.target.value as typeof dashBoutiqueFilter)}
                   className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
                 >
-                  <option value="all">Catégorie : Toutes boutiques</option>
+                  <option value="all">Catégorie : Toutes</option>
                   <option value="Électronique">Électronique</option>
                   <option value="Informatique">Informatique</option>
                   <option value="Électrotechnique">Électrotechnique</option>
                 </select>
+
+                <input
+                  type="search"
+                  aria-label="Filtrer par produit ou SKU"
+                  value={dashProductFilter}
+                  onChange={(e) => setDashProductFilter(e.target.value)}
+                  placeholder="Produit / SKU / réf.…"
+                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white"
+                />
 
                 <select
                   aria-label="Filtrer par opération"
@@ -895,6 +977,20 @@ export default function GestionApp() {
                 </select>
 
                 <select
+                  aria-label="Filtrer par type"
+                  value={dashTypeFilter}
+                  onChange={(e) => setDashTypeFilter(e.target.value as typeof dashTypeFilter)}
+                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="all">Type : Tous flux</option>
+                  <option value="orders">Commandes</option>
+                  <option value="payments">Paiements</option>
+                  <option value="investments">Investissements</option>
+                  <option value="stocks">Stocks</option>
+                  <option value="treasury">Trésorerie</option>
+                </select>
+
+                <select
                   aria-label="Filtrer par statut"
                   value={dashStatusFilter}
                   onChange={(e) => setDashStatusFilter(e.target.value)}
@@ -902,7 +998,7 @@ export default function GestionApp() {
                 >
                   <option value="all">Statut : Tous</option>
                   <option value="pending">En attente</option>
-                  <option value="partial_paid">Paiement partiel</option>
+                  <option value="partial_paid">Partiel</option>
                   <option value="paid">Payée</option>
                   <option value="confirmed">Confirmée</option>
                   <option value="completed">Terminée</option>
@@ -975,64 +1071,93 @@ export default function GestionApp() {
               </div>
             </div>
 
-            {/* Actionable clickable module control cards */}
+            {/* Actionable clickable module control cards (8 modular views) */}
             <section aria-label="Accès direct aux modules de gestion">
               <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.06em] text-stone-500">
                 Modules de contrôle
               </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   {
-                    id: 'finance' as GestionTab,
-                    title: 'Lots & Finance',
-                    subtitle: `${dashOperations.length} opération(s) · ${financeOverview?.lots.length ?? 0} lot(s) NUMERIC exact`,
-                    cta: 'Ouvrir Lots & Finance',
+                    key: 'lots',
+                    tab: 'finance' as GestionTab,
+                    subView: 'lots' as FinanceSubView,
+                    title: 'Approvisionnements & Lots',
+                    subtitle: `${dashLots.length} lot(s) · Coût rendu NUMERIC exact`,
+                    cta: 'Ouvrir les lots',
                     icon: Layers,
                   },
                   {
-                    id: 'orders' as GestionTab,
+                    key: 'pricing',
+                    tab: 'finance' as GestionTab,
+                    subView: 'pricing' as FinanceSubView,
+                    title: 'Prix & Coefficients',
+                    subtitle: `${financeOverview?.snapshots.length ?? 0} snapshot(s) figé(s)`,
+                    cta: 'Ajuster les prix',
+                    icon: Calculator,
+                  },
+                  {
+                    key: 'orders',
+                    tab: 'orders' as GestionTab,
                     title: 'Commandes & Paiements',
                     subtitle: `${kpis.dashOrdersCount} commande(s) · ${kpis.dashPaymentsCount} flux`,
-                    cta: 'Gérer les commandes',
+                    cta: 'Valider manuellement',
                     icon: ClipboardList,
                   },
                   {
-                    id: 'stocks' as GestionTab,
-                    title: 'Stocks',
-                    subtitle: `${dashStocksMovements.length} mouvement(s) · ${stocksOverview?.balances.length ?? 0} réf.`,
+                    key: 'stocks',
+                    tab: 'stocks' as GestionTab,
+                    title: 'Stocks & Mouvements',
+                    subtitle: `${dashStocksMovements.length} mouv. · ${(stocksOverview?.balances ?? []).filter((b) => Number(b.available) <= 0).length} rupture(s)`,
                     cta: 'Ouvrir les stocks',
                     icon: Boxes,
                   },
                   {
-                    id: 'treasury' as GestionTab,
+                    key: 'treasury',
+                    tab: 'treasury' as GestionTab,
                     title: 'Trésorerie & Dépenses',
-                    subtitle: `${dashTreasuryEntries.length} écriture(s) · Caisse, Mobile Money, Banque`,
+                    subtitle: `${dashTreasuryEntries.length} écriture(s) · Caisse, MM, Banque`,
                     cta: 'Ouvrir la trésorerie',
                     icon: Wallet,
                   },
                   {
-                    id: 'investments' as GestionTab,
-                    title: 'Investissements & Clôture',
-                    subtitle: `${kpis.dashPendingInvCount} en attente · Règle 12–18 % net positif`,
-                    cta: 'Traiter & clôturer',
+                    key: 'capital',
+                    tab: 'finance' as GestionTab,
+                    subView: 'operations' as FinanceSubView,
+                    title: 'Capital, Bénéfices & Clôture',
+                    subtitle: `${dashOperations.length} op. · 12–18 % net positif`,
+                    cta: 'Gérer & clôturer',
                     icon: TrendingUp,
                   },
                   {
-                    id: 'investors' as GestionTab,
+                    key: 'corrections',
+                    tab: 'finance' as GestionTab,
+                    subView: 'ledger' as FinanceSubView,
+                    title: 'Remboursements & Corrections',
+                    subtitle: `${financeOverview?.ledger.length ?? 0} écriture(s) traçable(s)`,
+                    cta: 'Voir les ajustements',
+                    icon: RotateCcw,
+                  },
+                  {
+                    key: 'investors',
+                    tab: 'investors' as GestionTab,
                     title: 'Investisseurs',
                     subtitle: `${investors.length} compte(s) synchronisé(s)`,
                     cta: 'Consulter les comptes',
                     icon: UserRoundCheck,
                   },
                 ]
-                  .filter((card) => navItems.some((item) => item.id === card.id))
+                  .filter((card) => navItems.some((item) => item.id === card.tab))
                   .map((card) => {
                     const CardIcon = card.icon
                     return (
                       <button
-                        key={card.id}
+                        key={card.key}
                         type="button"
-                        onClick={() => setActiveTab(card.id)}
+                        onClick={() => {
+                          if (card.subView) setFinanceSubView(card.subView)
+                          setActiveTab(card.tab)
+                        }}
                         className="group flex flex-col justify-between rounded-2xl border border-[#EAE7DF] bg-white p-4 text-left transition hover:border-[#D4AF37] hover:shadow-[0_10px_28px_-18px_rgba(200,155,43,0.45)]"
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -1141,6 +1266,20 @@ export default function GestionApp() {
         {/* ORDERS */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white">
+                Commandes ({orders.length})
+              </span>
+              {navItems.some((item) => item.id === 'payments') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('payments')}
+                  className="h-9 rounded-lg border border-[#EAE7DF] bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Paiements ({payments.length})
+                </button>
+              )}
+            </div>
             <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
               <label className="relative block">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -1257,6 +1396,20 @@ export default function GestionApp() {
         {/* PAYMENTS (clients, formations, investisseurs, dividendes) */}
         {activeTab === 'payments' && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {navItems.some((item) => item.id === 'orders') && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('orders')}
+                  className="h-9 rounded-lg border border-[#EAE7DF] bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Commandes ({orders.length})
+                </button>
+              )}
+              <span className="inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white">
+                Paiements ({payments.length})
+              </span>
+            </div>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
               <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
                 <p className="text-xs font-semibold text-stone-500">Total confirmé / partagé</p>
@@ -1612,6 +1765,8 @@ export default function GestionApp() {
             sessionToken={session?.token ?? null}
             canManageFinance={isSuperAdmin || permissions.confirm_investments}
             canManageDividends={isSuperAdmin || permissions.manage_dividends}
+            activeSubView={financeSubView}
+            onSubViewChange={setFinanceSubView}
             onRefresh={loadAll}
             onNotify={showToast}
           />

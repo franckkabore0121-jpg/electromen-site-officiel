@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Calculator,
   CheckCircle2,
+  Download,
   Layers,
   Lock,
   Plus,
@@ -27,13 +28,23 @@ function fmtExactFcfa(value: string | number | null | undefined): string {
   return `${num.toLocaleString('fr-FR', { maximumFractionDigits: 4 })} FCFA`
 }
 
+export type FinanceSubView = 'operations' | 'lots' | 'pricing' | 'payments' | 'ledger'
+
 interface LotsFinancePanelProps {
   overview: FinanceOverviewResponse | null
   sessionToken: string | null
   canManageFinance: boolean
   canManageDividends: boolean
+  activeSubView?: FinanceSubView
+  onSubViewChange?: (view: FinanceSubView) => void
   onRefresh: () => Promise<void>
   onNotify: (type: 'success' | 'error', text: string) => void
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? '')
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str
+  return `"${safe.replace(/"/g, '""')}"`
 }
 
 export default function LotsFinancePanel({
@@ -41,10 +52,17 @@ export default function LotsFinancePanel({
   sessionToken,
   canManageFinance,
   canManageDividends,
+  activeSubView,
+  onSubViewChange,
   onRefresh,
   onNotify,
 }: LotsFinancePanelProps) {
-  const [subView, setSubView] = useState<'operations' | 'lots' | 'payments' | 'ledger'>('operations')
+  const [internalSubView, setInternalSubView] = useState<FinanceSubView>('operations')
+  const subView = activeSubView ?? internalSubView
+  const setSubView = (next: FinanceSubView) => {
+    setInternalSubView(next)
+    onSubViewChange?.(next)
+  }
   const [busy, setBusy] = useState(false)
 
   // New operation form
@@ -130,6 +148,53 @@ export default function LotsFinancePanel({
     await onRefresh()
   }
 
+  const capitalEngagedNum = Number(summary?.total_capital_invested_fcfa ?? 0)
+  const capitalRemainingNum = Number(summary?.total_remaining_capital_fcfa ?? 0)
+  const capitalRecoveredNum = Math.max(0, capitalEngagedNum - capitalRemainingNum)
+  const refundPayments = payments.filter((p) => p.payment_type === 'refund')
+
+  const handleExportCsv = () => {
+    const header = [
+      'Code',
+      'Operation',
+      'Boutique',
+      'Statut',
+      'Capital_engage_FCFA',
+      'Capital_restant_FCFA',
+      'CA_encaisse_FCFA',
+      'COGS_FCFA',
+      'Depenses_FCFA',
+      'Resultat_net_FCFA',
+      'Taux_part_investisseurs_pct',
+      'Part_investisseurs_FCFA',
+    ]
+    const rows = operations.map((op) => [
+      op.code,
+      op.title,
+      op.boutique,
+      op.status,
+      op.capital_invested_fcfa,
+      op.remaining_capital_fcfa,
+      op.cash_collected_fcfa,
+      op.cogs_fcfa,
+      op.expenses_fcfa,
+      op.net_result_fcfa,
+      op.active_share_pct,
+      op.investor_share_fcfa,
+    ])
+    const csv = [header, ...rows].map((r) => r.map(escapeCsvCell).join(';')).join('\n')
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `electromen-rapport-finance-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    onNotify('success', 'Rapport CSV exporté depuis les données réelles.')
+  }
+
   return (
     <div className="space-y-5">
       {/* Official rule strip */}
@@ -204,28 +269,32 @@ export default function LotsFinancePanel({
         </div>
       )}
 
-      {/* Cumulative multi-operation KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      {/* Cumulative multi-operation KPIs with Capital engagé / récupéré / restant separation */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: 'CA encaissé', value: fmtExactFcfa(summary?.total_cash_collected_fcfa) },
-          { label: 'COGS', value: fmtExactFcfa(summary?.total_cogs_fcfa) },
-          { label: 'Dépenses', value: fmtExactFcfa(summary?.total_expenses_fcfa) },
+          { label: 'Capital engagé', value: fmtExactFcfa(summary?.total_capital_invested_fcfa) },
+          { label: 'Capital récupéré / déduit', value: fmtExactFcfa(capitalRecoveredNum) },
+          { label: 'Capital restant', value: fmtExactFcfa(summary?.total_remaining_capital_fcfa) },
           {
-            label: 'Résultat net',
-            value: fmtExactFcfa(summary?.total_net_result_fcfa),
-            accent: Number(summary?.total_net_result_fcfa ?? 0) > 0 ? 'text-emerald-700' : Number(summary?.total_net_result_fcfa ?? 0) < 0 ? 'text-rose-700' : 'text-[#1C1917]',
-          },
-          {
-            label: 'Part investisseurs',
+            label: 'Part investisseurs (12–18 %)',
             value: fmtExactFcfa(summary?.total_investor_share_fcfa),
             accent: 'text-[#8F6518]',
           },
-          { label: 'Capital restant', value: fmtExactFcfa(summary?.total_remaining_capital_fcfa) },
+          { label: 'CA encaissé', value: fmtExactFcfa(summary?.total_cash_collected_fcfa) },
+          { label: 'COGS', value: fmtExactFcfa(summary?.total_cogs_fcfa) },
+          { label: 'Dépenses imputables', value: fmtExactFcfa(summary?.total_expenses_fcfa) },
+          {
+            label: 'Résultat net',
+            value: fmtExactFcfa(summary?.total_net_result_fcfa),
+            accent:
+              Number(summary?.total_net_result_fcfa ?? 0) > 0
+                ? 'text-emerald-700'
+                : Number(summary?.total_net_result_fcfa ?? 0) < 0
+                  ? 'text-rose-700'
+                  : 'text-[#1C1917]',
+          },
         ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-2xl border border-[#EAE7DF] bg-white p-4"
-          >
+          <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
             <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
             <p
               className={`mt-1.5 font-mono text-[15px] font-bold tabular-nums ${kpi.accent ?? 'text-[#1C1917]'}`}
@@ -237,13 +306,14 @@ export default function LotsFinancePanel({
       </div>
 
       {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {(
           [
-            { id: 'operations', label: `Opérations (${operations.length})` },
-            { id: 'lots', label: `Lots & Snapshots (${lots.length})` },
+            { id: 'operations', label: `Capital & Clôture (${operations.length})` },
+            { id: 'lots', label: `Approvisionnements & Lots (${lots.length})` },
+            { id: 'pricing', label: `Prix & Coefficients (${snapshots.length})` },
             { id: 'payments', label: `Paiements idempotents (${payments.length})` },
-            { id: 'ledger', label: `Grand livre (${ledger.length})` },
+            { id: 'ledger', label: `Remboursements & Corrections (${ledger.length + refundPayments.length})` },
           ] as const
         ).map((item) => (
           <button
@@ -259,14 +329,26 @@ export default function LotsFinancePanel({
             {item.label}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={() => setSubView('lots')}
-          className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
-        >
-          <Plus size={14} />
-          Nouvel approvisionnement
-        </button>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {operations.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-[#1C1917] transition hover:bg-stone-50"
+            >
+              <Download size={13} className="text-[#C89B2B]" />
+              Rapport CSV
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSubView('lots')}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
+          >
+            <Plus size={14} />
+            Nouvel approvisionnement
+          </button>
+        </div>
       </div>
 
       {/* OPERATIONS */}
@@ -926,6 +1008,148 @@ export default function LotsFinancePanel({
         </div>
       )}
 
+      {/* PRICING & COEFFICIENTS (dedicated sub-view) */}
+      {subView === 'pricing' && (
+        <div className="space-y-4">
+          <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+            <div className="border-b border-[#F0EDE6] px-5 py-3.5">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+                <Calculator size={15} className="text-[#C89B2B]" />
+                Prix &amp; Coefficients par lot / produit
+              </h3>
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                Toute modification fige un snapshot immuable — les anciennes ventes conservent leur prix historique.
+              </p>
+            </div>
+            {lots.length === 0 ? (
+              <p className="px-6 py-12 text-center text-xs text-stone-500">
+                Aucun lot enregistré pour ajuster les coefficients.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[820px] text-left text-xs">
+                  <thead className="border-b border-[#F0EDE6] bg-[#FCFCFB] text-[10.5px] uppercase tracking-[0.06em] text-stone-500">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Produit / Lot</th>
+                      <th className="px-4 py-3 text-right font-semibold">Coût unit. rendu (exact)</th>
+                      <th className="px-4 py-3 text-right font-semibold">Coeff actuel</th>
+                      <th className="px-4 py-3 text-right font-semibold">Prix vente unit.</th>
+                      <th className="px-4 py-3 text-right font-semibold">Marge unit.</th>
+                      <th className="px-4 py-3 text-right font-semibold">Nouveau coeff (snapshot)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0EDE6]">
+                    {lots.map((lot) => {
+                      const cost = Number(lot.unit_landed_cost_fcfa ?? 0)
+                      const sell = Number(lot.selling_price_unit_fcfa ?? 0)
+                      const margin = sell - cost
+                      return (
+                        <tr key={lot.id} className="hover:bg-[#FCFCFB]">
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-[#1C1917]">{lot.label}</p>
+                            <p className="text-[11px] text-stone-500">{lot.boutique}</p>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono tabular-nums">
+                            {fmtExactFcfa(lot.unit_landed_cost_fcfa)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono font-semibold text-[#8F6518]">
+                            ×{String(lot.pricing_coefficient)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
+                            {fmtExactFcfa(lot.selling_price_unit_fcfa)}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right font-mono tabular-nums ${
+                              margin >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {fmtExactFcfa(margin)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {canManageFinance && (
+                              <div className="inline-flex items-center gap-1.5">
+                                <input
+                                  inputMode="decimal"
+                                  value={coeffDrafts[lot.id] ?? ''}
+                                  onChange={(e) =>
+                                    setCoeffDrafts((p) => ({ ...p, [lot.id]: e.target.value }))
+                                  }
+                                  placeholder="ex. 1.32"
+                                  className="h-8 w-20 rounded-lg border border-[#EAE7DF] px-2 font-mono text-[11px]"
+                                />
+                                <input
+                                  value={coeffReasons[lot.id] ?? ''}
+                                  onChange={(e) =>
+                                    setCoeffReasons((p) => ({ ...p, [lot.id]: e.target.value }))
+                                  }
+                                  placeholder="Motif"
+                                  className="h-8 w-28 rounded-lg border border-[#EAE7DF] px-2 text-[11px]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void runAction(
+                                      {
+                                        action: 'update_coefficient',
+                                        lot_id: lot.id,
+                                        pricing_coefficient: coeffDrafts[lot.id],
+                                        reason: coeffReasons[lot.id],
+                                      },
+                                      'Coefficient mis à jour avec snapshot immuable.',
+                                      () => {
+                                        setCoeffDrafts((p) => ({ ...p, [lot.id]: '' }))
+                                        setCoeffReasons((p) => ({ ...p, [lot.id]: '' }))
+                                      },
+                                    )
+                                  }
+                                  className="h-8 rounded-lg bg-[#C89B2B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
+                                >
+                                  Figer
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5">
+            <h4 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
+              <Lock size={14} className="text-[#C89B2B]" />
+              Historique figé sur les anciennes ventes ({snapshots.length})
+            </h4>
+            {snapshots.length === 0 ? (
+              <p className="py-6 text-center text-xs text-stone-500">Aucun snapshot enregistré.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-[#F0EDE6] text-xs">
+                {snapshots.map((snap) => (
+                  <li key={snap.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <p className="font-mono font-semibold text-[#1C1917]">
+                        {snap.old_coefficient ?? 'initial'} → {snap.new_coefficient} · Prix figé :{' '}
+                        {fmtExactFcfa(snap.selling_price_snapshot_fcfa)}
+                      </p>
+                      <p className="text-[11px] text-stone-600">
+                        Motif : {snap.reason} · par {snap.changed_by}
+                      </p>
+                    </div>
+                    <span className="font-mono text-[10.5px] text-stone-500">
+                      {formatDateTime(snap.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+
       {/* IDEMPOTENT PAYMENTS */}
       {subView === 'payments' && (
         <div className="space-y-4">
@@ -1120,6 +1344,45 @@ export default function LotsFinancePanel({
           )}
 
           <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+            <div className="border-b border-[#F0EDE6] px-5 py-3">
+              <h4 className="text-xs font-bold text-[#1C1917]">
+                Remboursements enregistrés ({refundPayments.length})
+              </h4>
+            </div>
+            {refundPayments.length === 0 ? (
+              <p className="px-6 py-8 text-center text-xs text-stone-500">
+                Aucun remboursement enregistré dans le module financier.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#F0EDE6] text-xs">
+                {refundPayments.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                    <div>
+                      <p className="font-semibold text-rose-800">
+                        Remboursement ·{' '}
+                        <span className="font-mono tabular-nums">
+                          {fmtExactFcfa(p.amount_fcfa)}
+                        </span>
+                      </p>
+                      <p className="font-mono text-[10.5px] text-stone-500">
+                        Clé : {p.idempotency_key} · {p.validated_by} · {p.reason}
+                      </p>
+                    </div>
+                    <span className="font-mono text-[10.5px] text-stone-500">
+                      {formatDateTime(p.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+            <div className="border-b border-[#F0EDE6] px-5 py-3">
+              <h4 className="text-xs font-bold text-[#1C1917]">
+                Écritures du grand livre immuable ({ledger.length}) — aucune suppression d’historique
+              </h4>
+            </div>
             {ledger.length === 0 ? (
               <p className="px-6 py-12 text-center text-xs text-stone-500">
                 Aucune écriture dans le grand livre immuable.
