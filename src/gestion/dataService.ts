@@ -1144,3 +1144,56 @@ export async function fetchCurrentGestionProfile(
     return { ok: false, status: 0 }
   }
 }
+
+export async function submitSale(
+  input: {
+    boutique: string
+    sku?: string
+    produit?: string
+    quantite: number
+    montant: number
+    compte: 'caisse' | 'mobile_money' | 'banque'
+    reference: string
+    mode: string
+  },
+  sessionToken?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (!input.quantite || input.quantite <= 0) {
+      return { ok: false, error: 'Quantité invalide (doit être > 0).' }
+    }
+    if (!input.montant || input.montant <= 0) {
+      return { ok: false, error: 'Montant invalide (doit être > 0).' }
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    }
+    if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
+    const res = await fetch('/api/gestion/stocks', {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: JSON.stringify({
+        action: 'sale',
+        boutique: input.boutique,
+        sku: input.sku,
+        produit: input.produit,
+        quantite: input.quantite,
+        montant_fcfa: input.montant,
+        compte: input.compte,
+        reference: input.reference,
+        mode: input.mode,
+      }),
+    })
+    const payload = (await res.json().catch(() => null)) as
+      | (Record<string, unknown> & { error?: string })
+      | null
+    if (!res.ok) {
+      return { ok: false, error: payload?.error || 'Vente refusée (HTTP ' + res.status + ').' }
+    }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: 'Impossible de joindre l’API de vente.' }
+  }
+}

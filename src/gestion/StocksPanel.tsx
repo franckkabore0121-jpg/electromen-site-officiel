@@ -1,7 +1,7 @@
 import { AlertTriangle, Boxes, Plus, RefreshCw, ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime } from './config'
-import { submitStockMovement } from './dataService'
+import { submitSale, submitStockMovement } from './dataService'
 import type { FinanceBoutique, StockMovementType, StocksOverviewResponse } from './types'
 const BOUTIQUES: readonly FinanceBoutique[] = [
   'Électronique',
@@ -80,6 +80,39 @@ export default function StocksPanel({
     setReason('')
     await onRefresh()
   }
+  const [saleMode, setSaleMode] = useState<'caisse' | 'mobile_money' | 'banque'>('caisse')
+  const [saleRef, setSaleRef] = useState('')
+  const [saleMontant, setSaleMontant] = useState('')
+  const [saleBusy, setSaleBusy] = useState(false)
+  const handleSubmitSale = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaleBusy(true)
+    const res = await submitSale(
+      {
+        boutique,
+        sku: sku.trim(),
+        produit: productName,
+        quantite: Number(quantity) || 0,
+        montant: Number(saleMontant) || 0,
+        compte: saleMode,
+        reference: saleRef.trim() || '',
+        mode: 'sale',
+      },
+      sessionToken,
+    )
+    setSaleBusy(false)
+    if (!res.ok) {
+      onNotify('error', res.error || 'Vente refusée.')
+      return
+    }
+    onNotify('success', 'Vente enregistrée, stock décrémenté et trésorerie mise à jour.')
+    setSku('')
+    setProductName('')
+    setQuantity('')
+    setSaleRef('')
+    setSaleMontant('')
+    await onRefresh()
+  }
   return (
     <div className="space-y-5">
       {overview?.error && (
@@ -154,6 +187,79 @@ export default function StocksPanel({
           </div>
         ))}
       </div>
+      {canManage && (
+        <form
+          onSubmit={(e) => void handleSubmitSale(e)}
+          className="rounded-2xl border border-[#F3D06B] bg-white p-5"
+        >
+          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+            <Plus size={15} className="text-[#C89B2B]" />
+            Enregistrer une vente (décompte de stock automatique)
+          </h3>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <select
+              value={boutique}
+              onChange={(e) => setBoutique(e.target.value as FinanceBoutique)}
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            >
+              {BOUTIQUES.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+            <input
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder="SKU / référence"
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            />
+            <input
+              value={productName}
+              onChange={(e) => setProductName(e.target.value)}
+              placeholder="Produit"
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            />
+            <input
+              type="number"
+              min={1}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              placeholder="Quantité (> 0)"
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            />
+            <input
+              type="number"
+              min={0}
+              value={saleMontant}
+              onChange={(e) => setSaleMontant(e.target.value)}
+              placeholder="Montant (FCFA)"
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            />
+            <select
+              value={saleMode}
+              onChange={(e) => setSaleMode(e.target.value as 'caisse' | 'mobile_money' | 'banque')}
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            >
+              <option value="caisse">Caisse</option>
+              <option value="mobile_money">Mobile Money</option>
+              <option value="banque">Banque</option>
+            </select>
+            <input
+              value={saleRef}
+              onChange={(e) => setSaleRef(e.target.value)}
+              placeholder="Référence client / reçu"
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={saleBusy}
+            className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-[11px] font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
+          >
+            <Boxes size={14} />
+            Enregistrer la vente
+          </button>
+        </form>
+      )}
       {canManage && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
