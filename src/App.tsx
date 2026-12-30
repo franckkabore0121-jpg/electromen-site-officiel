@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CartDrawer from './components/CartDrawer'
 import FloatingCatalogBar from './components/FloatingCatalogBar'
@@ -14,6 +15,7 @@ import {
   fallbackAcademicResources,
   fallbackStores,
 } from './data/publicSpaces'
+import { useOnlineStatus } from './hooks/usePWAInstall'
 import { APP_INVEST_URL } from './lib/appConfig'
 import {
   buildCategoriesFromProducts,
@@ -38,7 +40,13 @@ import {
   fetchPublicStores,
   fetchSiteSettings,
 } from './lib/publicSpaces'
-import { createOrder, fetchProducts, supabase } from './lib/supabase'
+import {
+  createOrder,
+  fetchProducts,
+  getSupabaseDiagnostic,
+  isSupabaseConfigured,
+  supabase,
+} from './lib/supabase'
 import type { CartItem, Category, Product } from './types/product'
 import type {
   AcademicResource,
@@ -147,10 +155,14 @@ export default function App() {
         }
       : { categories: [], products: [] },
   )
+  const isOnline = useOnlineStatus()
+  const wasOfflineRef = useRef(!isOnline)
+  const isMountedRef = useRef(true)
+  const syncRequestIdRef = useRef(0)
+  const catalogCountRef = useRef(initialCatalogRef.current?.products.length ?? 0)
   const [isLoading, setIsLoading] = useState(() => !initialCatalogRef.current)
+  const [isGlobalSyncing, setIsGlobalSyncing] = useState(false)
   const [catalogError, setCatalogError] = useState<string | null>(null)
-  const [catalogRetryKey, setCatalogRetryKey] = useState(0)
-  const [publicRetryKey, setPublicRetryKey] = useState(0)
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('Toutes')
   const [activeFlag, setActiveFlag] = useState<ProductFlag>('all')
@@ -191,18 +203,184 @@ export default function App() {
     window.location.assign(APP_INVEST_URL)
   }, [investmentsOpen])
 
-  const refreshOperations = useCallback(async () => {
-    try {
-      const next = await fetchOperations()
-      setOperations(next)
-    } catch {
-      // Keep UI responsive if remote operations API is unreachable.
+  const applyProducts = useCallback((remoteProducts: Product[]) => {
+    const activeProducts = remoteProducts.filter(
+      (product) => !product.isDeleted && !product.deletedAt,
+    )
+    const categories = buildCategoriesFromProducts(activeProducts)
+    catalogCountRef.current = activeProducts.length
+    setCatalog({ products: activeProducts, categories })
+    if (activeProducts.length > 0) {
+      writeCachedCatalog(activeProducts, categories)
+      const activeIds = new Set(activeProducts.map((product) => product.id))
+      setCartItems((currentItems) => {
+        const nextItems = currentItems.filter((item) => activeIds.has(item.product.id))
+        if (nextItems.length === currentItems.length) return currentItems
+        persistCart(nextItems)
+        return nextItems
+      })
     }
   }, [])
 
-  useEffect(() => {
-    void refreshOperations()
-  }, [refreshOperations])
+  const runGlobalSync = useCallback(
+    async (
+      reason: 'startup' | 'manual' | 'online' | 'realtime',
+      signal?: AbortSignal,
+    ): Promise<string[]> => {
+      const requestId = ++syncRequestIdRef.current
+      const client = supabase
+      const hasWarmCache = catalogCountRef.current > 0
+
+      if (!hasWarmCache && reason !== 'realtime') {
+        setIsLoading(true)
+      }
+      if (reason === 'manual' || reason === 'online' || (reason === 'startup' && hasWarmCache)) {
+        setIsGlobalSyncing(true)
+      }
+      if (reason === 'manual' || reason === 'online') {
+        setCatalogError(null)
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (isMountedRef.current && requestId === syncRequestIdRef.current) {
+          setIsLoading(false)
+          setIsPublicContentLoading(false)
+          setIsAcademySettingsLoading(false)
+          setIsGlobalSyncing(false)
+        }
+        return []
+      }
+
+      const loadProductsWithFallback = async (): Promise<Product[]> => {
+        const failureReasons: string[] = []
+        let remoteProducts: Product[] = []
+        let gotValidSource = false
+
+        if (client) {
+          try {
+            remoteProducts = await fetchProducts()
+            gotValidSource = true
+          } catch (supaError) {
+            const detail =
+              supaError instanceof Error ? supaError.message : 'erreur Supabase inconnue'
+            console.warn('[siteSupabase] Lecture directe products échouée, repli API.', supaError)
+            failureReasons.push(detail)
+          }
+        } else {
+          const diag = getSupabaseDiagnostic()
+          if (diag) failureReasons.push(diag)
+        }
+
+        if (remoteProducts.length === 0) {
+          try {
+            const apiProducts = await fetchCatalogProducts(signal)
+            gotValidSource = true
+            remoteProducts = apiProducts
+          } catch (apiError) {
+            if (signal?.aborted) throw apiError
+            const detail =
+              apiError instanceof Error ? apiError.message : 'erreur API catalogue inconnue'
+            failureReasons.push(detail)
+          }
+        }
+
+        if (remoteProducts.length === 0 && !gotValidSource) {
+          throw new Error(
+            failureReasons.length > 0
+              ? failureReasons.join(' — ')
+              : 'Impossible de contacter la base produits ni l’API catalogue.',
+          )
+        }
+
+        if (remoteProducts.length === 0 && failureReasons.length > 0 && !isSupabaseConfigured) {
+          throw new Error(
+            `${failureReasons.join(' — ')} (l’API de repli a retourné 0 produit publié).`,
+          )
+        }
+
+        return remoteProducts
+      }
+
+      const [
+        productsResult,
+        storesResult,
+        academicResult,
+        academySettingsResult,
+        settingsResult,
+        activeOpResult,
+        remoteOpsResult,
+      ] = await Promise.allSettled([
+        loadProductsWithFallback(),
+        client ? fetchPublicStores() : Promise.resolve(null),
+        client ? fetchAcademicResources() : Promise.resolve(null),
+        client ? fetchAcademySettings() : Promise.resolve(null),
+        client ? fetchSiteSettings() : Promise.resolve(null),
+        client ? fetchActiveInvestmentOperation() : Promise.resolve(null),
+        fetchOperations(),
+      ])
+
+      if (!isMountedRef.current || requestId !== syncRequestIdRef.current || signal?.aborted) {
+        return []
+      }
+
+      if (productsResult.status === 'fulfilled') {
+        applyProducts(productsResult.value)
+        setCatalogError(null)
+      } else {
+        const message =
+          productsResult.reason instanceof Error
+            ? productsResult.reason.message
+            : 'Erreur réseau lors du chargement du catalogue.'
+        console.error('Impossible de synchroniser le catalogue.', productsResult.reason)
+        // Preserve last valid cached snapshot instead of emptying the catalog.
+        setCatalogError(
+          catalogCountRef.current > 0
+            ? `Synchronisation partielle — affichage du dernier catalogue en cache. (${message})`
+            : `Échec du chargement du catalogue : ${message}`,
+        )
+      }
+
+      if (storesResult.status === 'fulfilled' && storesResult.value !== null) {
+        setStores(storesResult.value)
+        writeCachedPublicSpaces({ stores: storesResult.value })
+      } else if (storesResult.status === 'rejected') {
+        console.error('Impossible de charger les boutiques publiques.', storesResult.reason)
+      }
+
+      if (academicResult.status === 'fulfilled' && academicResult.value !== null) {
+        setAcademicResources(academicResult.value)
+        writeCachedPublicSpaces({ academicResources: academicResult.value })
+      } else if (academicResult.status === 'rejected') {
+        console.error('Impossible de charger les ressources académiques.', academicResult.reason)
+      }
+
+      if (academySettingsResult.status === 'fulfilled' && academySettingsResult.value !== null) {
+        setAcademySettings(academySettingsResult.value)
+      }
+      setIsAcademySettingsLoading(false)
+
+      if (settingsResult.status === 'fulfilled' && settingsResult.value !== null) {
+        setSiteSettings(settingsResult.value)
+        writeCachedPublicSpaces({ siteSettings: settingsResult.value })
+      }
+
+      let availableInvestmentTables: string[] = []
+      if (activeOpResult.status === 'fulfilled' && activeOpResult.value !== null) {
+        setHasActiveSupabaseOperation(activeOpResult.value.hasActiveOperation)
+        availableInvestmentTables = activeOpResult.value.availableTables
+      }
+
+      if (remoteOpsResult.status === 'fulfilled') {
+        setOperations(remoteOpsResult.value)
+      }
+
+      setIsLoading(false)
+      setIsPublicContentLoading(false)
+      setIsGlobalSyncing(false)
+      return availableInvestmentTables
+    },
+    [applyProducts],
+  )
 
   useEffect(() => {
     const updatePage = () => setCurrentPage(getPageFromHash())
@@ -255,78 +433,29 @@ export default function App() {
   }, [currentPage, refreshAcademySettingsLive])
 
   useEffect(() => {
-    if (!supabase) return
-
-    let isMounted = true
-    const loadPublicContent = async () => {
-      const [storeResult, academicResult, academySettingsResult, settingsResult, operationsResult] =
-        await Promise.allSettled([
-          fetchPublicStores(),
-          fetchAcademicResources(),
-          fetchAcademySettings(),
-          fetchSiteSettings(),
-          fetchActiveInvestmentOperation(),
-        ])
-
-      if (!isMounted) return
-
-      if (storeResult.status === 'fulfilled') {
-        setStores(storeResult.value)
-        writeCachedPublicSpaces({ stores: storeResult.value })
-      } else {
-        console.error('Impossible de charger les boutiques publiques.', storeResult.reason)
-      }
-
-      if (academicResult.status === 'fulfilled') {
-        setAcademicResources(academicResult.value)
-        writeCachedPublicSpaces({ academicResources: academicResult.value })
-      } else {
-        console.error('Impossible de charger les ressources académiques.', academicResult.reason)
-      }
-
-      if (academySettingsResult.status === 'fulfilled') {
-        setAcademySettings(academySettingsResult.value)
-      }
-      setIsAcademySettingsLoading(false)
-
-      if (settingsResult.status === 'fulfilled') {
-        setSiteSettings(settingsResult.value)
-        writeCachedPublicSpaces({ siteSettings: settingsResult.value })
-      }
-
-      if (operationsResult.status === 'fulfilled') {
-        setHasActiveSupabaseOperation(operationsResult.value.hasActiveOperation)
-        return operationsResult.value.availableTables
-      }
-
-      setIsPublicContentLoading(false)
-      return [] as string[]
-    }
-
-    let investmentChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
+    isMountedRef.current = true
     const client = supabase
-    const spacesTimer = { current: undefined as number | undefined }
-    const scheduleSpacesRefresh = () => {
-      if (spacesTimer.current !== undefined) window.clearTimeout(spacesTimer.current)
-      spacesTimer.current = window.setTimeout(() => {
-        spacesTimer.current = undefined
-        void loadPublicContent().then(() => {
-          if (isMounted) setIsPublicContentLoading(false)
-        })
-      }, 200)
+    const controller = new AbortController()
+    let investmentChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
+    let realtimeTimer: number | undefined
+
+    const scheduleGlobalRealtimeSync = () => {
+      if (realtimeTimer !== undefined) window.clearTimeout(realtimeTimer)
+      realtimeTimer = window.setTimeout(() => {
+        realtimeTimer = undefined
+        void runGlobalSync('realtime')
+      }, 220)
     }
 
-    void loadPublicContent().then((availableInvestmentTables) => {
-      if (!isMounted) return
-      setIsPublicContentLoading(false)
-      if (!client || !availableInvestmentTables || availableInvestmentTables.length === 0) return
+    void runGlobalSync('startup', controller.signal).then((availableInvestmentTables) => {
+      if (!isMountedRef.current || !client || availableInvestmentTables.length === 0) return
 
       let channel = client.channel('investment-operations-realtime')
       for (const table of availableInvestmentTables) {
         channel = channel.on(
           'postgres_changes',
           { event: '*', schema: 'public', table },
-          scheduleSpacesRefresh,
+          scheduleGlobalRealtimeSync,
         )
       }
       investmentChannel = channel.subscribe()
@@ -338,38 +467,54 @@ export default function App() {
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'stores' },
-            scheduleSpacesRefresh,
+            scheduleGlobalRealtimeSync,
           )
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'academic_resources' },
-            scheduleSpacesRefresh,
+            scheduleGlobalRealtimeSync,
           )
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'academy_settings' },
-            scheduleSpacesRefresh,
+            scheduleGlobalRealtimeSync,
           )
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'app_contents' },
-            scheduleSpacesRefresh,
+            scheduleGlobalRealtimeSync,
           )
           .on(
             'postgres_changes',
             { event: '*', schema: 'public', table: 'site_settings' },
-            scheduleSpacesRefresh,
+            scheduleGlobalRealtimeSync,
           )
           .subscribe((status, error) => {
-            if (isMounted && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+            if (isMountedRef.current && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
               console.error('La mise à jour en temps réel des espaces publics a échoué.', error)
             }
           })
       : null
 
+    const catalogChannel = client
+      ? client
+          .channel('catalog-products')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'products' },
+            scheduleGlobalRealtimeSync,
+          )
+          .subscribe((status, error) => {
+            if (isMountedRef.current && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+              console.error('La mise à jour en temps réel du catalogue a échoué.', error)
+            }
+          })
+      : null
+
     return () => {
-      isMounted = false
-      if (spacesTimer.current !== undefined) window.clearTimeout(spacesTimer.current)
+      isMountedRef.current = false
+      controller.abort()
+      if (realtimeTimer !== undefined) window.clearTimeout(realtimeTimer)
       if (client && spacesChannel) {
         void client.removeChannel(spacesChannel).catch((error: unknown) => {
           console.error('Impossible de fermer l’abonnement aux espaces publics.', error)
@@ -380,107 +525,24 @@ export default function App() {
           console.error('Impossible de fermer l’abonnement aux opérations d’investissement.', error)
         })
       }
-    }
-  }, [publicRetryKey])
-
-  useEffect(() => {
-    const client = supabase
-    let isMounted = true
-    let latestRequest = 0
-    let refreshTimer: number | undefined
-    const controller = new AbortController()
-    const hasWarmCache = catalogRetryKey === 0 && Boolean(initialCatalogRef.current?.products.length)
-    if (!hasWarmCache) {
-      setIsLoading(true)
-    }
-    setCatalogError(null)
-
-    const applyProducts = (remoteProducts: Product[]) => {
-      const activeProducts = remoteProducts.filter(
-        (product) => !product.isDeleted && !product.deletedAt,
-      )
-      const categories = buildCategoriesFromProducts(activeProducts)
-      setCatalog({ products: activeProducts, categories })
-      writeCachedCatalog(activeProducts, categories)
-      if (activeProducts.length > 0) {
-        const activeIds = new Set(activeProducts.map((product) => product.id))
-        setCartItems((currentItems) => {
-          const nextItems = currentItems.filter((item) => activeIds.has(item.product.id))
-          if (nextItems.length === currentItems.length) return currentItems
-          persistCart(nextItems)
-          return nextItems
-        })
-      }
-    }
-
-    const loadCatalog = async () => {
-      const requestId = ++latestRequest
-
-      try {
-        let remoteProducts: Product[] = []
-
-        if (client) {
-          try {
-            remoteProducts = await fetchProducts()
-          } catch (supaError) {
-            console.warn('[siteSupabase] Lecture directe products échouée, repli API.', supaError)
-          }
-        }
-
-        if (remoteProducts.length === 0) {
-          remoteProducts = await fetchCatalogProducts(controller.signal)
-        }
-
-        if (!isMounted || requestId !== latestRequest) return
-
-        applyProducts(remoteProducts)
-        setCatalogError(null)
-      } catch (error) {
-        if (!isMounted || requestId !== latestRequest || controller.signal.aborted) return
-        console.error('Impossible de charger le catalogue.', error)
-        if (!initialCatalogRef.current?.products.length) {
-          applyProducts([])
-        }
-        setCatalogError(null)
-      } finally {
-        if (isMounted && requestId === latestRequest) setIsLoading(false)
-      }
-    }
-
-    const channel = client
-      ? client
-          .channel('catalog-products')
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'products' },
-            () => {
-              if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-              refreshTimer = window.setTimeout(() => {
-                refreshTimer = undefined
-                void loadCatalog()
-              }, 200)
-            },
-          )
-          .subscribe((status, error) => {
-            if (isMounted && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
-              console.error('La mise à jour en temps réel du catalogue a échoué.', error)
-            }
-          })
-      : null
-
-    void loadCatalog()
-
-    return () => {
-      isMounted = false
-      controller.abort()
-      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-      if (client && channel) {
-        void client.removeChannel(channel).catch((error: unknown) => {
+      if (client && catalogChannel) {
+        void client.removeChannel(catalogChannel).catch((error: unknown) => {
           console.error('Impossible de fermer l’abonnement au catalogue.', error)
         })
       }
     }
-  }, [catalogRetryKey])
+  }, [runGlobalSync])
+
+  useEffect(() => {
+    if (!isOnline) {
+      wasOfflineRef.current = true
+      return
+    }
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false
+      void runGlobalSync('online')
+    }
+  }, [isOnline, runGlobalSync])
 
   useEffect(() => {
     persistCart(cartItems)
@@ -733,9 +795,7 @@ export default function App() {
           onInspectProduct={handleInspectProduct}
           onAddToCart={addToCart}
           onRefresh={() => {
-            setCatalogRetryKey((current) => current + 1)
-            setPublicRetryKey((current) => current + 1)
-            void refreshOperations()
+            void runGlobalSync('manual')
           }}
           onSelectCategory={(category) => {
             const matchingCategory = catalog.products.find(
@@ -869,23 +929,41 @@ export default function App() {
         )}
 
         <section ref={catalogSectionRef} aria-label="Catalogue complet" className="scroll-mt-24">
-          <div className="mb-4 flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-4 w-[3px] shrink-0 rounded-full bg-gradient-to-b from-[#F3D06B] to-[#D4AF37]"
-            />
-            <h2 className="text-lg font-bold tracking-tight text-[#1C1917] sm:text-xl">
-              Catalogue complet
-            </h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="h-4 w-[3px] shrink-0 rounded-full bg-gradient-to-b from-[#F3D06B] to-[#D4AF37]"
+              />
+              <h2 className="text-lg font-bold tracking-tight text-[#1C1917] sm:text-xl">
+                Catalogue complet
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => void runGlobalSync('manual')}
+              disabled={isGlobalSyncing}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-[#2C2518] shadow-xs transition-colors hover:border-[#D4AF37] hover:bg-[#FCF9F0] disabled:cursor-wait disabled:opacity-70"
+            >
+              <RefreshCw
+                size={13}
+                className={isGlobalSyncing ? 'animate-spin text-[#1E7A46]' : 'text-[#B8841E]'}
+                aria-hidden="true"
+              />
+              <span>{isGlobalSyncing ? 'Synchronisation…' : 'Actualiser le catalogue'}</span>
+            </button>
           </div>
 
           {catalogError && !isLoading && (
-            <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-slate-700">
-              <p>{catalogError}</p>
+            <div
+              role="alert"
+              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-900"
+            >
+              <p className="min-w-0 flex-1 leading-snug">{catalogError}</p>
               <button
                 type="button"
-                onClick={() => setCatalogRetryKey((current) => current + 1)}
-                className="btn-gold-bright rounded-[10px] px-3.5 py-2 text-xs font-semibold"
+                onClick={() => void runGlobalSync('manual')}
+                className="btn-gold-bright shrink-0 rounded-[10px] px-3.5 py-2 text-xs font-semibold"
               >
                 Réessayer
               </button>
@@ -975,7 +1053,7 @@ export default function App() {
           navigateTo('boutiques')
         }}
       />
-      <OfflineBanner />
+      <OfflineBanner isOnline={isOnline} isSyncing={isGlobalSyncing} />
       <SiteFooter onNavigate={navigateTo} />
     </div>
   )

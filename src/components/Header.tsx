@@ -54,8 +54,8 @@ export default function Header({
   onCartClick,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2.5 px-4 py-2.5 sm:px-6 lg:flex-nowrap lg:gap-5 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-3.5 py-2 sm:gap-2.5 sm:px-6 sm:py-2.5 lg:flex-nowrap lg:gap-5 lg:px-8">
         <a
           href="#accueil"
           onClick={() => onNavigate('accueil')}

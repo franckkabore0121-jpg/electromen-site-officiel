@@ -19,7 +19,7 @@ export default defineConfig({
       manifest: {
         id: '/',
         lang: 'fr',
-        name: 'ELECTRO-MEN — Matériel & Académie',
+        name: 'ELECTRO-MEN',
         short_name: 'ELECTRO-MEN',
         description:
           'ELECTRO-MEN — matériel informatique, électronique et électrotechnique au Burkina Faso.',

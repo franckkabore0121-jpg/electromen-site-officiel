@@ -504,7 +504,7 @@ async function fetchJsonCandidate(url: string, signal?: AbortSignal): Promise<un
     signal,
   })
   if (!response.ok) {
-    throw new Error(`Erreur serveur (${response.status}).`)
+    throw new Error(`HTTP ${response.status}`)
   }
   return (await response.json()) as unknown
 }
@@ -517,9 +517,13 @@ export async function fetchCatalogProducts(signal?: AbortSignal): Promise<Produc
         `${API_BASE_URL}/api/operations`,
       ]
 
+  const endpointErrors: string[] = []
+  let hadSuccessfulResponse = false
+
   for (const url of endpoints) {
     try {
       const payload = await fetchJsonCandidate(url, signal)
+      hadSuccessfulResponse = true
       const rows = extractProductRows(payload)
       const mapped = rows
         .map(mapProduct)
@@ -536,8 +540,16 @@ export async function fetchCatalogProducts(signal?: AbortSignal): Promise<Produc
       if (mapped.length > 0) return mapped
     } catch (error) {
       if (signal?.aborted) throw error
-      // Try next catalog endpoint.
+      const detail =
+        error instanceof Error && error.message
+          ? error.message
+          : 'erreur réseau / CORS'
+      endpointErrors.push(`${url} (${detail})`)
     }
+  }
+
+  if (!hadSuccessfulResponse && endpointErrors.length > 0) {
+    throw new Error(`API catalogue injoignable : ${endpointErrors.join(' ; ')}`)
   }
 
   return []

@@ -25,6 +25,20 @@ const hasSupabaseCredentials =
   !supabaseAnonKey.startsWith('COLLE_ICI_') &&
   isValidHttpUrl(supabaseUrl)
 
+export const isSupabaseConfigured = hasSupabaseCredentials
+
+export function getSupabaseDiagnostic(): string | null {
+  if (hasSupabaseCredentials) return null
+  const missing: string[] = []
+  if (!supabaseUrl || supabaseUrl.startsWith('COLLE_ICI_') || !isValidHttpUrl(supabaseUrl)) {
+    missing.push('VITE_SITE_SUPABASE_URL')
+  }
+  if (!supabaseAnonKey || supabaseAnonKey.startsWith('COLLE_ICI_')) {
+    missing.push('VITE_SITE_SUPABASE_ANON_KEY')
+  }
+  return `Configuration Supabase absente ou invalide (${missing.join(', ')}).`
+}
+
 export const supabase = hasSupabaseCredentials
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {

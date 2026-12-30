@@ -1,19 +1,41 @@
-import { WifiOff } from 'lucide-react'
+import { RefreshCw, WifiOff } from 'lucide-react'
 import { useOnlineStatus } from '../hooks/usePWAInstall'
 
-export default function OfflineBanner() {
-  const isOnline = useOnlineStatus()
+interface OfflineBannerProps {
+  isOnline?: boolean
+  isSyncing?: boolean
+}
 
-  if (isOnline) return null
+export default function OfflineBanner({
+  isOnline: isOnlineProp,
+  isSyncing = false,
+}: OfflineBannerProps) {
+  const detectedOnline = useOnlineStatus()
+  const isOnline = isOnlineProp ?? detectedOnline
+
+  if (isOnline && !isSyncing) return null
+
+  if (!isOnline) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-20 left-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-[#DFBE68] bg-white px-3.5 py-2 text-xs font-medium text-[#7A5915] shadow-[0_8px_24px_-10px_rgba(28,25,23,0.22)] sm:bottom-5"
+      >
+        <WifiOff size={14} className="shrink-0 text-[#B8841E]" aria-hidden="true" />
+        <span>Hors connexion — synchronisation automatique au retour du réseau</span>
+      </div>
+    )
+  }
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full border border-[#DFBE68] bg-white px-3.5 py-2 text-xs font-medium text-[#7A5915] shadow-[0_8px_24px_-10px_rgba(28,25,23,0.18)]"
+      className="fixed bottom-20 left-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-[#1E7A46]/30 bg-white px-3.5 py-2 text-xs font-medium text-[#145A32] shadow-[0_8px_24px_-10px_rgba(20,90,50,0.22)] sm:bottom-5"
     >
-      <WifiOff size={14} className="shrink-0 text-[#B8841E]" />
-      <span>Hors connexion — données en cache</span>
+      <RefreshCw size={14} className="shrink-0 animate-spin text-[#1E7A46]" aria-hidden="true" />
+      <span>Synchronisation en cours…</span>
     </div>
   )
 }
