@@ -355,11 +355,25 @@ export function getAdminPermissions(): GestionPermissions {
   }
 }
 
+export type GestionAuthResult =
+  | {
+      authorized: true
+      actor: SessionPayload
+      status?: undefined
+      error?: undefined
+    }
+  | {
+      authorized: false
+      actor?: undefined
+      status: number
+      error: string
+    }
+
 export async function resolveGestionActor(
   req: IncomingMessage,
   requiredPermission?: PermissionKey,
   supabase?: SupabaseClient | null,
-): Promise<{ authorized: true; actor: SessionPayload } | { authorized: false; status: number; error: string }> {
+): Promise<GestionAuthResult> {
   if (isAdminApiKeyAuthorized(req)) {
     return {
       authorized: true,
