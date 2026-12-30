@@ -4,8 +4,10 @@ import {
   Boxes,
   Calculator,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock,
+  Copy,
   CreditCard,
   Download,
   ExternalLink,
@@ -173,6 +175,8 @@ export default function GestionApp() {
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({})
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [showIOSGuide, setShowIOSGuide] = useState(false)
+  const [isDashFiltersOpen, setIsDashFiltersOpen] = useState(false)
+  const [showSchemaDiagnostic, setShowSchemaDiagnostic] = useState(false)
 
   const pwa = useGestionPWA()
   const activeRole = session?.user.role ?? 'gestion'
@@ -231,7 +235,7 @@ export default function GestionApp() {
     }, 3600)
   }, [])
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (withFeedback = false) => {
     setIsLoading(true)
     setLoadError(null)
     try {
@@ -290,17 +294,30 @@ export default function GestionApp() {
       ]) {
         if (!merged.has(item.table)) merged.set(item.table, item)
       }
-      setMissingTables(Array.from(merged.values()))
+      const mergedList = Array.from(merged.values())
+      setMissingTables(mergedList)
+
+      if (withFeedback) {
+        showToast(
+          'success',
+          mergedList.length > 0
+            ? `Synchronisé (${mergedList.length} table(s) PGRST205 signalée(s)).`
+            : 'Tableau de bord synchronisé avec succès.',
+        )
+      }
     } catch (err) {
-      setLoadError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Erreur lors de la synchronisation avec les API /gestion.',
-      )
+          : 'Erreur lors de la synchronisation avec les API /gestion.'
+      setLoadError(msg)
+      if (withFeedback) {
+        showToast('error', msg)
+      }
     } finally {
       setIsLoading(false)
     }
-  }, [session?.token])
+  }, [session?.token, showToast])
 
   // Honor GESTION_AUTH_REQUIRED configured on the server without exposing secrets client-side.
   useEffect(() => {
@@ -705,16 +722,64 @@ export default function GestionApp() {
     return <GestionLoginView onAuthenticated={setSession} />
   }
 
+  const activeDashFilterCount =
+    (dashDateFilter !== 'all' ? 1 : 0) +
+    (dashBoutiqueFilter !== 'all' ? 1 : 0) +
+    (dashOperationFilter !== 'all' ? 1 : 0) +
+    (dashProductFilter.trim().length > 0 ? 1 : 0) +
+    (dashTypeFilter !== 'all' ? 1 : 0) +
+    (dashStatusFilter !== 'all' ? 1 : 0)
+
+  const resetDashFilters = () => {
+    setDashDateFilter('all')
+    setDashBoutiqueFilter('all')
+    setDashOperationFilter('all')
+    setDashProductFilter('')
+    setDashTypeFilter('all')
+    setDashStatusFilter('all')
+    showToast('success', 'Filtres réinitialisés.')
+  }
+
+  const copyDiagnosticReport = async () => {
+    const report = missingTables
+      .map((m) => `- ${m.table} (${m.code}) : ${m.message}`)
+      .join('\n')
+    try {
+      await navigator.clipboard.writeText(
+        `Diagnostic ELECTRO-MEN Gestion (${new Date().toISOString()})\nTables manquantes :\n${report}`,
+      )
+      showToast('success', 'Rapport de diagnostic copié.')
+    } catch {
+      showToast('error', 'Impossible de copier le rapport.')
+    }
+  }
+
+  const navigateTab = (tab: GestionTab, subView?: FinanceSubView) => {
+    if (subView) setFinanceSubView(subView)
+    setActiveTab(tab)
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
+  const stockRupturesCount = (stocksOverview?.balances ?? []).filter(
+    (b) => Number(b.available) <= 0,
+  ).length
+  const treasuryLiquidity = Number(treasuryOverview?.balances.total_liquidity ?? 0)
+  const netStockAvailable = stocksOverview?.totals.net_available ?? '0'
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
-      {/* Pure White Header: bare ELECTRO-MEN logo & name only (zero border, circle, frame, or gold lid) */}
-      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Logo bare />
+      {/* Clean single-row header with safe-area padding */}
+      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3.5 sm:px-6">
+          <div className="flex min-w-0 shrink items-center">
+            <Logo bare />
+          </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span
-              className="hidden items-center gap-1.5 px-2 text-[11px] font-medium text-stone-600 sm:inline-flex"
+              className="hidden items-center gap-1.5 px-2 text-[11px] font-medium text-stone-500 sm:inline-flex"
               aria-live="polite"
             >
               <span
@@ -727,7 +792,7 @@ export default function GestionApp() {
                 }`}
               />
               <span>
-                {!isOnline ? 'Hors ligne' : isLoading ? 'Synchronisation…' : 'Synchronisé'}
+                {!isOnline ? 'Hors ligne' : isLoading ? 'Sync…' : 'Synchronisé'}
               </span>
             </span>
 
@@ -735,44 +800,48 @@ export default function GestionApp() {
               <button
                 type="button"
                 onClick={() => void handleInstallClick()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:bg-stone-50"
+                className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:bg-stone-50 sm:inline-flex"
                 title="Installer l’application ELECTRO-MEN Gestion"
               >
                 <Download size={14} className="shrink-0 text-[#C89B2B]" />
-                <span className="hidden md:inline">Installer l’application</span>
-                <span className="md:hidden">Installer</span>
+                <span>Installer</span>
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => void loadAll()}
+              onClick={() => void loadAll(true)}
               disabled={isLoading}
               aria-label="Actualiser les données"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#C89B2B] px-3 text-xs font-semibold text-white transition hover:bg-[#B28722] active:scale-[0.98] disabled:opacity-60"
             >
               <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-              <span className="hidden sm:inline">Actualiser</span>
+              <span>{isLoading ? 'Sync…' : 'Actualiser'}</span>
             </button>
 
             {authRequired && (
               <button
                 type="button"
-                onClick={() => setSession(null)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+                onClick={() => {
+                  setSession(null)
+                  showToast('success', 'Session fermée.')
+                }}
+                aria-label="Déconnexion"
+                title="Déconnexion"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAE7DF] bg-white text-stone-700 transition hover:bg-stone-50 sm:w-auto sm:gap-1.5 sm:px-3"
               >
                 <LogOut size={14} />
-                <span className="hidden sm:inline">Déconnexion</span>
+                <span className="hidden text-xs font-semibold sm:inline">Quitter</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Clean Tab Navigation Row */}
+        {/* Compact, fluid horizontal-scroll tab bar (never truncates labels) */}
         <div className="border-t border-[#F2EFE8] bg-white">
           <nav
             aria-label="Navigation Espace de Gestion"
-            className="em-no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6"
+            className="em-no-scrollbar mx-auto flex max-w-7xl items-center gap-0.5 overflow-x-auto scroll-smooth px-2.5 sm:px-6"
           >
             {navItems.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id
@@ -787,31 +856,25 @@ export default function GestionApp() {
                   key={id}
                   type="button"
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => setActiveTab(id)}
-                  className={`relative inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap px-3.5 text-[12.5px] font-semibold transition ${
+                  onClick={() => navigateTab(id)}
+                  className={`relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-semibold transition sm:h-11 sm:px-3.5 sm:text-[12.5px] ${
                     active ? 'text-[#8F6518]' : 'text-stone-600 hover:text-[#1C1917]'
                   }`}
                 >
                   <Icon
-                    size={15}
-                    className={active ? 'text-[#C89B2B]' : 'text-stone-400'}
+                    size={14}
+                    className={active ? 'shrink-0 text-[#C89B2B]' : 'shrink-0 text-stone-400'}
                   />
                   <span>{label}</span>
                   {badgeCount > 0 && (
-                    <span
-                      className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums leading-none ${
-                        active
-                          ? 'bg-[#D4AF37]/20 text-[#8F6518]'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {badgeCount}
+                    <span className="font-mono text-[10.5px] font-bold tabular-nums text-[#8F6518]">
+                      ({badgeCount})
                     </span>
                   )}
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2 bottom-0 h-[2px] bg-[#C89B2B]"
+                      className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-[#C89B2B]"
                     />
                   )}
                 </button>
@@ -821,60 +884,33 @@ export default function GestionApp() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-3.5 py-4 sm:space-y-5 sm:px-6 sm:py-6">
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
-              <div>
-                <p className="font-semibold">Erreur de synchronisation API</p>
-                <p className="mt-0.5">{loadError}</p>
-              </div>
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-700" />
+              <p className="min-w-0 leading-snug">
+                <span className="font-semibold">Synchronisation API : </span>
+                {loadError}
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => void loadAll()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+              onClick={() => void loadAll(true)}
+              disabled={isLoading}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
             >
-              <RefreshCw size={12} />
+              <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
               Réessayer
             </button>
           </div>
         )}
-        {missingTables.length > 0 &&
-          activeTab !== 'finance' &&
-          activeTab !== 'stocks' &&
-          activeTab !== 'treasury' && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
-          >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-700" />
-              <div>
-                <p className="font-semibold">
-                  Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)
-                </p>
-                <p className="mt-0.5 font-mono text-[11px] text-rose-800">
-                  {missingTables.map((m) => `${m.table} (${m.code})`).join(' · ')}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
-            >
-              <RefreshCw size={12} />
-              Réessayer
-            </button>
-          </div>
-        )}
+
         {pwa.installFeedback && (
-          <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#E6D5A3] bg-[#FCF9F0] px-4 py-3 text-xs text-[#5C4718]">
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-[#E6D5A3] bg-[#FCF9F0] px-3.5 py-2.5 text-xs text-[#5C4718]">
             <span>{pwa.installFeedback}</span>
             <button
               type="button"
@@ -890,211 +926,373 @@ export default function GestionApp() {
         {toast && (
           <div
             role="status"
-            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-sm ${
+            aria-live="polite"
+            className={`fixed inset-x-3.5 bottom-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-[0_12px_32px_-12px_rgba(28,25,23,0.28)] sm:inset-x-auto sm:right-5 sm:mx-0 ${
               toast.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-rose-200 bg-rose-50 text-rose-900'
+                ? 'border-emerald-200 bg-white text-emerald-800'
+                : 'border-rose-200 bg-white text-rose-800'
             }`}
           >
-            <span>{toast.text}</span>
-            <button type="button" onClick={() => setToast(null)} aria-label="Fermer">
+            <span className="min-w-0 leading-snug">{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Fermer la notification"
+              className="shrink-0 rounded-md p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            >
               <X size={14} />
             </button>
           </div>
         )}
 
-        {/* DASHBOARD — Actionable command center with real filters & clickable module cards */}
-        {activeTab === 'dashboard' && (
-          <div className="space-y-5">
-            {/* Filters bar */}
-            <section
-              aria-label="Filtres du tableau de bord"
-              className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.08)]"
+        {/* Discreet structured PGRST205 alert with expandable diagnostic drawer */}
+        {missingTables.length > 0 &&
+          activeTab !== 'finance' &&
+          activeTab !== 'stocks' &&
+          activeTab !== 'treasury' && (
+            <div
+              role="alert"
+              className="overflow-hidden rounded-xl border border-[#EAE7DF] bg-white"
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
-                  <SlidersHorizontal size={14} className="text-[#C89B2B]" />
-                  <span>Filtres d’analyse réelle</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                <div className="flex min-w-0 items-center gap-2 text-stone-700">
+                  <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+                  <span className="truncate font-medium">
+                    {missingTables.length} table(s) absente(s) (PGRST205) — lecture maintenue
+                  </span>
                 </div>
-                {(dashDateFilter !== 'all' ||
-                  dashBoutiqueFilter !== 'all' ||
-                  dashOperationFilter !== 'all' ||
-                  dashProductFilter.trim().length > 0 ||
-                  dashTypeFilter !== 'all' ||
-                  dashStatusFilter !== 'all') && (
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setDashDateFilter('all')
-                      setDashBoutiqueFilter('all')
-                      setDashOperationFilter('all')
-                      setDashProductFilter('')
-                      setDashTypeFilter('all')
-                      setDashStatusFilter('all')
-                    }}
-                    className="text-[11px] font-semibold text-[#8F6518] hover:underline"
+                    onClick={() => setShowSchemaDiagnostic((prev) => !prev)}
+                    aria-expanded={showSchemaDiagnostic}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-2.5 text-[11px] font-semibold text-stone-700 transition hover:border-[#C89B2B] hover:text-[#8F6518]"
                   >
-                    Réinitialiser les filtres
+                    <span>Diagnostic</span>
+                    <ChevronDown
+                      size={12}
+                      className={`transition-transform ${showSchemaDiagnostic ? 'rotate-180' : ''}`}
+                    />
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => void loadAll(true)}
+                    disabled={isLoading}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAE7DF] bg-white px-2.5 text-[11px] font-semibold text-[#8F6518] transition hover:bg-[#FCF9F0] disabled:opacity-60"
+                  >
+                    <RefreshCw size={11} className={isLoading ? 'animate-spin' : ''} />
+                    <span>Réessayer</span>
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                <select
-                  aria-label="Filtrer par date"
-                  value={dashDateFilter}
-                  onChange={(e) => setDashDateFilter(e.target.value as typeof dashDateFilter)}
-                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="all">Période : Toutes dates</option>
-                  <option value="today">Aujourd’hui</option>
-                  <option value="7d">7 derniers jours</option>
-                  <option value="30d">30 derniers jours</option>
-                </select>
 
-                <select
-                  aria-label="Filtrer par boutique"
-                  value={dashBoutiqueFilter}
-                  onChange={(e) => setDashBoutiqueFilter(e.target.value as typeof dashBoutiqueFilter)}
-                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="all">Catégorie : Toutes</option>
-                  <option value="Électronique">Électronique</option>
-                  <option value="Informatique">Informatique</option>
-                  <option value="Électrotechnique">Électrotechnique</option>
-                </select>
+              {showSchemaDiagnostic && (
+                <div className="border-t border-[#F0EDE6] bg-[#FCFCFB] px-3.5 py-3 text-xs">
+                  <ul className="space-y-1.5">
+                    {missingTables.map((m) => (
+                      <li
+                        key={m.table}
+                        className="flex flex-col gap-0.5 border-b border-[#F0EDE6] pb-1.5 last:border-0 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between"
+                      >
+                        <span className="font-mono text-[11px] font-semibold text-[#1C1917]">
+                          {m.table} · {m.code}
+                        </span>
+                        <span className="text-[11px] text-stone-500">{m.message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void copyDiagnosticReport()}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-stone-700 hover:border-[#C89B2B] hover:text-[#8F6518]"
+                    >
+                      <Copy size={12} />
+                      <span>Copier le diagnostic</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void loadAll(true)}
+                      disabled={isLoading}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-[11px] font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
+                    >
+                      <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
+                      <span>Relancer la vérification</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
-                <input
-                  type="search"
-                  aria-label="Filtrer par produit ou SKU"
-                  value={dashProductFilter}
-                  onChange={(e) => setDashProductFilter(e.target.value)}
-                  placeholder="Produit / SKU / réf.…"
-                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white"
-                />
-
-                <select
-                  aria-label="Filtrer par opération"
-                  value={dashOperationFilter}
-                  onChange={(e) => setDashOperationFilter(e.target.value)}
-                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="all">Opération : Toutes</option>
-                  {(financeOverview?.operations ?? []).map((op) => (
-                    <option key={op.id} value={op.id}>
-                      {op.code} — {op.title}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="Filtrer par type"
-                  value={dashTypeFilter}
-                  onChange={(e) => setDashTypeFilter(e.target.value as typeof dashTypeFilter)}
-                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="all">Type : Tous flux</option>
-                  <option value="orders">Commandes</option>
-                  <option value="payments">Paiements</option>
-                  <option value="investments">Investissements</option>
-                  <option value="stocks">Stocks</option>
-                  <option value="treasury">Trésorerie</option>
-                </select>
-
-                <select
-                  aria-label="Filtrer par statut"
-                  value={dashStatusFilter}
-                  onChange={(e) => setDashStatusFilter(e.target.value)}
-                  className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="all">Statut : Tous</option>
-                  <option value="pending">En attente</option>
-                  <option value="partial_paid">Partiel</option>
-                  <option value="paid">Payée</option>
-                  <option value="confirmed">Confirmée</option>
-                  <option value="completed">Terminée</option>
-                  <option value="cancelled">Annulée</option>
-                  <option value="refunded">Remboursée</option>
-                </select>
-              </div>
-            </section>
-
-            {/* Primary real KPIs */}
-            <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold text-stone-500">
+        {/* DASHBOARD — KPI 2x2 FIRST, collapsible Filters accordion, compact SaaS module grid */}
+        {activeTab === 'dashboard' && (
+          <div className="space-y-4 sm:space-y-5">
+            {/* Primary 2x2 KPIs FIRST */}
+            <section aria-label="Indicateurs clés" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
+              <button
+                type="button"
+                onClick={() => {
+                  if (navItems.some((item) => item.id === 'investments')) {
+                    setInvFilter('pending')
+                    navigateTab('investments')
+                  } else {
+                    showToast('error', 'Accès Investissements non autorisé pour ce rôle.')
+                  }
+                }}
+                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+              >
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
                     Inv. en attente
                   </span>
-                  <Clock size={16} className="text-[#C89B2B]" />
+                  <Clock size={14} className="shrink-0 text-[#C89B2B]" />
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
+                <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#1C1917] sm:text-2xl">
                   {kpis.dashPendingInvCount}
                 </p>
-                <p className="mt-1 font-mono text-[11px] tabular-nums text-stone-500">
+                <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-stone-500">
                   {formatFcfa(kpis.dashPendingInvAmount)}
                 </p>
-              </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold text-stone-500">
+              <button
+                type="button"
+                onClick={() => {
+                  if (navItems.some((item) => item.id === 'investments')) {
+                    setInvFilter('confirmed')
+                    navigateTab('investments')
+                  } else {
+                    showToast('error', 'Accès Investissements non autorisé pour ce rôle.')
+                  }
+                }}
+                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-emerald-300 active:scale-[0.99] sm:p-4"
+              >
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
                     Inv. confirmés
                   </span>
-                  <CheckCircle2 size={16} className="text-emerald-600" />
+                  <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
+                <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#1C1917] sm:text-2xl">
                   {kpis.dashConfirmedInvCount}
                 </p>
-                <p className="mt-1 font-mono text-[11px] tabular-nums text-emerald-700">
+                <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-emerald-700">
                   {formatFcfa(kpis.dashConfirmedInvAmount)}
                 </p>
-              </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold text-stone-500">
-                    Commandes
+              <button
+                type="button"
+                onClick={() => {
+                  if (navItems.some((item) => item.id === 'treasury')) {
+                    navigateTab('treasury')
+                  } else {
+                    showToast('error', 'Accès Trésorerie non autorisé pour ce rôle.')
+                  }
+                }}
+                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+              >
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
+                    Trésorerie
                   </span>
-                  <ClipboardList size={16} className="text-[#C89B2B]" />
+                  <Wallet size={14} className="shrink-0 text-[#C89B2B]" />
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
-                  {kpis.dashOrdersCount}
+                <p className="mt-1.5 truncate font-mono text-base font-bold tabular-nums text-[#1C1917] sm:text-xl">
+                  {formatFcfa(treasuryLiquidity)}
                 </p>
-                <p className="mt-1 text-[11px] text-amber-700">
-                  {kpis.dashPendingOrdersCount} en attente
+                <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                  Caisse · MM · Banque
                 </p>
-              </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)] sm:p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold text-stone-500">
-                    Paiements
+              <button
+                type="button"
+                onClick={() => {
+                  if (navItems.some((item) => item.id === 'stocks')) {
+                    navigateTab('stocks')
+                  } else {
+                    showToast('error', 'Accès Stocks non autorisé pour ce rôle.')
+                  }
+                }}
+                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+              >
+                <div className="flex w-full items-center justify-between gap-1.5">
+                  <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
+                    Stock
                   </span>
-                  <CreditCard size={16} className="text-[#C89B2B]" />
+                  <Boxes size={14} className="shrink-0 text-[#C89B2B]" />
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#1C1917]">
-                  {kpis.dashPaymentsCount}
+                <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#1C1917] sm:text-2xl">
+                  {netStockAvailable}
                 </p>
-                <p className="mt-1 font-mono text-[11px] tabular-nums text-[#8F6518]">
-                  {formatFcfa(kpis.dashPaymentsTotal)}
+                <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                  {stockRupturesCount > 0 ? `${stockRupturesCount} rupture(s)` : `${kpis.dashOrdersCount} cmd.`}
                 </p>
-              </div>
-            </div>
+              </button>
+            </section>
 
-            {/* Actionable clickable module control cards (8 modular views) */}
+            {/* Collapsible Filters accordion */}
+            <section
+              aria-label="Filtres du tableau de bord"
+              className="rounded-2xl border border-[#EAE7DF] bg-white"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+                <button
+                  type="button"
+                  onClick={() => setIsDashFiltersOpen((prev) => !prev)}
+                  aria-expanded={isDashFiltersOpen}
+                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:bg-[#FCF9F0]"
+                >
+                  <SlidersHorizontal size={13} className="text-[#C89B2B]" />
+                  <span>Filtres</span>
+                  {activeDashFilterCount > 0 && (
+                    <span className="font-mono text-[10.5px] font-bold tabular-nums text-[#8F6518]">
+                      ({activeDashFilterCount})
+                    </span>
+                  )}
+                  <ChevronDown
+                    size={13}
+                    className={`text-stone-400 transition-transform ${isDashFiltersOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                <div className="flex items-center gap-3 text-[11px] text-stone-500">
+                  <span className="font-mono tabular-nums">
+                    {kpis.dashOrdersCount} cmd · {kpis.dashPaymentsCount} flux
+                  </span>
+                  {activeDashFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetDashFilters}
+                      className="font-semibold text-[#8F6518] hover:underline"
+                    >
+                      Réinitialiser
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isDashFiltersOpen && (
+                <div className="border-t border-[#F0EDE6] px-3.5 py-3.5 sm:px-4">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    <select
+                      aria-label="Filtrer par date"
+                      value={dashDateFilter}
+                      onChange={(e) => setDashDateFilter(e.target.value as typeof dashDateFilter)}
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="all">Période : Toutes dates</option>
+                      <option value="today">Aujourd’hui</option>
+                      <option value="7d">7 derniers jours</option>
+                      <option value="30d">30 derniers jours</option>
+                    </select>
+
+                    <select
+                      aria-label="Filtrer par boutique"
+                      value={dashBoutiqueFilter}
+                      onChange={(e) => setDashBoutiqueFilter(e.target.value as typeof dashBoutiqueFilter)}
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="all">Boutique : Toutes</option>
+                      <option value="Électronique">Électronique</option>
+                      <option value="Informatique">Informatique</option>
+                      <option value="Électrotechnique">Électrotechnique</option>
+                    </select>
+
+                    <input
+                      type="search"
+                      aria-label="Filtrer par produit ou SKU"
+                      value={dashProductFilter}
+                      onChange={(e) => setDashProductFilter(e.target.value)}
+                      placeholder="Produit / SKU / réf.…"
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white"
+                    />
+
+                    <select
+                      aria-label="Filtrer par opération"
+                      value={dashOperationFilter}
+                      onChange={(e) => setDashOperationFilter(e.target.value)}
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="all">Opération : Toutes</option>
+                      {(financeOverview?.operations ?? []).map((op) => (
+                        <option key={op.id} value={op.id}>
+                          {op.code} — {op.title}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Filtrer par type"
+                      value={dashTypeFilter}
+                      onChange={(e) => setDashTypeFilter(e.target.value as typeof dashTypeFilter)}
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="all">Type : Tous flux</option>
+                      <option value="orders">Commandes</option>
+                      <option value="payments">Paiements</option>
+                      <option value="investments">Investissements</option>
+                      <option value="stocks">Stocks</option>
+                      <option value="treasury">Trésorerie</option>
+                    </select>
+
+                    <select
+                      aria-label="Filtrer par statut"
+                      value={dashStatusFilter}
+                      onChange={(e) => setDashStatusFilter(e.target.value)}
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="all">Statut : Tous</option>
+                      <option value="pending">En attente</option>
+                      <option value="partial_paid">Partiel</option>
+                      <option value="paid">Payée</option>
+                      <option value="confirmed">Confirmée</option>
+                      <option value="completed">Terminée</option>
+                      <option value="cancelled">Annulée</option>
+                      <option value="refunded">Remboursée</option>
+                    </select>
+                  </div>
+                  <div className="mt-3 flex items-center justify-end gap-2">
+                    {activeDashFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetDashFilters}
+                        className="h-8 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                      >
+                        Tout effacer
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDashFiltersOpen(false)
+                        showToast('success', 'Filtres appliqués.')
+                      }}
+                      className="h-8 rounded-lg bg-[#C89B2B] px-3.5 text-[11px] font-semibold text-white hover:bg-[#B28722]"
+                    >
+                      Appliquer
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Compact 2-column mobile / 4-column desktop module control grid */}
             <section aria-label="Accès direct aux modules de gestion">
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.06em] text-stone-500">
+              <h2 className="mb-2.5 text-xs font-bold text-stone-500">
                 Modules de contrôle
               </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
                 {[
                   {
                     key: 'lots',
                     tab: 'finance' as GestionTab,
                     subView: 'lots' as FinanceSubView,
                     title: 'Approvisionnements & Lots',
-                    subtitle: `${dashLots.length} lot(s) · Coût rendu NUMERIC exact`,
-                    cta: 'Ouvrir les lots',
+                    subtitle: `${dashLots.length} lot(s) · NUMERIC`,
+                    cta: 'Ouvrir',
                     icon: Layers,
                   },
                   {
@@ -1102,58 +1300,58 @@ export default function GestionApp() {
                     tab: 'finance' as GestionTab,
                     subView: 'pricing' as FinanceSubView,
                     title: 'Prix & Coefficients',
-                    subtitle: `${financeOverview?.snapshots.length ?? 0} snapshot(s) figé(s)`,
-                    cta: 'Ajuster les prix',
+                    subtitle: `${financeOverview?.snapshots.length ?? 0} snapshot(s)`,
+                    cta: 'Ajuster',
                     icon: Calculator,
                   },
                   {
                     key: 'orders',
                     tab: 'orders' as GestionTab,
                     title: 'Commandes & Paiements',
-                    subtitle: `${kpis.dashOrdersCount} commande(s) · ${kpis.dashPaymentsCount} flux`,
-                    cta: 'Valider manuellement',
+                    subtitle: `${kpis.dashOrdersCount} cmd · ${formatFcfa(kpis.dashPaymentsTotal)}`,
+                    cta: 'Valider',
                     icon: ClipboardList,
                   },
                   {
                     key: 'stocks',
                     tab: 'stocks' as GestionTab,
                     title: 'Stocks & Mouvements',
-                    subtitle: `${dashStocksMovements.length} mouv. · ${(stocksOverview?.balances ?? []).filter((b) => Number(b.available) <= 0).length} rupture(s)`,
-                    cta: 'Ouvrir les stocks',
+                    subtitle: `${dashStocksMovements.length} mouv. · ${stockRupturesCount} rupture(s)`,
+                    cta: 'Ouvrir',
                     icon: Boxes,
                   },
                   {
                     key: 'treasury',
                     tab: 'treasury' as GestionTab,
                     title: 'Trésorerie & Dépenses',
-                    subtitle: `${dashTreasuryEntries.length} écriture(s) · Caisse, MM, Banque`,
-                    cta: 'Ouvrir la trésorerie',
+                    subtitle: `${dashTreasuryEntries.length} écriture(s)`,
+                    cta: 'Ouvrir',
                     icon: Wallet,
                   },
                   {
                     key: 'capital',
                     tab: 'finance' as GestionTab,
                     subView: 'operations' as FinanceSubView,
-                    title: 'Capital, Bénéfices & Clôture',
-                    subtitle: `${dashOperations.length} op. · 12–18 % net positif`,
-                    cta: 'Gérer & clôturer',
+                    title: 'Capital & Clôture',
+                    subtitle: `${dashOperations.length} op. · 12–18 %`,
+                    cta: 'Gérer',
                     icon: TrendingUp,
                   },
                   {
                     key: 'corrections',
                     tab: 'finance' as GestionTab,
                     subView: 'ledger' as FinanceSubView,
-                    title: 'Remboursements & Corrections',
-                    subtitle: `${financeOverview?.ledger.length ?? 0} écriture(s) traçable(s)`,
-                    cta: 'Voir les ajustements',
+                    title: 'Corrections & Retours',
+                    subtitle: `${financeOverview?.ledger.length ?? 0} écriture(s)`,
+                    cta: 'Consulter',
                     icon: RotateCcw,
                   },
                   {
                     key: 'investors',
                     tab: 'investors' as GestionTab,
                     title: 'Investisseurs',
-                    subtitle: `${investors.length} compte(s) synchronisé(s)`,
-                    cta: 'Consulter les comptes',
+                    subtitle: `${investors.length} compte(s)`,
+                    cta: 'Voir',
                     icon: UserRoundCheck,
                   },
                 ]
@@ -1164,22 +1362,23 @@ export default function GestionApp() {
                       <button
                         key={card.key}
                         type="button"
-                        onClick={() => {
-                          if (card.subView) setFinanceSubView(card.subView)
-                          setActiveTab(card.tab)
-                        }}
-                        className="group flex flex-col justify-between rounded-2xl border border-[#EAE7DF] bg-white p-4 text-left transition hover:border-[#D4AF37] hover:shadow-[0_10px_28px_-18px_rgba(200,155,43,0.45)]"
+                        onClick={() => navigateTab(card.tab, card.subView)}
+                        className="group flex min-w-0 flex-col justify-between rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-bold text-[#1C1917]">{card.title}</p>
-                            <p className="mt-1 text-xs text-stone-500">{card.subtitle}</p>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-[12.5px] font-bold leading-snug text-[#1C1917] sm:text-sm">
+                              {card.title}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-stone-500">
+                              {card.subtitle}
+                            </p>
                           </div>
-                          <CardIcon size={18} className="shrink-0 text-[#C89B2B]" />
+                          <CardIcon size={16} className="mt-0.5 shrink-0 text-[#C89B2B]" />
                         </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#8F6518]">
+                        <span className="mt-3 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#8F6518]">
                           <span>{card.cta}</span>
-                          <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
+                          <ArrowRight size={12} className="transition group-hover:translate-x-0.5" />
                         </span>
                       </button>
                     )
