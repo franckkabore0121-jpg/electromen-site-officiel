@@ -703,7 +703,7 @@ export default function GestionApp() {
   if (!authChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5]">
-        <div className="flex items-center gap-2.5 rounded-2xl border border-[#EAE7DF] bg-white px-5 py-3.5 text-xs font-semibold text-[#7A6126] shadow-sm">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-stone-200 bg-white px-5 py-3.5 text-xs font-semibold text-[#7A6126] shadow-sm">
           <RefreshCw size={15} className="animate-spin text-[#C89B2B]" />
           <span>Vérification de l’accès…</span>
         </div>
@@ -791,7 +791,7 @@ export default function GestionApp() {
               <button
                 type="button"
                 onClick={() => void handleInstallClick()}
-                className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518] sm:inline-flex"
+                className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518] sm:inline-flex"
                 title="Installer l’application ELECTRO-MEN Gestion"
               >
                 <Download size={13} className="shrink-0 text-[#C89B2B]" />
@@ -807,7 +807,7 @@ export default function GestionApp() {
                 }}
                 aria-label="Déconnexion"
                 title="Déconnexion"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EAE7DF] bg-white text-stone-600 transition hover:bg-stone-50 hover:text-[#1C1917] sm:w-auto sm:gap-1.5 sm:px-3"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 transition hover:bg-stone-50 hover:text-[#1C1917] sm:w-auto sm:gap-1.5 sm:px-3"
               >
                 <LogOut size={13} />
                 <span className="hidden text-[11.5px] font-semibold sm:inline">Quitter</span>
@@ -815,7 +815,7 @@ export default function GestionApp() {
             )}
           </div>
         </div>
-        <div className="border-t border-[#F2EFE8] bg-white">
+        <div className="border-t border-stone-200 bg-white">
           <nav
             aria-label="Navigation Espace de Gestion"
             className="em-no-scrollbar mx-auto flex max-w-7xl items-center gap-0.5 overflow-x-auto scroll-smooth px-2.5 sm:px-6"
@@ -864,7 +864,7 @@ export default function GestionApp() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#EAE7DF] bg-white px-3.5 py-2.5 text-xs text-stone-700"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs text-stone-700"
           >
             <div className="flex min-w-0 flex-1 items-start gap-2">
               <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
@@ -877,7 +877,7 @@ export default function GestionApp() {
               type="button"
               onClick={() => void loadAll(true)}
               disabled={isLoading}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] transition hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-[11px] font-semibold text-[#8F6518] transition hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
             >
               <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
               Réessayer
@@ -885,7 +885,7 @@ export default function GestionApp() {
           </div>
         )}
         {pwa.installFeedback && (
-          <div className="flex items-start justify-between gap-3 rounded-xl border border-[#EAE7DF] bg-white px-3.5 py-2.5 text-xs text-stone-700">
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs text-stone-700">
             <span>{pwa.installFeedback}</span>
             <button
               type="button"
@@ -924,7 +924,7 @@ export default function GestionApp() {
           activeTab !== 'treasury' && (
             <div
               role="alert"
-              className="overflow-hidden rounded-xl border border-[#EAE7DF] bg-white"
+              className="overflow-hidden rounded-xl border border-stone-200 bg-white"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
                 <div className="flex min-w-0 items-center gap-2 text-stone-700">
@@ -938,7 +938,7 @@ export default function GestionApp() {
                     type="button"
                     onClick={() => setShowSchemaDiagnostic((prev) => !prev)}
                     aria-expanded={showSchemaDiagnostic}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-2.5 text-[11px] font-semibold text-stone-700 transition hover:border-[#C89B2B] hover:text-[#8F6518]"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-stone-200 bg-[#FCFCFB] px-2.5 text-[11px] font-semibold text-stone-700 transition hover:border-[#C89B2B] hover:text-[#8F6518]"
                   >
                     <span>Diagnostic</span>
                     <ChevronDown
@@ -950,7 +950,7 @@ export default function GestionApp() {
                     type="button"
                     onClick={() => void loadAll(true)}
                     disabled={isLoading}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAE7DF] bg-white px-2.5 text-[11px] font-semibold text-[#8F6518] transition hover:bg-[#FCF9F0] disabled:opacity-60"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 text-[11px] font-semibold text-[#8F6518] transition hover:bg-[#FCF9F0] disabled:opacity-60"
                   >
                     <RefreshCw size={11} className={isLoading ? 'animate-spin' : ''} />
                     <span>Réessayer</span>
@@ -976,7 +976,7 @@ export default function GestionApp() {
                     <button
                       type="button"
                       onClick={() => void copyDiagnosticReport()}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-stone-700 hover:border-[#C89B2B] hover:text-[#8F6518]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-[11px] font-semibold text-stone-700 hover:border-[#C89B2B] hover:text-[#8F6518]"
                     >
                       <Copy size={12} />
                       <span>Copier le diagnostic</span>
@@ -1008,7 +1008,7 @@ export default function GestionApp() {
                     showToast('error', 'Accès Investissements non autorisé pour ce rôle.')
                   }
                 }}
-                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+                className="flex min-w-0 flex-col rounded-2xl border border-stone-200 bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
               >
                 <div className="flex w-full items-center justify-between gap-1.5">
                   <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
@@ -1033,7 +1033,7 @@ export default function GestionApp() {
                     showToast('error', 'Accès Investissements non autorisé pour ce rôle.')
                   }
                 }}
-                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-emerald-300 active:scale-[0.99] sm:p-4"
+                className="flex min-w-0 flex-col rounded-2xl border border-stone-200 bg-white p-3.5 text-left transition hover:border-emerald-300 active:scale-[0.99] sm:p-4"
               >
                 <div className="flex w-full items-center justify-between gap-1.5">
                   <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
@@ -1057,7 +1057,7 @@ export default function GestionApp() {
                     showToast('error', 'Accès Trésorerie non autorisé pour ce rôle.')
                   }
                 }}
-                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+                className="flex min-w-0 flex-col rounded-2xl border border-stone-200 bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
               >
                 <div className="flex w-full items-center justify-between gap-1.5">
                   <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
@@ -1081,7 +1081,7 @@ export default function GestionApp() {
                     showToast('error', 'Accès Stocks non autorisé pour ce rôle.')
                   }
                 }}
-                className="flex min-w-0 flex-col rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+                className="flex min-w-0 flex-col rounded-2xl border border-stone-200 bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
               >
                 <div className="flex w-full items-center justify-between gap-1.5">
                   <span className="truncate text-[11px] font-semibold text-stone-500 sm:text-xs">
@@ -1099,7 +1099,7 @@ export default function GestionApp() {
             </section>
             <section
               aria-label="Barre de recherche et filtres du tableau de bord"
-              className="rounded-2xl border border-[#EAE7DF] bg-white"
+              className="rounded-2xl border border-stone-200 bg-white"
             >
               <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
                 <label className="relative min-w-[180px] flex-1">
@@ -1113,7 +1113,7 @@ export default function GestionApp() {
                     value={dashProductFilter}
                     onChange={(e) => setDashProductFilter(e.target.value)}
                     placeholder="Rechercher produit, SKU, référence…"
-                    className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-8 pr-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white"
+                    className="h-9 w-full rounded-xl border border-stone-200 bg-[#FCFCFB] pl-8 pr-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white"
                   />
                 </label>
                 <button
@@ -1123,7 +1123,7 @@ export default function GestionApp() {
                   className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
                     isDashFiltersOpen || activeDashFilterCount > 0
                       ? 'border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
-                      : 'border-[#EAE7DF] bg-white text-[#1C1917] hover:bg-stone-50'
+                      : 'border-stone-200 bg-white text-[#1C1917] hover:bg-stone-50'
                   }`}
                 >
                   <SlidersHorizontal size={13} className="text-[#C89B2B]" />
@@ -1158,7 +1158,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par date"
                       value={dashDateFilter}
                       onChange={(e) => setDashDateFilter(e.target.value as typeof dashDateFilter)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
                     >
                       <option value="all">Période : Toutes dates</option>
                       <option value="today">Aujourd’hui</option>
@@ -1169,7 +1169,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par boutique"
                       value={dashBoutiqueFilter}
                       onChange={(e) => setDashBoutiqueFilter(e.target.value as typeof dashBoutiqueFilter)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
                     >
                       <option value="all">Boutique : Toutes</option>
                       <option value="Électronique">Électronique</option>
@@ -1180,7 +1180,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par opération"
                       value={dashOperationFilter}
                       onChange={(e) => setDashOperationFilter(e.target.value)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
                     >
                       <option value="all">Opération : Toutes</option>
                       {(financeOverview?.operations ?? []).map((op) => (
@@ -1193,7 +1193,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par type"
                       value={dashTypeFilter}
                       onChange={(e) => setDashTypeFilter(e.target.value as typeof dashTypeFilter)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
                     >
                       <option value="all">Type : Tous flux</option>
                       <option value="orders">Commandes</option>
@@ -1206,7 +1206,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par statut"
                       value={dashStatusFilter}
                       onChange={(e) => setDashStatusFilter(e.target.value)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                      className="h-10 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
                     >
                       <option value="all">Statut : Tous</option>
                       <option value="pending">En attente</option>
@@ -1223,7 +1223,7 @@ export default function GestionApp() {
                       <button
                         type="button"
                         onClick={resetDashFilters}
-                        className="h-8 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                        className="h-8 rounded-lg border border-stone-200 bg-white px-3 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
                       >
                         Tout effacer
                       </button>
@@ -1325,7 +1325,7 @@ export default function GestionApp() {
                         key={card.key}
                         type="button"
                         onClick={() => navigateTab(card.tab, card.subView)}
-                        className="group flex min-w-0 flex-col justify-between rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
+                        className="group flex min-w-0 flex-col justify-between rounded-2xl border border-stone-200 bg-white p-3.5 text-left transition hover:border-[#D4AF37] active:scale-[0.99] sm:p-4"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -1348,7 +1348,7 @@ export default function GestionApp() {
               </div>
             </section>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)]">
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)]">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
                     Investissements récents
@@ -1396,7 +1396,7 @@ export default function GestionApp() {
                   </div>
                 )}
               </section>
-              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5">
+              <section className="rounded-2xl border border-stone-200 bg-white p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
                     Dernières actions · Gestion &amp; Financement
@@ -1439,13 +1439,13 @@ export default function GestionApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('payments')}
-                  className="h-9 rounded-lg border border-[#EAE7DF] bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  className="h-9 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                 >
                   Paiements ({payments.length})
                 </button>
               )}
             </div>
-            <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
               <label className="relative block">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
@@ -1453,12 +1453,12 @@ export default function GestionApp() {
                   value={orderSearch}
                   onChange={(event) => setOrderSearch(event.target.value)}
                   placeholder="Rechercher par code commande, client, téléphone ou ville…"
-                  className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
                 />
               </label>
             </div>
             {filteredOrders.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-14 text-center text-xs text-stone-500">
+              <div className="rounded-2xl border border-dashed border-stone-200 bg-white px-6 py-14 text-center text-xs text-stone-500">
                 Aucune commande trouvée.
               </div>
             ) : (
@@ -1470,7 +1470,7 @@ export default function GestionApp() {
                   return (
                     <article
                       key={order.id || order.order_code}
-                      className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)] sm:p-5"
+                      className="rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)] sm:p-5"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
@@ -1513,7 +1513,7 @@ export default function GestionApp() {
                                     | 'refunded',
                                 )
                               }
-                              className="h-9 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                              className="h-9 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] outline-none focus:border-[#D4AF37]"
                             >
                               <option value="pending">En attente</option>
                               <option value="partial_paid">Paiement partiel</option>
@@ -1559,7 +1559,7 @@ export default function GestionApp() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('orders')}
-                  className="h-9 rounded-lg border border-[#EAE7DF] bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                  className="h-9 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                 >
                   Commandes ({orders.length})
                 </button>
@@ -1569,26 +1569,26 @@ export default function GestionApp() {
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4">
                 <p className="text-xs font-semibold text-stone-500">Total confirmé / partagé</p>
                 <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-emerald-700">
                   {formatFcfa(kpis.paymentsTotal)}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4">
                 <p className="text-xs font-semibold text-stone-500">Flux enregistrés</p>
                 <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-[#1C1917]">
                   {payments.length}
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4">
                 <p className="text-xs font-semibold text-stone-500">En attente de validation</p>
                 <p className="mt-1.5 font-mono text-xl font-bold tabular-nums text-amber-700">
                   {formatFcfa(kpis.pendingInvestmentsAmount)}
                 </p>
               </div>
             </div>
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4 sm:flex-row sm:items-center">
               <label className="relative flex-1">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
@@ -1596,7 +1596,7 @@ export default function GestionApp() {
                   value={paymentSearch}
                   onChange={(event) => setPaymentSearch(event.target.value)}
                   placeholder="Rechercher par opération, client, formation, investisseur…"
-                  className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
                 />
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -1616,7 +1616,7 @@ export default function GestionApp() {
                     className={`h-9 rounded-full border px-3 text-xs font-semibold transition ${
                       paymentCategoryFilter === item.id
                         ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
+                        : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
                     }`}
                   >
                     {item.label}
@@ -1624,7 +1624,7 @@ export default function GestionApp() {
                 ))}
               </div>
             </div>
-            <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
+            <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
               {filteredPayments.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
                   Aucun flux financier enregistré pour cette catégorie.
@@ -1728,7 +1728,7 @@ export default function GestionApp() {
         )}
         {activeTab === 'investments' && (
           <div className="space-y-4">
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3.5 text-xs text-stone-700">
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3.5 text-xs text-stone-700">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="inline-flex items-center gap-1.5 font-bold text-[#1C1917]">
                   <Scale size={14} className="text-[#C89B2B]" />
@@ -1753,7 +1753,7 @@ export default function GestionApp() {
                 </button>
               )}
             </section>
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-4 sm:flex-row sm:items-center">
               <label className="relative flex-1">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
@@ -1761,7 +1761,7 @@ export default function GestionApp() {
                   value={invSearch}
                   onChange={(event) => setInvSearch(event.target.value)}
                   placeholder="Rechercher par investisseur, référence, message…"
-                  className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
                 />
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -1780,7 +1780,7 @@ export default function GestionApp() {
                     className={`h-9 rounded-full border px-3 text-xs font-semibold transition ${
                       invFilter === filter.id
                         ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
+                        : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
                     }`}
                   >
                     {filter.label}
@@ -1789,7 +1789,7 @@ export default function GestionApp() {
               </div>
             </div>
             {filteredInvestments.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-14 text-center text-xs text-stone-500">
+              <div className="rounded-2xl border border-dashed border-stone-200 bg-white px-6 py-14 text-center text-xs text-stone-500">
                 Aucun investissement trouvé pour ce filtre.
               </div>
             ) : (
@@ -1802,7 +1802,7 @@ export default function GestionApp() {
                   return (
                     <article
                       key={key}
-                      className="rounded-2xl border border-[#EAE7DF] bg-white p-4 shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)] sm:p-5"
+                      className="rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)] sm:p-5"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -1871,7 +1871,7 @@ export default function GestionApp() {
                               }))
                             }
                             placeholder="Note de décision (optionnelle)…"
-                            className="h-9 flex-1 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+                            className="h-9 flex-1 rounded-xl border border-stone-200 bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
                           />
                           <div className="flex shrink-0 items-center gap-2">
                             <button
@@ -1951,7 +1951,7 @@ export default function GestionApp() {
         )}
         {activeTab === 'investors' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
               <label className="relative block">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
                 <input
@@ -1959,11 +1959,11 @@ export default function GestionApp() {
                   value={investorSearch}
                   onChange={(event) => setInvestorSearch(event.target.value)}
                   placeholder="Rechercher un compte investisseur (nom, e-mail, téléphone)…"
-                  className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
+                  className="h-10 w-full rounded-xl border border-stone-200 bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
                 />
               </label>
             </div>
-            <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
+            <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
               {filteredInvestors.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
                   Aucun compte investisseur trouvé dans la base partagée.
@@ -2025,7 +2025,7 @@ export default function GestionApp() {
         )}
         {activeTab === 'logs' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+            <div className="rounded-2xl border border-stone-200 bg-white p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-[#1C1917]">
@@ -2062,7 +2062,7 @@ export default function GestionApp() {
                     className={`h-8 shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition ${
                       logFilter === item.id
                         ? 'border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
+                        : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
                     }`}
                   >
                     {item.label}
@@ -2073,7 +2073,7 @@ export default function GestionApp() {
             {auditPolicyError && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-stone-700"
               >
                 <div className="flex items-start gap-2">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
@@ -2083,14 +2083,14 @@ export default function GestionApp() {
                   type="button"
                   onClick={() => void loadAll(true)}
                   disabled={isLoading}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
                 >
                   <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
                   Réessayer
                 </button>
               </div>
             )}
-            <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+            <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
               {filteredLogs.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
                   Aucune écriture de gestion ou de financement trouvée pour ce filtre.
@@ -2122,7 +2122,7 @@ export default function GestionApp() {
                             </pre>
                           )}
                           {log.new_values && (
-                            <pre className="overflow-x-auto rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] p-2 text-[#5C4718]">
+                            <pre className="overflow-x-auto rounded-lg border border-stone-200 bg-[#FCFCFB] p-2 text-[#5C4718]">
                               {`Après: ${JSON.stringify(log.new_values)}`}
                             </pre>
                           )}
@@ -2148,7 +2148,7 @@ export default function GestionApp() {
             if (event.target === event.currentTarget) setShowIOSGuide(false)
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-[#EAE7DF] bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
             <h3 className="text-base font-bold text-[#1C1917]">
               Installer ELECTRO-MEN Gestion
             </h3>

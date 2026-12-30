@@ -3,13 +3,11 @@ import { useState } from 'react'
 import { formatDateTime } from './config'
 import { submitStockMovement } from './dataService'
 import type { FinanceBoutique, StockMovementType, StocksOverviewResponse } from './types'
-
 const BOUTIQUES: readonly FinanceBoutique[] = [
   'Électronique',
   'Informatique',
   'Électrotechnique',
 ]
-
 const MOVEMENT_META: Record<StockMovementType, { label: string; badge: string }> = {
   in: { label: 'Entrée', badge: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
   out: { label: 'Sortie', badge: 'border-sky-200 bg-sky-50 text-sky-800' },
@@ -17,13 +15,11 @@ const MOVEMENT_META: Record<StockMovementType, { label: string; badge: string }>
   return: { label: 'Retour', badge: 'border-stone-200 bg-stone-50 text-stone-700' },
   damaged: { label: 'Endommagé', badge: 'border-rose-200 bg-rose-50 text-rose-800' },
 }
-
 function fmtQty(value: string | number | null | undefined): string {
   const num = Number(value ?? 0)
   if (!Number.isFinite(num)) return String(value ?? '0')
   return num.toLocaleString('fr-FR', { maximumFractionDigits: 4 })
 }
-
 interface StocksPanelProps {
   overview: StocksOverviewResponse | null
   sessionToken: string | null
@@ -31,7 +27,6 @@ interface StocksPanelProps {
   onRefresh: () => Promise<void>
   onNotify: (type: 'success' | 'error', text: string) => void
 }
-
 export default function StocksPanel({
   overview,
   sessionToken,
@@ -48,7 +43,6 @@ export default function StocksPanel({
   const [reason, setReason] = useState('')
   const [filterBoutique, setFilterBoutique] = useState<'all' | FinanceBoutique>('all')
   const [busy, setBusy] = useState(false)
-
   const movements = (overview?.movements ?? []).filter(
     (m) => filterBoutique === 'all' || m.boutique === filterBoutique,
   )
@@ -58,7 +52,6 @@ export default function StocksPanel({
   const rupturesCount = balances.filter((b) => Number(b.available) <= 0).length
   const totals = overview?.totals
   const missingTables = overview?.missingTables ?? []
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)
@@ -87,13 +80,12 @@ export default function StocksPanel({
     setReason('')
     await onRefresh()
   }
-
   return (
     <div className="space-y-5">
       {overview?.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
@@ -105,18 +97,17 @@ export default function StocksPanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-[11px] font-semibold text-[#44403c] hover:border-[#78716c] hover:bg-[#fafaf9]"
           >
             <RefreshCw size={12} />
             Réessayer
           </button>
         </div>
       )}
-
       {missingTables.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div>
             <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
@@ -134,15 +125,13 @@ export default function StocksPanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-[11px] font-semibold text-[#44403c] hover:border-[#78716c] hover:bg-[#fafaf9]"
           >
             <RefreshCw size={12} />
             Réessayer
           </button>
         </div>
       )}
-
-      {/* Totals strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
         {[
           { label: 'Entrées', value: fmtQty(totals?.total_in), tone: 'text-emerald-700' },
@@ -150,14 +139,14 @@ export default function StocksPanel({
           { label: 'Réservations', value: fmtQty(totals?.total_reserved), tone: 'text-amber-700' },
           { label: 'Retours', value: fmtQty(totals?.total_returned), tone: 'text-stone-700' },
           { label: 'Pertes / Endom.', value: fmtQty(totals?.total_damaged), tone: 'text-rose-700' },
-          { label: 'Net disponible', value: fmtQty(totals?.net_available), tone: 'text-[#8F6518]' },
+          { label: 'Net disponible', value: fmtQty(totals?.net_available), tone: 'text-[#44403c]' },
           {
             label: 'Ruptures',
             value: String(rupturesCount),
             tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
           },
         ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+          <div key={kpi.label} className="rounded-2xl border border-[#e7e5e4] bg-white p-4">
             <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
             <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${kpi.tone}`}>
               {kpi.value}
@@ -165,21 +154,20 @@ export default function StocksPanel({
           </div>
         ))}
       </div>
-
       {canManage && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="rounded-2xl border border-[#EAE7DF] bg-white p-5"
+          className="rounded-2xl border border-[#e7e5e4] bg-white p-5"
         >
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={15} className="text-[#C89B2B]" />
+            <Plus size={15} className="text-[#78716c]" />
             Enregistrer un mouvement de stock (historique justifié sans suppression)
           </h3>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <select
               value={boutique}
               onChange={(e) => setBoutique(e.target.value as FinanceBoutique)}
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#a8a29e]"
             >
               {BOUTIQUES.map((b) => (
                 <option key={b} value={b}>
@@ -190,7 +178,7 @@ export default function StocksPanel({
             <select
               value={movementType}
               onChange={(e) => setMovementType(e.target.value as StockMovementType)}
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#a8a29e]"
             >
               <option value="in">Entrée</option>
               <option value="out">Sortie</option>
@@ -203,14 +191,14 @@ export default function StocksPanel({
               value={sku}
               onChange={(e) => setSku(e.target.value)}
               placeholder="SKU / Référence"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
             />
             <input
               required
               value={productName}
               onChange={(e) => setProductName(e.target.value)}
               placeholder="Nom du produit"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
             />
             <input
               required
@@ -218,33 +206,31 @@ export default function StocksPanel({
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               placeholder="Quantité (> 0)"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
             />
             <input
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder="N° bon / commande (opt.)"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
             />
             <input
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Motif justificatif obligatoire"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white sm:col-span-2"
+              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white sm:col-span-2"
             />
           </div>
           <button
             type="submit"
             disabled={busy}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#78716c] px-4 text-xs font-semibold text-white transition hover:bg-[#57534e] disabled:opacity-60"
           >
             Valider le mouvement
           </button>
         </form>
       )}
-
-      {/* Boutique filter */}
       <div className="flex flex-wrap gap-1.5">
         {(['all', ...BOUTIQUES] as const).map((b) => (
           <button
@@ -253,20 +239,18 @@ export default function StocksPanel({
             onClick={() => setFilterBoutique(b)}
             className={`h-8 rounded-lg border px-3 text-xs font-semibold transition ${
               filterBoutique === b
-                ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
-                : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
+                ? 'border-[#78716c] bg-[#78716c] text-white'
+                : 'border-[#e7e5e4] bg-white text-stone-600 hover:bg-stone-50'
             }`}
           >
             {b === 'all' ? 'Toutes les boutiques' : b}
           </button>
         ))}
       </div>
-
-      {/* Balances per SKU */}
-      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
-            <Boxes size={14} className="text-[#C89B2B]" />
+            <Boxes size={14} className="text-[#78716c]" />
             Soldes par référence
           </h3>
         </div>
@@ -312,7 +296,7 @@ export default function StocksPanel({
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-rose-700">
                       {fmtQty(b.qty_damaged)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#8F6518]">
+                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#44403c]">
                       <span>{fmtQty(b.available)}</span>
                       {Number(b.available) <= 0 && (
                         <span className="ml-1.5 inline-flex rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
@@ -327,9 +311,7 @@ export default function StocksPanel({
           </div>
         )}
       </section>
-
-      {/* Movement history */}
-      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="text-xs font-bold text-[#1C1917]">
             Historique justifié des mouvements ({movements.length})
