@@ -13,11 +13,13 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Package,
   RefreshCw,
   RotateCcw,
   Scale,
   Search,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
   TrendingUp,
   UserRoundCheck,
@@ -54,6 +56,8 @@ import {
 } from './dataService'
 import GestionLoginView from './GestionLoginView'
 import LotsFinancePanel, { type FinanceSubView } from './LotsFinancePanel'
+import ProductsAdminPanel from './ProductsAdminPanel'
+import RolesPanel from './RolesPanel'
 import StocksPanel from './StocksPanel'
 import TreasuryPanel from './TreasuryPanel'
 import type {
@@ -113,6 +117,8 @@ const ALL_NAV_ITEMS: Array<{
   { id: 'treasury', label: 'Trésorerie & Dépenses', icon: Wallet },
   { id: 'investments', label: 'Investissements & Clôture', icon: TrendingUp },
   { id: 'investors', label: 'Investisseurs', icon: UserRoundCheck },
+  { id: 'products', label: 'Produits', icon: Package },
+  { id: 'roles', label: 'Rôles & accès', icon: ShieldCheck },
   { id: 'logs', label: 'Audit', icon: History },
 ]
 
@@ -202,6 +208,10 @@ export default function GestionApp() {
           return permissions.view_investments || permissions.confirm_investments
         case 'investors':
           return permissions.view_investors
+        case 'products':
+          return permissions.manage_products
+        case 'roles':
+          return false
         default:
           return true
       }
@@ -1791,6 +1801,22 @@ export default function GestionApp() {
             sessionToken={session?.token ?? null}
             canManage={isSuperAdmin || permissions.confirm_investments || canAccessPayments}
             onRefresh={loadAll}
+            onNotify={showToast}
+          />
+        )}
+
+        {/* PRODUCTS & ADMIN SYNC */}
+        {activeTab === 'products' && (isSuperAdmin || permissions.manage_products) && (
+          <ProductsAdminPanel
+            sessionToken={session?.token ?? null}
+            onNotify={showToast}
+          />
+        )}
+
+        {/* ROLES & ACCESS (super_admin only, server-enforced) */}
+        {activeTab === 'roles' && isSuperAdmin && (
+          <RolesPanel
+            sessionToken={session?.token ?? null}
             onNotify={showToast}
           />
         )}

@@ -3,19 +3,21 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: [
-        'electromen.jpeg',
-        'apple-touch-icon.png',
-        'pwa-192x192.png',
-        'pwa-512x512.png',
-        'pwa-maskable-512x512.png',
-      ],
+    ...(command === 'build'
+      ? [
+          VitePWA({
+            registerType: 'autoUpdate',
+            includeAssets: [
+              'electromen.jpeg',
+              'apple-touch-icon.png',
+              'pwa-192x192.png',
+              'pwa-512x512.png',
+              'pwa-maskable-512x512.png',
+            ],
       manifest: {
         id: '/',
         lang: 'fr',
@@ -88,10 +90,12 @@ export default defineConfig({
           },
         ],
       },
-      devOptions: {
-        enabled: false,
-      },
-    }),
+            devOptions: {
+              enabled: false,
+            },
+          }),
+        ]
+      : []),
   ],
   resolve: {
     dedupe: ['react', 'react-dom'],
@@ -131,4 +135,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

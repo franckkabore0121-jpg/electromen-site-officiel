@@ -14,6 +14,7 @@ import {
   isValidUuid,
   normalizePermissions,
   readJsonBody,
+  resolveGestionActor,
   sanitizeManagerRow,
   sendJson,
   writeAuditLog,
@@ -29,28 +30,6 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   try {
-    // Single source of truth: ONLY the main administrator (mobile app with GESTION_ADMIN_API_KEY)
-    // can create, update, or delete manager accounts and roles.
-    const keyStatus = getAdminApiKeyStatus()
-    if (keyStatus !== 'configured') {
-      sendJson(res, 503, {
-        error:
-          keyStatus === 'missing'
-            ? 'Variable serveur GESTION_ADMIN_API_KEY manquante.'
-            : 'Variable serveur GESTION_ADMIN_API_KEY trop courte (16 caractères minimum).',
-      })
-      return
-    }
-
-    if (!isAdminApiKeyAuthorized(req)) {
-      const managerSession = getAuthenticatedSession(req)
-      sendJson(res, managerSession ? 403 : 401, {
-        error:
-          'Seul l’administrateur principal (depuis l’application mobile avec GESTION_ADMIN_API_KEY) peut créer, modifier ou attribuer les comptes et rôles des gestionnaires.',
-      })
-      return
-    }
-
     const supabase = getSupabaseAdmin()
     if (!supabase) {
       sendJson(res, 503, {
@@ -59,6 +38,53 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           'Variables serveur SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY non configurées.',
       })
       return
+    }
+
+    // Authorize either the external Admin App (GESTION_ADMIN_API_KEY) OR a live super_admin/admin session.
+    // Never allow gestion_test_mode or regular gestion managers to modify roles or accounts.
+    const adminKeyAuthorized = isAdminApiKeyAuthorized(req)
+    let actor = {
+      id: 'admin_api',
+      email: 'admin@electromen.bf',
+      role: 'super_admin',
+      source: 'admin_mobile' as 'admin_mobile' | 'gestion_web',
+    }
+
+    if (!adminKeyAuthorized) {
+      const session = getAuthenticatedSession(req)
+      if (!session) {
+        const keyStatus = getAdminApiKeyStatus()
+        sendJson(res, keyStatus === 'too_short' ? 503 : 401, {
+          error:
+            keyStatus === 'too_short'
+              ? 'Variable serveur GESTION_ADMIN_API_KEY trop courte (16 caractères minimum).'
+              : 'Authentification administrateur requise (session super_admin ou GESTION_ADMIN_API_KEY).',
+        })
+        return
+      }
+
+      const auth = await resolveGestionActor(req, undefined, supabase)
+      if (auth.authorized === false) {
+        sendJson(res, auth.status, { error: auth.error })
+        return
+      }
+      if (
+        auth.actor.sub === 'gestion_test_mode' ||
+        (auth.actor.role !== 'super_admin' && auth.actor.role !== 'admin')
+      ) {
+        sendJson(res, 403, {
+          error:
+            'Seul l’administrateur principal (super_admin ou GESTION_ADMIN_API_KEY) peut créer, modifier ou attribuer les comptes et rôles.',
+        })
+        return
+      }
+
+      actor = {
+        id: auth.actor.sub,
+        email: auth.actor.email,
+        role: auth.actor.role,
+        source: 'gestion_web',
+      }
     }
 
     if (req.method === 'GET') {
@@ -157,13 +183,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
       const sanitized = sanitizeManagerRow(data as unknown as Record<string, unknown>)
       await writeAuditLog(supabase, {
-        actor_id: 'admin_api',
-        actor_email: 'admin@electromen.bf',
-        actor_role: 'super_admin',
+        actor_id: actor.id,
+        actor_email: actor.email,
+        actor_role: actor.role,
         action: 'manager_created',
         entity_type: 'manager',
         entity_id: sanitized.id,
-        source: 'admin_mobile',
+        source: actor.source,
         summary: `Compte gestionnaire créé : ${sanitized.email} (rôle ${sanitized.role})`,
         reason,
         old_values: null,
@@ -246,13 +272,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
       const sanitized = sanitizeManagerRow(data as unknown as Record<string, unknown>)
       await writeAuditLog(supabase, {
-        actor_id: 'admin_api',
-        actor_email: 'admin@electromen.bf',
-        actor_role: 'super_admin',
+        actor_id: actor.id,
+        actor_email: actor.email,
+        actor_role: actor.role,
         action: 'manager_updated',
         entity_type: 'manager',
         entity_id: sanitized.id,
-        source: 'admin_mobile',
+        source: actor.source,
         summary: `Permissions/rôles mis à jour pour ${sanitized.email}`,
         reason,
         old_values: oldValues,
@@ -299,13 +325,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
 
       await writeAuditLog(supabase, {
-        actor_id: 'admin_api',
-        actor_email: 'admin@electromen.bf',
-        actor_role: 'super_admin',
+        actor_id: actor.id,
+        actor_email: actor.email,
+        actor_role: actor.role,
         action: 'manager_deleted',
         entity_type: 'manager',
         entity_id: id,
-        source: 'admin_mobile',
+        source: actor.source,
         summary: `Compte gestionnaire supprimé : ${data?.email ?? id}`,
         reason,
         old_values: existingRow

@@ -24,6 +24,8 @@ export type GestionTab =
   | 'treasury'
   | 'investments'
   | 'investors'
+  | 'products'
+  | 'roles'
   | 'logs'
 
 export type StockMovementType = 'in' | 'out' | 'reservation' | 'return' | 'damaged'
