@@ -2,6 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/gestion/:path*", "destination": "/api/gestion?__path=:path*" },
     { "source": "/gestion", "destination": "/index.html" },
     { "source": "/gestion/:path*", "destination": "/index.html" }
   ],
