@@ -221,6 +221,106 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     const body = await readJsonBody(req)
+    const action = typeof body.action === 'string' ? body.action.trim() : ''
+    if (action === 'sale') {
+      const boutiqueSale = parseBoutique(body.boutique)
+      const skuSale = typeof body.sku === 'string' ? body.sku.trim().slice(0, 80) : ''
+      const productSale = typeof body.produit === 'string' ? body.produit.trim().slice(0, 140) : ''
+      const qtySale = parsePosScaled(body.quantite)
+      const amountSale = parsePosScaled(body.montant_fcfa ?? body.montant)
+      const accountSale =
+        body.compte === 'mobile_money'
+          ? 'mobile_money'
+          : body.compte === 'banque'
+            ? 'bank'
+            : 'cash'
+      const referenceSale =
+        typeof body.reference === 'string' && body.reference.trim()
+          ? body.reference.trim().slice(0, 100)
+          : null
+      const reasonSale = typeof body.mode === 'string' ? body.mode : 'sale'
+      if (
+        !boutiqueSale ||
+        !skuSale ||
+        !productSale ||
+        !qtySale ||
+        !amountSale ||
+        !referenceSale ||
+        reasonSale.length < 3
+      ) {
+        sendJson(res, 400, {
+          error:
+            'Vente incomplète : boutique, SKU, produit, quantité > 0, montant > 0, compte et référence réquis.',
+        })
+        return
+      }
+
+      const inserted = await supabase
+        .from('gestion_stock_movements')
+        .insert({
+          boutique: boutiqueSale,
+          sku: skuSale,
+          product_name: productSale,
+          movement_type: 'out',
+          quantity: fmtScaled(qtySale),
+          reference: referenceSale,
+          reason: 'Vente externe ' + referenceSale,
+          created_by: auth.actor.email,
+        })
+        .select('*')
+        .single()
+
+      if (inserted.error) {
+        sendJson(res, isPgrst205Error(inserted.error) ? 503 : 502, {
+          error: isPgrst205Error(inserted.error)
+            ? 'Table gestion_stock_movements absente (PGRST205).'
+            : inserted.error.message,
+          code: inserted.error.code ?? null,
+        })
+        return
+      }
+
+      const treasury = await supabase
+        .from('gestion_treasury_entries')
+        .insert({
+          account: accountSale,
+          direction: 'inflow',
+          entry_category: 'sale_revenue',
+          is_internal_transfer: false,
+          boutique: boutiqueSale,
+          amount_fcfa: fmtScaled(amountSale),
+          label: 'Vente ' + productSale,
+          receipt_reference: referenceSale,
+          idempotency_key: 'sale_' + referenceSale,
+          reason: 'Vente externe ' + referenceSale,
+          created_by: auth.actor.email,
+        })
+        .select('*')
+        .single()
+
+      if (treasury.error) {
+        sendJson(res, 502, { error: 'Écriture trésorerie refusée : ' + treasury.error.message })
+        return
+      }
+
+      await writeAuditLog(supabase, {
+        actor_id: auth.actor.sub,
+        actor_email: auth.actor.email,
+        actor_role: auth.actor.role,
+        action: 'sale_revenue',
+        entity_type: 'sale',
+        entity_id: String((inserted.data as Record<string, unknown>).id ?? skuSale),
+        source: 'gestion_web',
+        summary: `Vente : ${productSale} [${skuSale}] × ${fmtScaled(qtySale)} (${boutiqueSale}) — ${fmtScaled(amountSale)} FCFA sur ${accountSale}`,
+        reason: 'Vente externe ' + referenceSale,
+        old_values: null,
+        new_values: { movement: inserted.data, treasury: treasury.data },
+      })
+
+      sendJson(res, 201, { ok: true, movement: inserted.data, treasury: treasury.data })
+      return
+    }
+
     const boutique = parseBoutique(body.boutique)
     const sku = typeof body.sku === 'string' ? body.sku.trim().slice(0, 80) : ''
     const productName = typeof body.product_name === 'string' ? body.product_name.trim().slice(0, 140) : ''

@@ -188,13 +188,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         return (data ?? []) as Array<Record<string, unknown>>
       }
 
-      const [rawOperations, rawLots, snapshots, payments, ledger] = await Promise.all([
+      const [rawOperations, rawLots, rawSnapshots, payments, ledger] = await Promise.all([
         loadTable('finance_operations'),
         loadTable('finance_lots'),
-        loadTable('finance_coefficient_snapshots'),
+        loadTable('finance_coefficient_snapshots', 'id'),
         loadTable('finance_payments'),
         loadTable('finance_ledger_entries'),
       ])
+      // Fallback : si la colonne created_at n'existe pas, on ordonne les snapshots par id.
+      const snapshots = rawSnapshots
 
       const operations: Array<Record<string, unknown>> = rawOperations.map((op) => ({
         ...op,
