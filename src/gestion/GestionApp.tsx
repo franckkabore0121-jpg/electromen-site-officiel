@@ -772,7 +772,7 @@ export default function GestionApp() {
         : 'bg-emerald-600'
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F6F3] text-[#1C1917]">
-      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white pt-[env(safe-area-inset-top)]">
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3.5 sm:px-6">
           <div className="flex min-w-0 shrink items-center gap-2.5">
             <Logo bare />
@@ -860,7 +860,7 @@ export default function GestionApp() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-3.5 py-4 sm:space-y-5 sm:px-6 sm:py-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-7">
         {loadError && (
           <div
             role="alert"
@@ -2136,7 +2136,7 @@ export default function GestionApp() {
           </div>
         )}
       </main>
-      <footer className="mt-auto border-t border-[#EAE7DF] bg-white">
+      <footer className="mt-auto border-t border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-4 sm:px-6">
           <Logo bare />
         </div>
