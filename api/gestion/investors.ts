@@ -62,7 +62,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     const auth = await resolveGestionActor(req, 'view_investors', supabase)
-    if (!auth.authorized) {
+    if (auth.authorized === false) {
       sendJson(res, auth.status, { error: auth.error })
       return
     }

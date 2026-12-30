@@ -99,7 +99,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     if (req.method === 'GET') {
       const auth = await resolveGestionActor(req, 'view_payments', supabase)
-      if (!auth.authorized) {
+      if (auth.authorized === false) {
         sendJson(res, auth.status, { error: auth.error })
         return
       }
@@ -194,7 +194,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     const auth = await resolveGestionActor(req, 'confirm_client_payments', supabase)
-    if (!auth.authorized) {
+    if (auth.authorized === false) {
       sendJson(res, auth.status, { error: auth.error })
       return
     }

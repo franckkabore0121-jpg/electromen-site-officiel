@@ -39,7 +39,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     const auth = await resolveGestionActor(req, undefined, siteSupabase)
-    if (!auth.authorized) {
+    if (auth.authorized === false) {
       sendJson(res, auth.status, { error: auth.error })
       return
     }

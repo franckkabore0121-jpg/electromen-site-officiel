@@ -67,7 +67,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     if (req.method === 'GET') {
       const auth = await resolveGestionActor(req, undefined, supabase)
-      if (!auth.authorized) {
+      if (auth.authorized === false) {
         sendJson(res, auth.status, { error: auth.error })
         return
       }
@@ -137,7 +137,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const category = categoryRaw as AllowedPaymentCategory
       const requiredPermission = CATEGORY_REQUIRED_PERMISSION[category]
       const auth = await resolveGestionActor(req, requiredPermission, supabase)
-      if (!auth.authorized) {
+      if (auth.authorized === false) {
         sendJson(res, auth.status, { error: auth.error })
         return
       }
@@ -232,7 +232,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     // Case B: Order status decision
     if (tableRaw === 'orders' || (orderCode && typeof body.status === 'string')) {
       const auth = await resolveGestionActor(req, 'manage_orders', supabase)
-      if (!auth.authorized) {
+      if (auth.authorized === false) {
         sendJson(res, auth.status, { error: auth.error })
         return
       }
@@ -284,7 +284,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Case C: Investment decision (default compatible with /api/gestion/investments/decision)
     const auth = await resolveGestionActor(req, 'confirm_investments', supabase)
-    if (!auth.authorized) {
+    if (auth.authorized === false) {
       sendJson(res, auth.status, { error: auth.error })
       return
     }

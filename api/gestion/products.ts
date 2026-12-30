@@ -34,7 +34,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     if (req.method === 'GET') {
       const auth = await resolveGestionActor(req, undefined, supabase)
-      if (!auth.authorized) {
+      if (auth.authorized === false) {
         sendJson(res, auth.status, { error: auth.error })
         return
       }
@@ -51,7 +51,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
     // Strictly block POST / PUT / PATCH / DELETE unless manage_products === true (default false) or super_admin.
     const auth = await resolveGestionActor(req, 'manage_products', supabase)
-    if (!auth.authorized) {
+    if (auth.authorized === false) {
       sendJson(res, auth.status, { error: auth.error })
       return
     }
