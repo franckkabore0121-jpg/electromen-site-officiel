@@ -777,7 +777,7 @@ export default function GestionApp() {
           <div className="flex min-w-0 shrink items-center gap-2.5">
             <Logo bare />
             <span className="hidden text-xs font-medium text-stone-400 sm:inline">·</span>
-            <span className="hidden text-xs font-semibold text-stone-600 sm:inline">Gestion</span>
+            <span className="hidden text-xs font-semibold text-stone-600 sm:inline">Gestion · ADMIN</span>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <span

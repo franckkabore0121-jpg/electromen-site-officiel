@@ -85,7 +85,7 @@ export default function StocksPanel({
       {overview?.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3 text-xs text-stone-700"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#F3D06B] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
@@ -97,7 +97,7 @@ export default function StocksPanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-[11px] font-semibold text-[#44403c] hover:border-[#78716c] hover:bg-[#fafaf9]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F3D06B] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -107,7 +107,7 @@ export default function StocksPanel({
       {missingTables.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3 text-xs text-stone-700"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#F3D06B] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div>
             <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
@@ -125,7 +125,7 @@ export default function StocksPanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-[11px] font-semibold text-[#44403c] hover:border-[#78716c] hover:bg-[#fafaf9]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F3D06B] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -139,14 +139,14 @@ export default function StocksPanel({
           { label: 'Réservations', value: fmtQty(totals?.total_reserved), tone: 'text-amber-700' },
           { label: 'Retours', value: fmtQty(totals?.total_returned), tone: 'text-stone-700' },
           { label: 'Pertes / Endom.', value: fmtQty(totals?.total_damaged), tone: 'text-rose-700' },
-          { label: 'Net disponible', value: fmtQty(totals?.net_available), tone: 'text-[#44403c]' },
+          { label: 'Net disponible', value: fmtQty(totals?.net_available), tone: 'text-[#8F6518]' },
           {
             label: 'Ruptures',
             value: String(rupturesCount),
             tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
           },
         ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#e7e5e4] bg-white p-4">
+          <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
             <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
             <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${kpi.tone}`}>
               {kpi.value}
@@ -157,17 +157,17 @@ export default function StocksPanel({
       {canManage && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="rounded-2xl border border-[#e7e5e4] bg-white p-5"
+          className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={15} className="text-[#78716c]" />
+            <Plus size={15} className="text-[#C89B2B]" />
             Enregistrer un mouvement de stock (historique justifié sans suppression)
           </h3>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <select
               value={boutique}
               onChange={(e) => setBoutique(e.target.value as FinanceBoutique)}
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#a8a29e]"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
             >
               {BOUTIQUES.map((b) => (
                 <option key={b} value={b}>
@@ -178,7 +178,7 @@ export default function StocksPanel({
             <select
               value={movementType}
               onChange={(e) => setMovementType(e.target.value as StockMovementType)}
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#a8a29e]"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
             >
               <option value="in">Entrée</option>
               <option value="out">Sortie</option>
@@ -191,14 +191,14 @@ export default function StocksPanel({
               value={sku}
               onChange={(e) => setSku(e.target.value)}
               placeholder="SKU / Référence"
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
             />
             <input
               required
               value={productName}
               onChange={(e) => setProductName(e.target.value)}
               placeholder="Nom du produit"
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
             />
             <input
               required
@@ -206,26 +206,26 @@ export default function StocksPanel({
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               placeholder="Quantité (> 0)"
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
             />
             <input
               value={reference}
               onChange={(e) => setReference(e.target.value)}
               placeholder="N° bon / commande (opt.)"
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
             />
             <input
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Motif justificatif obligatoire"
-              className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white sm:col-span-2"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white sm:col-span-2"
             />
           </div>
           <button
             type="submit"
             disabled={busy}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#78716c] px-4 text-xs font-semibold text-white transition hover:bg-[#57534e] disabled:opacity-60"
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
           >
             Valider le mouvement
           </button>
@@ -239,18 +239,18 @@ export default function StocksPanel({
             onClick={() => setFilterBoutique(b)}
             className={`h-8 rounded-lg border px-3 text-xs font-semibold transition ${
               filterBoutique === b
-                ? 'border-[#78716c] bg-[#78716c] text-white'
-                : 'border-[#e7e5e4] bg-white text-stone-600 hover:bg-stone-50'
+                ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
+                : 'border-[#F3D06B] bg-white text-stone-600 hover:bg-stone-50'
             }`}
           >
             {b === 'all' ? 'Toutes les boutiques' : b}
           </button>
         ))}
       </div>
-      <section className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
-            <Boxes size={14} className="text-[#78716c]" />
+            <Boxes size={14} className="text-[#C89B2B]" />
             Soldes par référence
           </h3>
         </div>
@@ -296,7 +296,7 @@ export default function StocksPanel({
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-rose-700">
                       {fmtQty(b.qty_damaged)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#44403c]">
+                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#8F6518]">
                       <span>{fmtQty(b.available)}</span>
                       {Number(b.available) <= 0 && (
                         <span className="ml-1.5 inline-flex rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
@@ -311,7 +311,7 @@ export default function StocksPanel({
           </div>
         )}
       </section>
-      <section className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="text-xs font-bold text-[#1C1917]">
             Historique justifié des mouvements ({movements.length})

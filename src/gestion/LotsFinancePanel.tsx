@@ -178,10 +178,10 @@ export default function LotsFinancePanel({
   }
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3.5 sm:px-5">
+      <section className="rounded-2xl border border-[#F3D06B] bg-white px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-stone-700">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[#1C1917]">
-            <Scale size={14} className="text-[#78716c]" />
+            <Scale size={14} className="text-[#C89B2B]" />
             Règles financières actives
           </span>
           <span>Investissement ≠ prêt</span>
@@ -198,7 +198,7 @@ export default function LotsFinancePanel({
       {overview?.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3 text-xs text-stone-700"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#F3D06B] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
@@ -210,7 +210,7 @@ export default function LotsFinancePanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-[11px] font-semibold text-[#44403c] hover:border-[#78716c] hover:bg-[#fafaf9]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F3D06B] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -220,7 +220,7 @@ export default function LotsFinancePanel({
       {missingTables.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#e7e5e4] bg-white px-4 py-3 text-xs text-stone-700"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#F3D06B] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div>
             <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
@@ -238,7 +238,7 @@ export default function LotsFinancePanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-[11px] font-semibold text-[#44403c] hover:border-[#78716c] hover:bg-[#fafaf9]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F3D06B] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -253,7 +253,7 @@ export default function LotsFinancePanel({
           {
             label: 'Part investisseurs (12–18 %)',
             value: fmtExactFcfa(summary?.total_investor_share_fcfa),
-            accent: 'text-[#44403c]',
+            accent: 'text-[#8F6518]',
           },
           { label: 'CA encaissé', value: fmtExactFcfa(summary?.total_cash_collected_fcfa) },
           { label: 'COGS', value: fmtExactFcfa(summary?.total_cogs_fcfa) },
@@ -269,7 +269,7 @@ export default function LotsFinancePanel({
                   : 'text-[#1C1917]',
           },
         ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#e7e5e4] bg-white p-4">
+          <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
             <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
             <p
               className={`mt-1.5 font-mono text-[15px] font-bold tabular-nums ${kpi.accent ?? 'text-[#1C1917]'}`}
@@ -295,8 +295,8 @@ export default function LotsFinancePanel({
             onClick={() => setSubView(item.id)}
             className={`relative h-9 rounded-lg px-3.5 text-xs font-semibold transition ${
               subView === item.id
-                ? 'border border-[#78716c] bg-[#fafaf9] text-[#44403c]'
-                : 'border border-[#e7e5e4] bg-white text-stone-600 hover:bg-stone-50 hover:text-[#1C1917]'
+                ? 'border border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
+                : 'border border-[#F3D06B] bg-white text-stone-600 hover:bg-stone-50 hover:text-[#1C1917]'
             }`}
           >
             {item.label}
@@ -307,16 +307,16 @@ export default function LotsFinancePanel({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#e7e5e4] bg-white px-3 text-xs font-semibold text-[#1C1917] transition hover:bg-stone-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs font-semibold text-[#1C1917] transition hover:bg-stone-50"
             >
-              <Download size={13} className="text-[#78716c]" />
+              <Download size={13} className="text-[#C89B2B]" />
               Rapport CSV
             </button>
           )}
           <button
             type="button"
             onClick={() => setSubView('lots')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#78716c] px-3.5 text-xs font-semibold text-white transition hover:bg-[#57534e]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
           >
             <Plus size={14} />
             Nouvel approvisionnement
@@ -348,10 +348,10 @@ export default function LotsFinancePanel({
                   },
                 )
               }}
-              className="rounded-2xl border border-[#e7e5e4] bg-white p-5"
+              className="rounded-2xl border border-[#F3D06B] bg-white p-5"
             >
               <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-                <Plus size={15} className="text-[#78716c]" />
+                <Plus size={15} className="text-[#C89B2B]" />
                 Ouvrir une opération (hors prêt)
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -360,19 +360,19 @@ export default function LotsFinancePanel({
                   value={opCode}
                   onChange={(e) => setOpCode(e.target.value)}
                   placeholder="Code (ex. OP-2026-01)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
                 />
                 <input
                   required
                   value={opTitle}
                   onChange={(e) => setOpTitle(e.target.value)}
                   placeholder="Intitulé de l’opération"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
                 />
                 <select
                   value={opBoutique}
                   onChange={(e) => setOpBoutique(e.target.value as FinanceBoutique)}
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
                 >
                   {BOUTIQUES.map((b) => (
                     <option key={b} value={b}>
@@ -386,7 +386,7 @@ export default function LotsFinancePanel({
                   value={opCapital}
                   onChange={(e) => setOpCapital(e.target.value)}
                   placeholder="Capital investi exact (NUMERIC)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
                 />
                 <input
                   required
@@ -394,25 +394,25 @@ export default function LotsFinancePanel({
                   value={opSharePct}
                   onChange={(e) => setOpSharePct(e.target.value)}
                   placeholder="Part investisseurs (12 à 18 %)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
                 />
                 <input
                   value={opReason}
                   onChange={(e) => setOpReason(e.target.value)}
                   placeholder="Motif / référence"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] focus:bg-white"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busy}
-                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#78716c] px-4 text-xs font-semibold text-white transition hover:bg-[#57534e] disabled:opacity-60"
+                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
               >
                 Créer l’opération
               </button>
             </form>
           )}
-          <div className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
             {operations.length === 0 ? (
               <p className="px-6 py-12 text-center text-xs text-stone-500">
                 Aucune opération financière enregistrée dans la base.
@@ -461,7 +461,7 @@ export default function LotsFinancePanel({
                           >
                             {fmtExactFcfa(op.net_result_fcfa)}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-[#44403c]">
+                          <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-[#8F6518]">
                             {fmtExactFcfa(op.investor_share_fcfa)}
                           </td>
                           <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
@@ -498,7 +498,7 @@ export default function LotsFinancePanel({
                     },
                   )
                 }}
-                className="space-y-3 rounded-2xl border border-[#e7e5e4] bg-white p-5"
+                className="space-y-3 rounded-2xl border border-[#F3D06B] bg-white p-5"
               >
                 <h4 className="text-xs font-bold text-[#1C1917]">
                   Mettre à jour CA / COGS / Dépenses (imputation auto des pertes)
@@ -506,7 +506,7 @@ export default function LotsFinancePanel({
                 <select
                   value={selectedOpId || operations[0]?.id || ''}
                   onChange={(e) => setSelectedOpId(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-9 w-full rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 >
                   {operations.map((op) => (
                     <option key={op.id} value={op.id}>
@@ -520,21 +520,21 @@ export default function LotsFinancePanel({
                     value={figCash}
                     onChange={(e) => setFigCash(e.target.value)}
                     placeholder="CA encaissé"
-                    className="h-9 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                    className="h-9 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#D4AF37]"
                   />
                   <input
                     inputMode="decimal"
                     value={figCogs}
                     onChange={(e) => setFigCogs(e.target.value)}
                     placeholder="COGS"
-                    className="h-9 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                    className="h-9 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#D4AF37]"
                   />
                   <input
                     inputMode="decimal"
                     value={figExpenses}
                     onChange={(e) => setFigExpenses(e.target.value)}
                     placeholder="Dépenses"
-                    className="h-9 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                    className="h-9 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#D4AF37]"
                   />
                 </div>
                 <input
@@ -542,12 +542,12 @@ export default function LotsFinancePanel({
                   value={figReason}
                   onChange={(e) => setFigReason(e.target.value)}
                   placeholder="Motif obligatoire (journalisé dans public.audit_logs)"
-                  className="h-9 w-full rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-9 w-full rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <button
                   type="submit"
                   disabled={busy}
-                  className="inline-flex h-9 items-center rounded-lg bg-[#78716c] px-3.5 text-xs font-semibold text-white hover:bg-[#57534e] disabled:opacity-60"
+                  className="inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
                 >
                   Enregistrer
                 </button>
@@ -570,7 +570,7 @@ export default function LotsFinancePanel({
                         () => setPolicyReason(''),
                       )
                     }}
-                    className="space-y-3 rounded-2xl border border-[#e7e5e4] bg-white p-5"
+                    className="space-y-3 rounded-2xl border border-[#F3D06B] bg-white p-5"
                   >
                     <h4 className="text-xs font-bold text-[#1C1917]">
                       Politique de partage (12–18 % standard ou dérogation auditée)
@@ -581,7 +581,7 @@ export default function LotsFinancePanel({
                         value={policyPct}
                         onChange={(e) => setPolicyPct(e.target.value)}
                         placeholder="Standard (12 à 18 %)"
-                        className="h-9 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                        className="h-9 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-2.5 font-mono text-xs outline-none focus:border-[#D4AF37]"
                       />
                       <label className="flex items-center gap-2 text-xs text-stone-700">
                         <input
@@ -599,7 +599,7 @@ export default function LotsFinancePanel({
                         value={overridePct}
                         onChange={(e) => setOverridePct(e.target.value)}
                         placeholder="Taux dérogatoire (%)"
-                        className="h-9 w-full rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                        className="h-9 w-full rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                       />
                     )}
                     <input
@@ -607,12 +607,12 @@ export default function LotsFinancePanel({
                       value={policyReason}
                       onChange={(e) => setPolicyReason(e.target.value)}
                       placeholder="Justification obligatoire pour toute dérogation"
-                      className="h-9 w-full rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                      className="h-9 w-full rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                     />
                     <button
                       type="submit"
                       disabled={busy}
-                      className="inline-flex h-9 items-center rounded-lg border border-[#a8a29e] bg-white px-3.5 text-xs font-semibold text-[#44403c] hover:bg-[#FCF9F0] disabled:opacity-60"
+                      className="inline-flex h-9 items-center rounded-lg border border-[#D4AF37] bg-white px-3.5 text-xs font-semibold text-[#8F6518] hover:bg-[#FCF9F0] disabled:opacity-60"
                     >
                       Appliquer la règle
                     </button>
@@ -635,7 +635,7 @@ export default function LotsFinancePanel({
                       },
                     )
                   }}
-                  className="space-y-3 rounded-2xl border border-[#e7e5e4] bg-white p-5"
+                  className="space-y-3 rounded-2xl border border-[#F3D06B] bg-white p-5"
                 >
                   <h4 className="text-xs font-bold text-[#1C1917]">Retrait anticipé manuel</h4>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -645,14 +645,14 @@ export default function LotsFinancePanel({
                       value={withdrawAmount}
                       onChange={(e) => setWithdrawAmount(e.target.value)}
                       placeholder="Montant exact (FCFA)"
-                      className="h-9 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                      className="h-9 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                     />
                     <input
                       required
                       value={withdrawReason}
                       onChange={(e) => setWithdrawReason(e.target.value)}
                       placeholder="Motif obligatoire"
-                      className="h-9 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                      className="h-9 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                     />
                   </div>
                   <button
@@ -687,7 +687,7 @@ export default function LotsFinancePanel({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h4 className="flex items-center gap-1.5 text-xs font-bold text-[#1C1917]">
-                          <CheckCircle2 size={14} className="text-[#78716c]" />
+                          <CheckCircle2 size={14} className="text-[#C89B2B]" />
                           Clôturer l’opération ({activeOp?.code ?? '—'})
                         </h4>
                         {alreadyClosed && (
@@ -706,12 +706,12 @@ export default function LotsFinancePanel({
                         value={closeReason}
                         onChange={(e) => setCloseReason(e.target.value)}
                         placeholder="Motif de clôture obligatoire (min. 5 caractères)"
-                        className="h-9 w-full rounded-xl border border-[#e7e5e4] bg-white px-3 text-xs outline-none focus:border-[#a8a29e] disabled:bg-stone-100"
+                        className="h-9 w-full rounded-xl border border-[#F3D06B] bg-white px-3 text-xs outline-none focus:border-[#D4AF37] disabled:bg-stone-100"
                       />
                       <button
                         type="submit"
                         disabled={busy || alreadyClosed || closeReason.trim().length < 5}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#78716c] px-3.5 text-xs font-semibold text-white hover:bg-[#57534e] disabled:opacity-50"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-50"
                       >
                         <Lock size={13} />
                         Clôturer l’opération
@@ -751,17 +751,17 @@ export default function LotsFinancePanel({
                   },
                 )
               }}
-              className="rounded-2xl border border-[#e7e5e4] bg-white p-5"
+              className="rounded-2xl border border-[#F3D06B] bg-white p-5"
             >
               <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-                <Layers size={15} className="text-[#78716c]" />
+                <Layers size={15} className="text-[#C89B2B]" />
                 + Nouvel approvisionnement / lot (NUMERIC exact sans arrondi prématuré)
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <select
                   value={lotOpId || operations[0]?.id || ''}
                   onChange={(e) => setLotOpId(e.target.value)}
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 >
                   {operations.map((op) => (
                     <option key={op.id} value={op.id}>
@@ -772,7 +772,7 @@ export default function LotsFinancePanel({
                 <select
                   value={lotBoutique}
                   onChange={(e) => setLotBoutique(e.target.value as FinanceBoutique)}
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 >
                   {BOUTIQUES.map((b) => (
                     <option key={b} value={b}>
@@ -785,7 +785,7 @@ export default function LotsFinancePanel({
                   value={lotLabel}
                   onChange={(e) => setLotLabel(e.target.value)}
                   placeholder="Désignation du lot"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e] sm:col-span-2"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] sm:col-span-2"
                 />
                 <input
                   required
@@ -793,7 +793,7 @@ export default function LotsFinancePanel({
                   value={lotQty}
                   onChange={(e) => setLotQty(e.target.value)}
                   placeholder="Quantité"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   required
@@ -801,28 +801,28 @@ export default function LotsFinancePanel({
                   value={lotUnitPurchase}
                   onChange={(e) => setLotUnitPurchase(e.target.value)}
                   placeholder="Prix achat unit. (FCFA)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   inputMode="decimal"
                   value={lotTransport}
                   onChange={(e) => setLotTransport(e.target.value)}
                   placeholder="Transport (FCFA)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   inputMode="decimal"
                   value={lotCustoms}
                   onChange={(e) => setLotCustoms(e.target.value)}
                   placeholder="Douane (FCFA)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   inputMode="decimal"
                   value={lotOtherFees}
                   onChange={(e) => setLotOtherFees(e.target.value)}
                   placeholder="Autres frais (FCFA)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   required
@@ -830,19 +830,19 @@ export default function LotsFinancePanel({
                   value={lotCoeff}
                   onChange={(e) => setLotCoeff(e.target.value)}
                   placeholder="Coefficient (ex. 1.25)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busy}
-                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#78716c] px-4 text-xs font-semibold text-white hover:bg-[#57534e] disabled:opacity-60"
+                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
               >
                 Enregistrer le lot
               </button>
             </form>
           )}
-          <div className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
             {lots.length === 0 ? (
               <p className="px-6 py-12 text-center text-xs text-stone-500">
                 Aucun lot enregistré.
@@ -877,7 +877,7 @@ export default function LotsFinancePanel({
                           {fmtExactFcfa(lot.unit_landed_cost_fcfa)}
                         </td>
                         <td className="px-4 py-3 text-right font-mono tabular-nums">
-                          <span className="font-semibold text-[#44403c]">
+                          <span className="font-semibold text-[#8F6518]">
                             ×{String(lot.pricing_coefficient)}
                           </span>
                           <br />
@@ -895,7 +895,7 @@ export default function LotsFinancePanel({
                                   setCoeffDrafts((p) => ({ ...p, [lot.id]: e.target.value }))
                                 }
                                 placeholder="ex. 1.32"
-                                className="h-8 w-20 rounded-lg border border-[#e7e5e4] px-2 font-mono text-[11px]"
+                                className="h-8 w-20 rounded-lg border border-[#F3D06B] px-2 font-mono text-[11px]"
                               />
                               <input
                                 value={coeffReasons[lot.id] ?? ''}
@@ -903,7 +903,7 @@ export default function LotsFinancePanel({
                                   setCoeffReasons((p) => ({ ...p, [lot.id]: e.target.value }))
                                 }
                                 placeholder="Motif"
-                                className="h-8 w-28 rounded-lg border border-[#e7e5e4] px-2 text-[11px]"
+                                className="h-8 w-28 rounded-lg border border-[#F3D06B] px-2 text-[11px]"
                               />
                               <button
                                 type="button"
@@ -923,7 +923,7 @@ export default function LotsFinancePanel({
                                     },
                                   )
                                 }
-                                className="h-8 rounded-lg bg-[#78716c] px-2.5 text-[11px] font-semibold text-white hover:bg-[#57534e] disabled:opacity-60"
+                                className="h-8 rounded-lg bg-[#C89B2B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
                               >
                                 Figer
                               </button>
@@ -937,9 +937,9 @@ export default function LotsFinancePanel({
               </div>
             )}
           </div>
-          <section className="rounded-2xl border border-[#e7e5e4] bg-white p-5">
+          <section className="rounded-2xl border border-[#F3D06B] bg-white p-5">
             <h4 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
-              <Calculator size={14} className="text-[#78716c]" />
+              <Calculator size={14} className="text-[#C89B2B]" />
               Historique immuable des coefficients
             </h4>
             {snapshots.length === 0 ? (
@@ -969,10 +969,10 @@ export default function LotsFinancePanel({
       )}
       {subView === 'pricing' && (
         <div className="space-y-4">
-          <div className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
             <div className="border-b border-[#F0EDE6] px-5 py-3.5">
               <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-                <Calculator size={15} className="text-[#78716c]" />
+                <Calculator size={15} className="text-[#C89B2B]" />
                 Prix &amp; Coefficients par lot / produit
               </h3>
               <p className="mt-0.5 text-[11px] text-stone-500">
@@ -1010,7 +1010,7 @@ export default function LotsFinancePanel({
                           <td className="px-4 py-3 text-right font-mono tabular-nums">
                             {fmtExactFcfa(lot.unit_landed_cost_fcfa)}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono font-semibold text-[#44403c]">
+                          <td className="px-4 py-3 text-right font-mono font-semibold text-[#8F6518]">
                             ×{String(lot.pricing_coefficient)}
                           </td>
                           <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">
@@ -1033,7 +1033,7 @@ export default function LotsFinancePanel({
                                     setCoeffDrafts((p) => ({ ...p, [lot.id]: e.target.value }))
                                   }
                                   placeholder="ex. 1.32"
-                                  className="h-8 w-20 rounded-lg border border-[#e7e5e4] px-2 font-mono text-[11px]"
+                                  className="h-8 w-20 rounded-lg border border-[#F3D06B] px-2 font-mono text-[11px]"
                                 />
                                 <input
                                   value={coeffReasons[lot.id] ?? ''}
@@ -1041,7 +1041,7 @@ export default function LotsFinancePanel({
                                     setCoeffReasons((p) => ({ ...p, [lot.id]: e.target.value }))
                                   }
                                   placeholder="Motif"
-                                  className="h-8 w-28 rounded-lg border border-[#e7e5e4] px-2 text-[11px]"
+                                  className="h-8 w-28 rounded-lg border border-[#F3D06B] px-2 text-[11px]"
                                 />
                                 <button
                                   type="button"
@@ -1061,7 +1061,7 @@ export default function LotsFinancePanel({
                                       },
                                     )
                                   }
-                                  className="h-8 rounded-lg bg-[#78716c] px-2.5 text-[11px] font-semibold text-white hover:bg-[#57534e] disabled:opacity-60"
+                                  className="h-8 rounded-lg bg-[#C89B2B] px-2.5 text-[11px] font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
                                 >
                                   Figer
                                 </button>
@@ -1076,9 +1076,9 @@ export default function LotsFinancePanel({
               </div>
             )}
           </div>
-          <section className="rounded-2xl border border-[#e7e5e4] bg-white p-5">
+          <section className="rounded-2xl border border-[#F3D06B] bg-white p-5">
             <h4 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
-              <Lock size={14} className="text-[#78716c]" />
+              <Lock size={14} className="text-[#C89B2B]" />
               Historique figé sur les anciennes ventes ({snapshots.length})
             </h4>
             {snapshots.length === 0 ? (
@@ -1130,7 +1130,7 @@ export default function LotsFinancePanel({
                   },
                 )
               }}
-              className="rounded-2xl border border-[#e7e5e4] bg-white p-5"
+              className="rounded-2xl border border-[#F3D06B] bg-white p-5"
             >
               <h3 className="text-sm font-bold text-[#1C1917]">
                 Validation manuelle idempotente
@@ -1139,7 +1139,7 @@ export default function LotsFinancePanel({
                 <select
                   value={payOpId || operations[0]?.id || ''}
                   onChange={(e) => setPayOpId(e.target.value)}
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 >
                   {operations.map((op) => (
                     <option key={op.id} value={op.id}>
@@ -1150,7 +1150,7 @@ export default function LotsFinancePanel({
                 <select
                   value={payType}
                   onChange={(e) => setPayType(e.target.value as typeof payType)}
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 >
                   <option value="capital_in">Apport capital</option>
                   <option value="dividend_payout">Versement dividende</option>
@@ -1164,39 +1164,39 @@ export default function LotsFinancePanel({
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
                   placeholder="Montant exact (FCFA)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   required
                   value={payKey}
                   onChange={(e) => setPayKey(e.target.value)}
                   placeholder="Clé d’idempotence unique (ex. PAY-2026-001)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   value={payInvestorId}
                   onChange={(e) => setPayInvestorId(e.target.value)}
                   placeholder="ID / e-mail investisseur (optionnel)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   required
                   value={payReason}
                   onChange={(e) => setPayReason(e.target.value)}
                   placeholder="Motif obligatoire"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busy}
-                className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#78716c] px-4 text-xs font-semibold text-white hover:bg-[#57534e] disabled:opacity-60"
+                className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
               >
                 Valider le paiement
               </button>
             </form>
           )}
-          <div className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
             {payments.length === 0 ? (
               <p className="px-6 py-12 text-center text-xs text-stone-500">
                 Aucun paiement financier enregistré.
@@ -1245,17 +1245,17 @@ export default function LotsFinancePanel({
                   },
                 )
               }}
-              className="rounded-2xl border border-[#e7e5e4] bg-white p-5"
+              className="rounded-2xl border border-[#F3D06B] bg-white p-5"
             >
               <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-                <Lock size={14} className="text-[#78716c]" />
+                <Lock size={14} className="text-[#C89B2B]" />
                 Écriture corrective compensatoire (aucune suppression autorisée)
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <select
                   value={corrOpId || operations[0]?.id || ''}
                   onChange={(e) => setCorrOpId(e.target.value)}
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 >
                   {operations.map((op) => (
                     <option key={op.id} value={op.id}>
@@ -1269,32 +1269,32 @@ export default function LotsFinancePanel({
                   value={corrAmount}
                   onChange={(e) => setCorrAmount(e.target.value)}
                   placeholder="Montant (+ ou -)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   value={corrRelatedId}
                   onChange={(e) => setCorrRelatedId(e.target.value)}
                   placeholder="UUID écriture corrigée (opt.)"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37]"
                 />
                 <input
                   required
                   value={corrReason}
                   onChange={(e) => setCorrReason(e.target.value)}
                   placeholder="Motif obligatoire"
-                  className="h-10 rounded-xl border border-[#e7e5e4] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#a8a29e]"
+                  className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busy}
-                className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#78716c] px-4 text-xs font-semibold text-white hover:bg-[#57534e] disabled:opacity-60"
+                className="mt-4 inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
               >
                 Ajouter la correction
               </button>
             </form>
           )}
-          <div className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
             <div className="border-b border-[#F0EDE6] px-5 py-3">
               <h4 className="text-xs font-bold text-[#1C1917]">
                 Remboursements enregistrés ({refundPayments.length})
@@ -1327,7 +1327,7 @@ export default function LotsFinancePanel({
               </ul>
             )}
           </div>
-          <div className="overflow-hidden rounded-2xl border border-[#e7e5e4] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
             <div className="border-b border-[#F0EDE6] px-5 py-3">
               <h4 className="text-xs font-bold text-[#1C1917]">
                 Écritures du grand livre immuable ({ledger.length}) — aucune suppression d’historique
