@@ -81,7 +81,6 @@ import type {
   TreasuryOverviewResponse,
 } from './types'
 import { useGestionPWA } from './useGestionPWA'
-
 const REALTIME_TABLES = [
   'orders',
   'products',
@@ -107,7 +106,6 @@ const REALTIME_TABLES = [
   'dividend_distributions',
   'dividends',
 ] as const
-
 const ALL_NAV_ITEMS: Array<{
   id: GestionTab
   label: string
@@ -125,14 +123,12 @@ const ALL_NAV_ITEMS: Array<{
   { id: 'roles', label: 'Rôles & accès', icon: ShieldCheck },
   { id: 'logs', label: 'Audit', icon: History },
 ]
-
 const PAYMENT_CATEGORY_LABELS: Record<PaymentCategory, string> = {
   client: 'Client',
   training: 'Formation',
   investor: 'Investisseur',
   dividend: 'Dividende',
 }
-
 export default function GestionApp() {
   const [session, setSession] = useState<GestionSession | null>(null)
   const [authRequired, setAuthRequired] = useState<boolean>(GESTION_AUTH_REQUIRED)
@@ -161,7 +157,6 @@ export default function GestionApp() {
   const [syncTick, setSyncTick] = useState(0)
   const realtimeTimerRef = useRef<number | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-
   const [dashDateFilter, setDashDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all')
   const [dashBoutiqueFilter, setDashBoutiqueFilter] = useState<
     'all' | 'Électronique' | 'Informatique' | 'Électrotechnique'
@@ -172,7 +167,6 @@ export default function GestionApp() {
     'all' | 'orders' | 'payments' | 'investments' | 'stocks' | 'treasury'
   >('all')
   const [dashStatusFilter, setDashStatusFilter] = useState<string>('all')
-
   const [invFilter, setInvFilter] = useState<'all' | 'pending' | 'confirmed' | 'rejected'>('all')
   const [invSearch, setInvSearch] = useState('')
   const [investorSearch, setInvestorSearch] = useState('')
@@ -185,7 +179,6 @@ export default function GestionApp() {
   const [showIOSGuide, setShowIOSGuide] = useState(false)
   const [isDashFiltersOpen, setIsDashFiltersOpen] = useState(false)
   const [showSchemaDiagnostic, setShowSchemaDiagnostic] = useState(false)
-
   const pwa = useGestionPWA()
   const activeRole = session?.user.role ?? 'gestion'
   const isSuperAdmin = activeRole === 'super_admin' || activeRole === 'admin'
@@ -194,7 +187,6 @@ export default function GestionApp() {
     [session],
   )
   const actorEmail = session?.user.email ?? 'gestion-test@electromen'
-
   const canAccessPayments =
     isSuperAdmin ||
     permissions.view_payments ||
@@ -202,7 +194,6 @@ export default function GestionApp() {
     permissions.confirm_training_payments ||
     permissions.confirm_investor_payments ||
     permissions.manage_dividends
-
   const navItems = useMemo(() => {
     return ALL_NAV_ITEMS.filter((item) => {
       if (isSuperAdmin) return true
@@ -230,20 +221,17 @@ export default function GestionApp() {
       }
     })
   }, [canAccessPayments, isSuperAdmin, permissions])
-
   useEffect(() => {
     if (!navItems.some((item) => item.id === activeTab)) {
       setActiveTab('dashboard')
     }
   }, [activeTab, navItems])
-
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text })
     window.setTimeout(() => {
       setToast((current) => (current?.text === text ? null : current))
     }, 3600)
   }, [])
-
   const loadAll = useCallback(async (withFeedback = false) => {
     setIsLoading(true)
     setLoadError(null)
@@ -272,7 +260,6 @@ export default function GestionApp() {
         fetchTreasuryOverview(token),
         fetchMonitoredTableDiagnostics(),
       ])
-
       if (profileRes) {
         if (profileRes.ok) {
           setSession((prev) => (prev ? { ...prev, user: profileRes.user } : null))
@@ -281,7 +268,6 @@ export default function GestionApp() {
           return
         }
       }
-
       setInvestments(invRes.items)
       setInvestors(investorsRes.investors)
       setOrders(ordRes)
@@ -292,7 +278,6 @@ export default function GestionApp() {
       setFinanceOverview(finRes)
       setStocksOverview(stocksRes)
       setTreasuryOverview(treasuryRes)
-
       const merged = new Map<string, MissingTableDiagnostic>()
       for (const item of [
         ...optionalMissing,
@@ -307,7 +292,6 @@ export default function GestionApp() {
       const mergedList = Array.from(merged.values())
       setMissingTables(mergedList)
       setRealtimeState('synced')
-
       if (withFeedback) {
         showToast(
           'success',
@@ -330,7 +314,6 @@ export default function GestionApp() {
       setIsLoading(false)
     }
   }, [session?.token, showToast])
-
   // Honor GESTION_AUTH_REQUIRED configured on the server without exposing secrets client-side.
   useEffect(() => {
     let active = true
@@ -345,13 +328,11 @@ export default function GestionApp() {
       active = false
     }
   }, [])
-
   useEffect(() => {
     if (!authChecked) return
     if (authRequired && !session) return
     void loadAll()
   }, [authChecked, authRequired, loadAll, session])
-
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true)
@@ -375,13 +356,11 @@ export default function GestionApp() {
       document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [loadAll])
-
   // Real-time synchronization via Supabase Realtime (no manual Actualiser button)
   useEffect(() => {
     if (!supabase || !authChecked || (authRequired && !session)) return
     const client = supabase
     let channel = client.channel('gestion-direct-realtime')
-
     for (const table of REALTIME_TABLES) {
       channel = channel.on(
         'postgres_changes',
@@ -398,7 +377,6 @@ export default function GestionApp() {
         },
       )
     }
-
     channel.subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         setRealtimeState('synced')
@@ -406,7 +384,6 @@ export default function GestionApp() {
         setRealtimeState('reconnecting')
       }
     })
-
     return () => {
       if (realtimeTimerRef.current !== null) {
         window.clearTimeout(realtimeTimerRef.current)
@@ -415,12 +392,10 @@ export default function GestionApp() {
       void client.removeChannel(channel).catch(() => undefined)
     }
   }, [authChecked, authRequired, loadAll, session])
-
   const payments = useMemo(
     () => buildPaymentsFeed(investments, orders, extraPayments),
     [extraPayments, investments, orders],
   )
-
   const dashCutoffMs = useMemo(() => {
     if (dashDateFilter === 'all') return null
     const now = new Date()
@@ -430,7 +405,6 @@ export default function GestionApp() {
     const days = dashDateFilter === '7d' ? 7 : 30
     return Date.now() - days * 24 * 60 * 60 * 1000
   }, [dashDateFilter])
-
   const matchesDashDate = useCallback(
     (iso: string | null | undefined) => {
       if (dashCutoffMs === null) return true
@@ -440,7 +414,6 @@ export default function GestionApp() {
     },
     [dashCutoffMs],
   )
-
   const matchesDashStatus = useCallback(
     (rawStatus: string) => {
       if (dashStatusFilter === 'all') return true
@@ -450,9 +423,7 @@ export default function GestionApp() {
     },
     [dashStatusFilter],
   )
-
   const dashProductQ = dashProductFilter.trim().toLocaleLowerCase('fr')
-
   const dashOperations = useMemo(() => {
     const ops = financeOverview?.operations ?? []
     return ops.filter((op) => {
@@ -465,7 +436,6 @@ export default function GestionApp() {
       return matchesDashDate(op.created_at)
     })
   }, [dashBoutiqueFilter, dashOperationFilter, dashProductQ, dashStatusFilter, financeOverview?.operations, matchesDashDate, matchesDashStatus])
-
   const dashOrders = useMemo(
     () =>
       orders.filter((o) => {
@@ -482,7 +452,6 @@ export default function GestionApp() {
       }),
     [dashProductQ, dashTypeFilter, matchesDashDate, matchesDashStatus, orders],
   )
-
   const dashInvestments = useMemo(
     () =>
       investments.filter((i) => {
@@ -497,7 +466,6 @@ export default function GestionApp() {
       }),
     [dashProductQ, dashTypeFilter, investments, matchesDashDate, matchesDashStatus],
   )
-
   const dashPayments = useMemo(
     () =>
       payments.filter((p) => {
@@ -512,7 +480,6 @@ export default function GestionApp() {
       }),
     [dashProductQ, dashTypeFilter, matchesDashDate, matchesDashStatus, payments],
   )
-
   const dashLots = useMemo(
     () =>
       (financeOverview?.lots ?? []).filter((lot) => {
@@ -528,7 +495,6 @@ export default function GestionApp() {
       }),
     [dashBoutiqueFilter, dashOperationFilter, dashProductQ, financeOverview?.lots, matchesDashDate],
   )
-
   const dashStocksMovements = useMemo(
     () =>
       (stocksOverview?.movements ?? []).filter((m) => {
@@ -544,7 +510,6 @@ export default function GestionApp() {
       }),
     [dashBoutiqueFilter, dashProductQ, dashTypeFilter, matchesDashDate, stocksOverview?.movements],
   )
-
   const dashTreasuryEntries = useMemo(
     () =>
       (treasuryOverview?.entries ?? []).filter((e) => {
@@ -561,7 +526,6 @@ export default function GestionApp() {
       }),
     [dashBoutiqueFilter, dashOperationFilter, dashProductQ, dashTypeFilter, matchesDashDate, treasuryOverview?.entries],
   )
-
   const kpis = useMemo(() => {
     const pendingInv = investments.filter((i) => getStatusMeta(i.status).group === 'pending')
     const confirmedInv = investments.filter((i) => getStatusMeta(i.status).group === 'confirmed')
@@ -572,7 +536,6 @@ export default function GestionApp() {
         return g === 'confirmed' || g === 'completed'
       })
       .reduce((sum, p) => sum + p.amountFcfa, 0)
-
     const dashPendingInv = dashInvestments.filter((i) => getStatusMeta(i.status).group === 'pending')
     const dashConfirmedInv = dashInvestments.filter((i) => getStatusMeta(i.status).group === 'confirmed')
     const dashPaymentsTotal = dashPayments
@@ -581,7 +544,6 @@ export default function GestionApp() {
         return g === 'confirmed' || g === 'completed'
       })
       .reduce((sum, p) => sum + p.amountFcfa, 0)
-
     return {
       pendingInvestmentsCount: pendingInv.length,
       pendingInvestmentsAmount: pendingInv.reduce((sum, i) => sum + i.amountFcfa, 0),
@@ -602,7 +564,6 @@ export default function GestionApp() {
       dashPaymentsTotal,
     }
   }, [dashInvestments, dashOrders, dashPayments, investments, investors.length, orders, payments])
-
   const filteredInvestments = useMemo(() => {
     const q = invSearch.trim().toLocaleLowerCase('fr')
     return investments.filter((item) => {
@@ -613,7 +574,6 @@ export default function GestionApp() {
         .includes(q)
     })
   }, [invFilter, invSearch, investments])
-
   const filteredInvestors = useMemo(() => {
     const q = investorSearch.trim().toLocaleLowerCase('fr')
     if (!q) return investors
@@ -623,7 +583,6 @@ export default function GestionApp() {
         .includes(q),
     )
   }, [investorSearch, investors])
-
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLocaleLowerCase('fr')
     if (!q) return orders
@@ -633,7 +592,6 @@ export default function GestionApp() {
         .includes(q),
     )
   }, [orderSearch, orders])
-
   const filteredPayments = useMemo(() => {
     const q = paymentSearch.trim().toLocaleLowerCase('fr')
     return payments.filter((payment) => {
@@ -646,12 +604,10 @@ export default function GestionApp() {
         .includes(q)
     })
   }, [paymentCategoryFilter, paymentSearch, payments])
-
   const filteredLogs = useMemo(() => {
     if (logFilter === 'all') return logs
     return logs.filter((log) => log.entity_type === logFilter)
   }, [logFilter, logs])
-
   const canActOnPaymentCategory = (category: PaymentCategory): boolean => {
     if (isSuperAdmin) return true
     if (category === 'training') return permissions.confirm_training_payments
@@ -659,7 +615,6 @@ export default function GestionApp() {
     if (category === 'investor') return permissions.confirm_investor_payments
     return permissions.manage_dividends
   }
-
   const handleDecision = async (
     record: GestionInvestmentRecord,
     decision: 'confirmed' | 'rejected',
@@ -688,7 +643,6 @@ export default function GestionApp() {
     setDecisionNotes((prev) => ({ ...prev, [key]: '' }))
     await loadAll()
   }
-
   const handlePaymentAction = async (
     payment: GestionPaymentRecord,
     action: PaymentActionType,
@@ -714,7 +668,6 @@ export default function GestionApp() {
     showToast('success', labels[action])
     await loadAll()
   }
-
   const handleOrderStatus = async (
     order: GestionOrderRecord,
     status:
@@ -741,14 +694,12 @@ export default function GestionApp() {
     showToast('success', `Statut commande ${order.order_code} mis à jour.`)
     await loadAll()
   }
-
   const handleInstallClick = async () => {
     const outcome = await pwa.triggerInstall()
     if (outcome === 'ios') {
       setShowIOSGuide(true)
     }
   }
-
   if (!authChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5]">
@@ -759,11 +710,9 @@ export default function GestionApp() {
       </div>
     )
   }
-
   if (authRequired && !session) {
     return <GestionLoginView onAuthenticated={setSession} />
   }
-
   const activeDashFilterCount =
     (dashDateFilter !== 'all' ? 1 : 0) +
     (dashBoutiqueFilter !== 'all' ? 1 : 0) +
@@ -771,7 +720,6 @@ export default function GestionApp() {
     (dashProductFilter.trim().length > 0 ? 1 : 0) +
     (dashTypeFilter !== 'all' ? 1 : 0) +
     (dashStatusFilter !== 'all' ? 1 : 0)
-
   const resetDashFilters = () => {
     setDashDateFilter('all')
     setDashBoutiqueFilter('all')
@@ -781,7 +729,6 @@ export default function GestionApp() {
     setDashStatusFilter('all')
     showToast('success', 'Filtres réinitialisés.')
   }
-
   const copyDiagnosticReport = async () => {
     const report = missingTables
       .map((m) => `- ${m.table} (${m.code}) : ${m.message}`)
@@ -795,7 +742,6 @@ export default function GestionApp() {
       showToast('error', 'Impossible de copier le rapport.')
     }
   }
-
   const navigateTab = (tab: GestionTab, subView?: FinanceSubView) => {
     if (subView) setFinanceSubView(subView)
     setActiveTab(tab)
@@ -803,13 +749,11 @@ export default function GestionApp() {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
-
   const stockRupturesCount = (stocksOverview?.balances ?? []).filter(
     (b) => Number(b.available) <= 0,
   ).length
   const treasuryLiquidity = Number(treasuryOverview?.balances.total_liquidity ?? 0)
   const netStockAvailable = stocksOverview?.totals.net_available ?? '0'
-
   const syncLabel = !isOnline
     ? 'Hors ligne'
     : isLoading
@@ -819,7 +763,6 @@ export default function GestionApp() {
         : realtimeState === 'connecting'
           ? 'Connexion…'
           : 'Synchronisé'
-
   const syncDotClass = !isOnline
     ? 'bg-rose-600'
     : isLoading || realtimeState === 'connecting'
@@ -827,10 +770,8 @@ export default function GestionApp() {
       : realtimeState === 'reconnecting'
         ? 'bg-amber-600'
         : 'bg-emerald-600'
-
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F6F3] text-[#1C1917]">
-      {/* Clean pure-white single-row header (no solid orange/gold band, no manual Actualiser button) */}
       <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3.5 sm:px-6">
           <div className="flex min-w-0 shrink items-center gap-2.5">
@@ -838,9 +779,7 @@ export default function GestionApp() {
             <span className="hidden text-xs font-medium text-stone-400 sm:inline">·</span>
             <span className="hidden text-xs font-semibold text-stone-600 sm:inline">Gestion</span>
           </div>
-
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {/* Discreet Supabase Realtime status indicator */}
             <span
               className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-stone-600"
               aria-live="polite"
@@ -848,7 +787,6 @@ export default function GestionApp() {
               <span className={`size-1.5 shrink-0 rounded-full ${syncDotClass}`} />
               <span>{syncLabel}</span>
             </span>
-
             {!pwa.isInstalled && (
               <button
                 type="button"
@@ -860,7 +798,6 @@ export default function GestionApp() {
                 <span>Installer</span>
               </button>
             )}
-
             {authRequired && (
               <button
                 type="button"
@@ -878,8 +815,6 @@ export default function GestionApp() {
             )}
           </div>
         </div>
-
-        {/* Compact, fluid horizontal-scroll tab bar (never truncates labels) */}
         <div className="border-t border-[#F2EFE8] bg-white">
           <nav
             aria-label="Navigation Espace de Gestion"
@@ -925,7 +860,6 @@ export default function GestionApp() {
           </nav>
         </div>
       </header>
-
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-3.5 py-4 sm:space-y-5 sm:px-6 sm:py-6">
         {loadError && (
           <div
@@ -950,7 +884,6 @@ export default function GestionApp() {
             </button>
           </div>
         )}
-
         {pwa.installFeedback && (
           <div className="flex items-start justify-between gap-3 rounded-xl border border-[#EAE7DF] bg-white px-3.5 py-2.5 text-xs text-stone-700">
             <span>{pwa.installFeedback}</span>
@@ -964,7 +897,6 @@ export default function GestionApp() {
             </button>
           </div>
         )}
-
         {toast && (
           <div
             role="status"
@@ -986,8 +918,6 @@ export default function GestionApp() {
             </button>
           </div>
         )}
-
-        {/* Discreet structured PGRST205 alert with expandable diagnostic drawer */}
         {missingTables.length > 0 &&
           activeTab !== 'finance' &&
           activeTab !== 'stocks' &&
@@ -1027,7 +957,6 @@ export default function GestionApp() {
                   </button>
                 </div>
               </div>
-
               {showSchemaDiagnostic && (
                 <div className="border-t border-[#F0EDE6] bg-[#FCFCFB] px-3.5 py-3 text-xs">
                   <ul className="space-y-1.5">
@@ -1066,11 +995,8 @@ export default function GestionApp() {
               )}
             </div>
           )}
-
-        {/* DASHBOARD — KPI 2x2 FIRST, collapsible Filters accordion, compact SaaS module grid */}
         {activeTab === 'dashboard' && (
           <div className="space-y-4 sm:space-y-5">
-            {/* Primary 2x2 KPIs FIRST */}
             <section aria-label="Indicateurs clés" className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
               <button
                 type="button"
@@ -1097,7 +1023,6 @@ export default function GestionApp() {
                   {formatFcfa(kpis.dashPendingInvAmount)}
                 </p>
               </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -1123,7 +1048,6 @@ export default function GestionApp() {
                   {formatFcfa(kpis.dashConfirmedInvAmount)}
                 </p>
               </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -1148,7 +1072,6 @@ export default function GestionApp() {
                   Caisse · MM · Banque
                 </p>
               </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -1174,8 +1097,6 @@ export default function GestionApp() {
                 </p>
               </button>
             </section>
-
-            {/* Centralized control bar: quick search + collapsible Filters toggle */}
             <section
               aria-label="Barre de recherche et filtres du tableau de bord"
               className="rounded-2xl border border-[#EAE7DF] bg-white"
@@ -1195,7 +1116,6 @@ export default function GestionApp() {
                     className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-8 pr-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white"
                   />
                 </label>
-
                 <button
                   type="button"
                   onClick={() => setIsDashFiltersOpen((prev) => !prev)}
@@ -1218,11 +1138,9 @@ export default function GestionApp() {
                     className={`transition-transform ${isDashFiltersOpen ? 'rotate-180' : ''}`}
                   />
                 </button>
-
                 <span className="hidden font-mono text-[11px] tabular-nums text-stone-500 md:inline">
                   {kpis.dashOrdersCount} cmd · {kpis.dashPaymentsCount} flux
                 </span>
-
                 {activeDashFilterCount > 0 && (
                   <button
                     type="button"
@@ -1233,7 +1151,6 @@ export default function GestionApp() {
                   </button>
                 )}
               </div>
-
               {isDashFiltersOpen && (
                 <div className="border-t border-[#F0EDE6] px-3.5 py-3.5 sm:px-4">
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1248,7 +1165,6 @@ export default function GestionApp() {
                       <option value="7d">7 derniers jours</option>
                       <option value="30d">30 derniers jours</option>
                     </select>
-
                     <select
                       aria-label="Filtrer par boutique"
                       value={dashBoutiqueFilter}
@@ -1260,7 +1176,6 @@ export default function GestionApp() {
                       <option value="Informatique">Informatique</option>
                       <option value="Électrotechnique">Électrotechnique</option>
                     </select>
-
                     <select
                       aria-label="Filtrer par opération"
                       value={dashOperationFilter}
@@ -1274,7 +1189,6 @@ export default function GestionApp() {
                         </option>
                       ))}
                     </select>
-
                     <select
                       aria-label="Filtrer par type"
                       value={dashTypeFilter}
@@ -1288,7 +1202,6 @@ export default function GestionApp() {
                       <option value="stocks">Stocks</option>
                       <option value="treasury">Trésorerie</option>
                     </select>
-
                     <select
                       aria-label="Filtrer par statut"
                       value={dashStatusFilter}
@@ -1329,8 +1242,6 @@ export default function GestionApp() {
                 </div>
               )}
             </section>
-
-            {/* Compact 2-column mobile / 4-column desktop module control grid */}
             <section aria-label="Accès direct aux modules de gestion">
               <h2 className="mb-2.5 text-xs font-bold text-stone-500">
                 Modules de contrôle
@@ -1436,7 +1347,6 @@ export default function GestionApp() {
                   })}
               </div>
             </section>
-
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)]">
                 <div className="mb-3 flex items-center justify-between">
@@ -1486,7 +1396,6 @@ export default function GestionApp() {
                   </div>
                 )}
               </section>
-
               <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
@@ -1520,8 +1429,6 @@ export default function GestionApp() {
             </div>
           </div>
         )}
-
-        {/* ORDERS */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1550,7 +1457,6 @@ export default function GestionApp() {
                 />
               </label>
             </div>
-
             {filteredOrders.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-14 text-center text-xs text-stone-500">
                 Aucune commande trouvée.
@@ -1585,7 +1491,6 @@ export default function GestionApp() {
                             {formatDateTime(order.created_at)}
                           </p>
                         </div>
-
                         <div className="flex flex-col items-end gap-2">
                           <p className="font-mono text-base font-bold tabular-nums text-[#1C1917]">
                             {formatFcfa(order.total_fcfa)}
@@ -1621,7 +1526,6 @@ export default function GestionApp() {
                           )}
                         </div>
                       </div>
-
                       {order.items.length > 0 && (
                         <div className="mt-3 rounded-xl border border-[#F0EDE6] bg-[#FCFCFB] px-3 py-2">
                           <ul className="space-y-1 text-xs text-stone-600">
@@ -1648,8 +1552,6 @@ export default function GestionApp() {
             )}
           </div>
         )}
-
-        {/* PAYMENTS (clients, formations, investisseurs, dividendes) */}
         {activeTab === 'payments' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1686,7 +1588,6 @@ export default function GestionApp() {
                 </p>
               </div>
             </div>
-
             <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center">
               <label className="relative flex-1">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -1698,7 +1599,6 @@ export default function GestionApp() {
                   className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-9 pr-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
                 />
               </label>
-
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
@@ -1724,7 +1624,6 @@ export default function GestionApp() {
                 ))}
               </div>
             </div>
-
             <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
               {filteredPayments.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
@@ -1827,8 +1726,6 @@ export default function GestionApp() {
             </div>
           </div>
         )}
-
-        {/* INVESTMENTS & CLOSE */}
         {activeTab === 'investments' && (
           <div className="space-y-4">
             <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3.5 text-xs text-stone-700">
@@ -1891,7 +1788,6 @@ export default function GestionApp() {
                 ))}
               </div>
             </div>
-
             {filteredInvestments.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-14 text-center text-xs text-stone-500">
                 Aucun investissement trouvé pour ce filtre.
@@ -1930,7 +1826,6 @@ export default function GestionApp() {
                               .join(' · ') || formatDateTime(record.createdAt)}
                           </p>
                         </div>
-
                         <div className="text-right">
                           <p className="font-mono text-base font-bold tabular-nums text-[#1C1917]">
                             {formatFcfa(record.amountFcfa)}
@@ -1942,7 +1837,6 @@ export default function GestionApp() {
                           )}
                         </div>
                       </div>
-
                       {(record.message || record.proofUrl || record.confirmedBy) && (
                         <div className="mt-3 space-y-2 rounded-xl border border-[#F0EDE6] bg-[#FCFCFB] p-3 text-xs text-stone-700">
                           {record.message && <p>{record.message}</p>}
@@ -1965,7 +1859,6 @@ export default function GestionApp() {
                           )}
                         </div>
                       )}
-
                       {canConfirm && (
                         <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-center">
                           <input
@@ -2009,8 +1902,6 @@ export default function GestionApp() {
             )}
           </div>
         )}
-
-        {/* LOTS & FINANCE (exclusively in /gestion — NEVER in Admin) */}
         {activeTab === 'finance' && (
           <LotsFinancePanel
             overview={financeOverview}
@@ -2023,8 +1914,6 @@ export default function GestionApp() {
             onNotify={showToast}
           />
         )}
-
-        {/* STOCKS */}
         {activeTab === 'stocks' && (
           <StocksPanel
             overview={stocksOverview}
@@ -2034,8 +1923,6 @@ export default function GestionApp() {
             onNotify={showToast}
           />
         )}
-
-        {/* TREASURY & EXPENSES */}
         {activeTab === 'treasury' && (
           <TreasuryPanel
             overview={treasuryOverview}
@@ -2046,8 +1933,6 @@ export default function GestionApp() {
             onNotify={showToast}
           />
         )}
-
-        {/* PRODUCTS & ADMIN SYNC */}
         {activeTab === 'products' && (isSuperAdmin || permissions.manage_products) && (
           <ProductsAdminPanel
             sessionToken={session?.token ?? null}
@@ -2055,8 +1940,6 @@ export default function GestionApp() {
             onNotify={showToast}
           />
         )}
-
-        {/* ROLES & ACCESS (parity card view; write actions strictly super_admin/admin server-enforced) */}
         {activeTab === 'roles' && (
           <RolesPanel
             sessionToken={session?.token ?? null}
@@ -2066,8 +1949,6 @@ export default function GestionApp() {
             onNotify={showToast}
           />
         )}
-
-        {/* INVESTORS DIRECTORY */}
         {activeTab === 'investors' && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
@@ -2082,7 +1963,6 @@ export default function GestionApp() {
                 />
               </label>
             </div>
-
             <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_6px_22px_-18px_rgba(28,25,23,0.12)]">
               {filteredInvestors.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
@@ -2143,8 +2023,6 @@ export default function GestionApp() {
             </div>
           </div>
         )}
-
-        {/* DEDICATED GESTION & FINANCEMENT AUDIT JOURNAL (public.audit_logs — excludes global auth/account audits) */}
         {activeTab === 'logs' && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
@@ -2163,7 +2041,6 @@ export default function GestionApp() {
                   public.audit_logs · {auditSourceDb}
                 </span>
               </div>
-
               <div className="em-no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {[
                   { id: 'all', label: 'Tout' },
@@ -2193,7 +2070,6 @@ export default function GestionApp() {
                 ))}
               </div>
             </div>
-
             {auditPolicyError && (
               <div
                 role="alert"
@@ -2214,7 +2090,6 @@ export default function GestionApp() {
                 </button>
               </div>
             )}
-
             <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
               {filteredLogs.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
@@ -2261,15 +2136,11 @@ export default function GestionApp() {
           </div>
         )}
       </main>
-
-      {/* Pure White Footer: bare ELECTRO-MEN logo & name only */}
       <footer className="mt-auto border-t border-[#EAE7DF] bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-4 sm:px-6">
           <Logo bare />
         </div>
       </footer>
-
-      {/* iOS Safari install sheet */}
       {showIOSGuide && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 p-4 backdrop-blur-xs"
@@ -2298,4 +2169,4 @@ export default function GestionApp() {
       )}
     </div>
   )
-}
+}
