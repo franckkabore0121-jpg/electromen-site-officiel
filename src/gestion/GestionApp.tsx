@@ -2135,13 +2135,7 @@ export default function GestionApp() {
             </div>
           </div>
         )}
-      </main>
-      <footer className="mt-auto border-t border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-center px-4 py-4 sm:px-6">
-          <Logo bare />
-        </div>
-      </footer>
-      {showIOSGuide && (
+      </main>{showIOSGuide && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 p-4 backdrop-blur-xs"
           onMouseDown={(event) => {
