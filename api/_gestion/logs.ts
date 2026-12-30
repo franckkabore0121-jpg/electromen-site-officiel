@@ -9,6 +9,25 @@ import {
   sendJson,
 } from './_shared.js'
 
+const GESTION_FINANCE_AUDIT_ENTITIES = [
+  'finance_operation',
+  'finance_lot',
+  'finance_coefficient_snapshot',
+  'finance_payment',
+  'finance_ledger',
+  'finance_ledger_entry',
+  'stock_movement',
+  'treasury_entry',
+  'investment',
+  'investor',
+  'payment',
+  'dividend',
+  'order',
+] as const
+
+const ALLOWED_ENTITY_SET = new Set<string>(GESTION_FINANCE_AUDIT_ENTITIES)
+const EXCLUDED_ACTION_RE = /^(auth|login|logout|session|manager|role|account|user)_/i
+
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   applySecurityHeaders(req, res)
 
@@ -50,13 +69,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const rawLimit = Number(url.searchParams.get('limit') ?? '100')
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200) : 100
 
+    // Never expose global connection/account/role audit logs inside /gestion.
+    if (entity && !ALLOWED_ENTITY_SET.has(entity)) {
+      sendJson(res, 200, {
+        ok: true,
+        scope: 'gestion_finance',
+        sourceDatabase: adminAppSupabase ? 'admin_app_supabase' : 'site_supabase',
+        logs: [],
+        missingTables: [],
+      })
+      return
+    }
+
     let query = auditClient
       .from('audit_logs')
       .select('id, admin_email, action, entity, entity_id, details, created_at')
+      .in('entity', entity ? [entity] : [...GESTION_FINANCE_AUDIT_ENTITIES])
       .order('created_at', { ascending: false })
       .limit(limit)
 
-    if (entity) query = query.eq('entity', entity)
     if (source) query = query.filter('details->>source', 'eq', source)
 
     const { data, error } = await query
@@ -64,6 +95,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       if (isPgrst205Error(error)) {
         sendJson(res, 200, {
           ok: true,
+          scope: 'gestion_finance',
           sourceDatabase: adminAppSupabase ? 'admin_app_supabase' : 'site_supabase',
           logs: [],
           missingTables: [
@@ -76,14 +108,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         })
         return
       }
-      sendJson(res, 502, { error: error.message, code: error.code ?? null })
+      sendJson(res, 502, {
+        error: error.message,
+        code: error.code ?? null,
+        hint: error.code === '42501' ? 'Politique RLS manquante ou insuffisante sur public.audit_logs.' : null,
+      })
       return
     }
 
+    const scopedLogs = (data ?? []).filter((row) => {
+      const action = typeof row.action === 'string' ? row.action : ''
+      const ent = typeof row.entity === 'string' ? row.entity : ''
+      return ALLOWED_ENTITY_SET.has(ent) && !EXCLUDED_ACTION_RE.test(action)
+    })
+
     sendJson(res, 200, {
       ok: true,
+      scope: 'gestion_finance',
       sourceDatabase: adminAppSupabase ? 'admin_app_supabase' : 'site_supabase',
-      logs: data ?? [],
+      logs: scopedLogs,
       missingTables: [],
     })
   } catch (err) {

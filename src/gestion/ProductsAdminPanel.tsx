@@ -24,6 +24,7 @@ interface ManagedProduct {
 
 interface ProductsAdminPanelProps {
   sessionToken: string | null
+  syncTick: number
   onNotify: (type: 'success' | 'error', text: string) => void
 }
 
@@ -31,6 +32,7 @@ const BOUTIQUES = ['Électronique', 'Informatique', 'Électrotechnique'] as cons
 
 export default function ProductsAdminPanel({
   sessionToken,
+  syncTick,
   onNotify,
 }: ProductsAdminPanelProps) {
   const [products, setProducts] = useState<ManagedProduct[]>([])
@@ -92,7 +94,7 @@ export default function ProductsAdminPanel({
 
   useEffect(() => {
     void loadProducts()
-  }, [loadProducts])
+  }, [loadProducts, syncTick])
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -200,23 +202,14 @@ export default function ProductsAdminPanel({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadProducts()}
-            disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Actualiser
-          </button>
           {canManage && (
             <button
               type="button"
               onClick={() => setShowCreate((prev) => !prev)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-xs font-semibold text-white hover:bg-[#B28722]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
             >
               <Plus size={14} />
-              Nouveau produit
+              <span>Nouveau produit</span>
             </button>
           )}
         </div>
@@ -225,18 +218,20 @@ export default function ProductsAdminPanel({
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-3 text-xs text-red-900"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div className="flex items-center gap-2">
-            <AlertTriangle size={15} className="shrink-0 text-red-600" />
+            <AlertTriangle size={15} className="shrink-0 text-rose-600" />
             <span>{error}</span>
           </div>
           <button
             type="button"
             onClick={() => void loadProducts()}
-            className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+            disabled={loading}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
           >
-            Réessayer
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            <span>Réessayer</span>
           </button>
         </div>
       )}
@@ -368,10 +363,8 @@ export default function ProductsAdminPanel({
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            published
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-amber-50 text-amber-800'
+                          className={`text-[11.5px] font-semibold ${
+                            published ? 'text-emerald-700' : 'text-stone-500'
                           }`}
                         >
                           {published ? 'Publié' : 'Brouillon'}

@@ -216,23 +216,23 @@ export default function LotsFinancePanel({
         </div>
       </section>
 
-      {/* Explicit PGRST205 / API error banner — ZERO mock rows */}
+      {/* Explicit PGRST205 / API error diagnostic — neutral surface, Retry only here */}
       {overview?.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold">Module Lots &amp; Finance indisponible</p>
-              <p className="mt-0.5 text-amber-800">{overview.error}</p>
+              <p className="font-semibold text-[#1C1917]">Module Lots &amp; Finance indisponible</p>
+              <p className="mt-0.5 text-stone-600">{overview.error}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -243,17 +243,17 @@ export default function LotsFinancePanel({
       {missingTables.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div>
-            <div className="flex items-center gap-2 font-semibold">
-              <ShieldAlert size={15} className="shrink-0 text-rose-700" />
-              <span>Tables manquantes détectées (PGRST205 — aucune donnée fictive affichée)</span>
+            <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
+              <ShieldAlert size={15} className="shrink-0 text-rose-600" />
+              <span>Tables manquantes détectées (PGRST205 — aucune donnée fictive)</span>
             </div>
-            <ul className="mt-2 space-y-1 font-mono text-[11px] text-rose-800">
+            <ul className="mt-2 space-y-1 font-mono text-[11px] text-stone-600">
               {missingTables.map((m) => (
                 <li key={m.table}>
-                  {m.table} ({m.code}) — {m.message}
+                  public.{m.table} · {m.code} — {m.message}
                 </li>
               ))}
             </ul>
@@ -261,7 +261,7 @@ export default function LotsFinancePanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -320,10 +320,10 @@ export default function LotsFinancePanel({
             key={item.id}
             type="button"
             onClick={() => setSubView(item.id)}
-            className={`h-9 rounded-lg px-3.5 text-xs font-semibold transition ${
+            className={`relative h-9 rounded-lg px-3.5 text-xs font-semibold transition ${
               subView === item.id
-                ? 'bg-[#C89B2B] text-white'
-                : 'border border-[#EAE7DF] bg-white text-stone-700 hover:bg-stone-50'
+                ? 'border border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
+                : 'border border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50 hover:text-[#1C1917]'
             }`}
           >
             {item.label}
@@ -534,7 +534,7 @@ export default function LotsFinancePanel({
                 className="space-y-3 rounded-2xl border border-[#EAE7DF] bg-white p-5"
               >
                 <h4 className="text-xs font-bold text-[#1C1917]">
-                  Actualiser CA / COGS / Dépenses (imputation auto des pertes)
+                  Mettre à jour CA / COGS / Dépenses (imputation auto des pertes)
                 </h4>
                 <select
                   value={selectedOpId || operations[0]?.id || ''}

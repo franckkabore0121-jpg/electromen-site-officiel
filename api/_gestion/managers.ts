@@ -94,9 +94,30 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         .order('created_at', { ascending: false })
 
       if (error) {
-        sendJson(res, 502, {
-          error: error.message,
+        const isMissing = error.code === 'PGRST205' || error.code === '42P01'
+        const isRls = error.code === '42501'
+        if (isMissing) {
+          sendJson(res, 200, {
+            authRequired: isAuthRequired(),
+            defaultPermissions: DEFAULT_GESTION_PERMISSIONS,
+            availableExtraRoles: AVAILABLE_EXTRA_ROLES,
+            managers: [],
+            missingTables: [
+              {
+                table: 'gestion_managers',
+                code: error.code ?? 'PGRST205',
+                message: error.message,
+              },
+            ],
+          })
+          return
+        }
+        sendJson(res, isRls ? 403 : 502, {
+          error: isRls
+            ? 'Accès refusé par la politique RLS sur public.gestion_managers.'
+            : error.message,
           code: error.code ?? null,
+          hint: isRls ? 'Vérifiez la politique RLS ou la clé service_role sur public.gestion_managers.' : null,
         })
         return
       }

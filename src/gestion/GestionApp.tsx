@@ -29,7 +29,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Logo from '../components/Logo'
 import { supabase } from '../lib/supabase'
 import {
@@ -52,6 +52,7 @@ import {
   fetchMonitoredTableDiagnostics,
   fetchStocksOverview,
   fetchTreasuryOverview,
+  isGestionFinanceAuditLog,
   submitInvestmentDecision,
   submitOrderStatusUpdate,
   submitPaymentAction,
@@ -83,6 +84,7 @@ import { useGestionPWA } from './useGestionPWA'
 
 const REALTIME_TABLES = [
   'orders',
+  'products',
   'audit_logs',
   'gestion_managers',
   'finance_operations',
@@ -143,6 +145,7 @@ export default function GestionApp() {
   const [extraPayments, setExtraPayments] = useState<GestionExtraPaymentRow[]>([])
   const [logs, setLogs] = useState<GestionAuditLog[]>([])
   const [auditSourceDb, setAuditSourceDb] = useState<string>('site_supabase')
+  const [auditPolicyError, setAuditPolicyError] = useState<string | null>(null)
   const [financeOverview, setFinanceOverview] = useState<FinanceOverviewResponse | null>(null)
   const [stocksOverview, setStocksOverview] = useState<StocksOverviewResponse | null>(null)
   const [treasuryOverview, setTreasuryOverview] = useState<TreasuryOverviewResponse | null>(null)
@@ -152,6 +155,11 @@ export default function GestionApp() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   )
+  const [realtimeState, setRealtimeState] = useState<'connecting' | 'synced' | 'reconnecting'>(
+    'connecting',
+  )
+  const [syncTick, setSyncTick] = useState(0)
+  const realtimeTimerRef = useRef<number | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const [dashDateFilter, setDashDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all')
@@ -215,7 +223,8 @@ export default function GestionApp() {
         case 'products':
           return permissions.manage_products
         case 'roles':
-          return false
+          // Visible in read-only mode so managers can inspect roles assigned by admin.
+          return true
         default:
           return true
       }
@@ -277,8 +286,9 @@ export default function GestionApp() {
       setInvestors(investorsRes.investors)
       setOrders(ordRes)
       setExtraPayments(extraPayRes)
-      setLogs(logRes.logs)
+      setLogs(logRes.logs.filter(isGestionFinanceAuditLog))
       setAuditSourceDb(logRes.sourceDatabase)
+      setAuditPolicyError(logRes.policyError ?? null)
       setFinanceOverview(finRes)
       setStocksOverview(stocksRes)
       setTreasuryOverview(treasuryRes)
@@ -296,13 +306,14 @@ export default function GestionApp() {
       }
       const mergedList = Array.from(merged.values())
       setMissingTables(mergedList)
+      setRealtimeState('synced')
 
       if (withFeedback) {
         showToast(
           'success',
           mergedList.length > 0
-            ? `Synchronisé (${mergedList.length} table(s) PGRST205 signalée(s)).`
-            : 'Tableau de bord synchronisé avec succès.',
+            ? `Vérification terminée (${mergedList.length} table(s) PGRST205 absente(s)).`
+            : 'Données resynchronisées avec succès.',
         )
       }
     } catch (err) {
@@ -311,6 +322,7 @@ export default function GestionApp() {
           ? err.message
           : 'Erreur lors de la synchronisation avec les API /gestion.'
       setLoadError(msg)
+      setRealtimeState('reconnecting')
       if (withFeedback) {
         showToast('error', msg)
       }
@@ -341,17 +353,30 @@ export default function GestionApp() {
   }, [authChecked, authRequired, loadAll, session])
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true)
+    const handleOnline = () => {
+      setIsOnline(true)
+      setRealtimeState('connecting')
+      void loadAll()
+      setSyncTick((n) => n + 1)
+    }
     const handleOffline = () => setIsOnline(false)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        void loadAll()
+        setSyncTick((n) => n + 1)
+      }
+    }
     window.addEventListener('online', handleOnline)
     window.addEventListener('offline', handleOffline)
+    document.addEventListener('visibilitychange', handleVisibility)
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [])
+  }, [loadAll])
 
-  // Direct real-time synchronization with siteSupabase (zero delay text in UI).
+  // Real-time synchronization via Supabase Realtime (no manual Actualiser button)
   useEffect(() => {
     if (!supabase || !authChecked || (authRequired && !session)) return
     const client = supabase
@@ -362,14 +387,31 @@ export default function GestionApp() {
         'postgres_changes',
         { event: '*', schema: 'public', table },
         () => {
-          void loadAll()
+          if (realtimeTimerRef.current !== null) {
+            window.clearTimeout(realtimeTimerRef.current)
+          }
+          realtimeTimerRef.current = window.setTimeout(() => {
+            realtimeTimerRef.current = null
+            void loadAll()
+            setSyncTick((n) => n + 1)
+          }, 300)
         },
       )
     }
 
-    channel.subscribe()
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        setRealtimeState('synced')
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        setRealtimeState('reconnecting')
+      }
+    })
 
     return () => {
+      if (realtimeTimerRef.current !== null) {
+        window.clearTimeout(realtimeTimerRef.current)
+        realtimeTimerRef.current = null
+      }
       void client.removeChannel(channel).catch(() => undefined)
     }
   }, [authChecked, authRequired, loadAll, session])
@@ -768,56 +810,56 @@ export default function GestionApp() {
   const treasuryLiquidity = Number(treasuryOverview?.balances.total_liquidity ?? 0)
   const netStockAvailable = stocksOverview?.totals.net_available ?? '0'
 
+  const syncLabel = !isOnline
+    ? 'Hors ligne'
+    : isLoading
+      ? 'Mise à jour…'
+      : realtimeState === 'reconnecting'
+        ? 'Reconnexion…'
+        : realtimeState === 'connecting'
+          ? 'Connexion…'
+          : 'Synchronisé'
+
+  const syncDotClass = !isOnline
+    ? 'bg-rose-600'
+    : isLoading || realtimeState === 'connecting'
+      ? 'animate-pulse bg-[#C89B2B]'
+      : realtimeState === 'reconnecting'
+        ? 'bg-amber-600'
+        : 'bg-emerald-600'
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
-      {/* Clean single-row header with safe-area padding */}
-      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <div className="flex min-h-screen flex-col bg-[#F6F6F3] text-[#1C1917]">
+      {/* Clean pure-white single-row header (no solid orange/gold band, no manual Actualiser button) */}
+      <header className="sticky top-0 z-30 border-b border-[#EAE7DF] bg-white pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3.5 sm:px-6">
-          <div className="flex min-w-0 shrink items-center">
+          <div className="flex min-w-0 shrink items-center gap-2.5">
             <Logo bare />
+            <span className="hidden text-xs font-medium text-stone-400 sm:inline">·</span>
+            <span className="hidden text-xs font-semibold text-stone-600 sm:inline">Gestion</span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {/* Discreet Supabase Realtime status indicator */}
             <span
-              className="hidden items-center gap-1.5 px-2 text-[11px] font-medium text-stone-500 sm:inline-flex"
+              className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-stone-600"
               aria-live="polite"
             >
-              <span
-                className={`size-1.5 rounded-full ${
-                  !isOnline
-                    ? 'bg-rose-600'
-                    : isLoading
-                      ? 'animate-pulse bg-[#C89B2B]'
-                      : 'bg-emerald-600'
-                }`}
-              />
-              <span>
-                {!isOnline ? 'Hors ligne' : isLoading ? 'Sync…' : 'Synchronisé'}
-              </span>
+              <span className={`size-1.5 shrink-0 rounded-full ${syncDotClass}`} />
+              <span>{syncLabel}</span>
             </span>
 
             {!pwa.isInstalled && (
               <button
                 type="button"
                 onClick={() => void handleInstallClick()}
-                className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:bg-stone-50 sm:inline-flex"
+                className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11.5px] font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518] sm:inline-flex"
                 title="Installer l’application ELECTRO-MEN Gestion"
               >
-                <Download size={14} className="shrink-0 text-[#C89B2B]" />
+                <Download size={13} className="shrink-0 text-[#C89B2B]" />
                 <span>Installer</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => void loadAll(true)}
-              disabled={isLoading}
-              aria-label="Actualiser les données"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#C89B2B] px-3 text-xs font-semibold text-white transition hover:bg-[#B28722] active:scale-[0.98] disabled:opacity-60"
-            >
-              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-              <span>{isLoading ? 'Sync…' : 'Actualiser'}</span>
-            </button>
 
             {authRequired && (
               <button
@@ -828,10 +870,10 @@ export default function GestionApp() {
                 }}
                 aria-label="Déconnexion"
                 title="Déconnexion"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAE7DF] bg-white text-stone-700 transition hover:bg-stone-50 sm:w-auto sm:gap-1.5 sm:px-3"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EAE7DF] bg-white text-stone-600 transition hover:bg-stone-50 hover:text-[#1C1917] sm:w-auto sm:gap-1.5 sm:px-3"
               >
-                <LogOut size={14} />
-                <span className="hidden text-xs font-semibold sm:inline">Quitter</span>
+                <LogOut size={13} />
+                <span className="hidden text-[11.5px] font-semibold sm:inline">Quitter</span>
               </button>
             )}
           </div>
@@ -888,12 +930,12 @@ export default function GestionApp() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#EAE7DF] bg-white px-3.5 py-2.5 text-xs text-stone-700"
           >
             <div className="flex min-w-0 flex-1 items-start gap-2">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-700" />
+              <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
               <p className="min-w-0 leading-snug">
-                <span className="font-semibold">Synchronisation API : </span>
+                <span className="font-semibold text-[#1C1917]">Synchronisation interrompue : </span>
                 {loadError}
               </p>
             </div>
@@ -901,7 +943,7 @@ export default function GestionApp() {
               type="button"
               onClick={() => void loadAll(true)}
               disabled={isLoading}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] transition hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
             >
               <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
               Réessayer
@@ -910,7 +952,7 @@ export default function GestionApp() {
         )}
 
         {pwa.installFeedback && (
-          <div className="flex items-start justify-between gap-3 rounded-xl border border-[#E6D5A3] bg-[#FCF9F0] px-3.5 py-2.5 text-xs text-[#5C4718]">
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-[#EAE7DF] bg-white px-3.5 py-2.5 text-xs text-stone-700">
             <span>{pwa.installFeedback}</span>
             <button
               type="button"
@@ -1133,45 +1175,63 @@ export default function GestionApp() {
               </button>
             </section>
 
-            {/* Collapsible Filters accordion */}
+            {/* Centralized control bar: quick search + collapsible Filters toggle */}
             <section
-              aria-label="Filtres du tableau de bord"
+              aria-label="Barre de recherche et filtres du tableau de bord"
               className="rounded-2xl border border-[#EAE7DF] bg-white"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:px-4">
+                <label className="relative min-w-[180px] flex-1">
+                  <Search
+                    size={14}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Recherche rapide produit, SKU ou référence"
+                    value={dashProductFilter}
+                    onChange={(e) => setDashProductFilter(e.target.value)}
+                    placeholder="Rechercher produit, SKU, référence…"
+                    className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-8 pr-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white"
+                  />
+                </label>
+
                 <button
                   type="button"
                   onClick={() => setIsDashFiltersOpen((prev) => !prev)}
                   aria-expanded={isDashFiltersOpen}
-                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:bg-[#FCF9F0]"
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                    isDashFiltersOpen || activeDashFilterCount > 0
+                      ? 'border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
+                      : 'border-[#EAE7DF] bg-white text-[#1C1917] hover:bg-stone-50'
+                  }`}
                 >
                   <SlidersHorizontal size={13} className="text-[#C89B2B]" />
                   <span>Filtres</span>
                   {activeDashFilterCount > 0 && (
-                    <span className="font-mono text-[10.5px] font-bold tabular-nums text-[#8F6518]">
+                    <span className="font-mono text-[10.5px] font-bold tabular-nums">
                       ({activeDashFilterCount})
                     </span>
                   )}
                   <ChevronDown
                     size={13}
-                    className={`text-stone-400 transition-transform ${isDashFiltersOpen ? 'rotate-180' : ''}`}
+                    className={`transition-transform ${isDashFiltersOpen ? 'rotate-180' : ''}`}
                   />
                 </button>
 
-                <div className="flex items-center gap-3 text-[11px] text-stone-500">
-                  <span className="font-mono tabular-nums">
-                    {kpis.dashOrdersCount} cmd · {kpis.dashPaymentsCount} flux
-                  </span>
-                  {activeDashFilterCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={resetDashFilters}
-                      className="font-semibold text-[#8F6518] hover:underline"
-                    >
-                      Réinitialiser
-                    </button>
-                  )}
-                </div>
+                <span className="hidden font-mono text-[11px] tabular-nums text-stone-500 md:inline">
+                  {kpis.dashOrdersCount} cmd · {kpis.dashPaymentsCount} flux
+                </span>
+
+                {activeDashFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetDashFilters}
+                    className="text-[11.5px] font-semibold text-[#8F6518] hover:underline"
+                  >
+                    Réinitialiser
+                  </button>
+                )}
               </div>
 
               {isDashFiltersOpen && (
@@ -1181,7 +1241,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par date"
                       value={dashDateFilter}
                       onChange={(e) => setDashDateFilter(e.target.value as typeof dashDateFilter)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
                     >
                       <option value="all">Période : Toutes dates</option>
                       <option value="today">Aujourd’hui</option>
@@ -1193,7 +1253,7 @@ export default function GestionApp() {
                       aria-label="Filtrer par boutique"
                       value={dashBoutiqueFilter}
                       onChange={(e) => setDashBoutiqueFilter(e.target.value as typeof dashBoutiqueFilter)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
                     >
                       <option value="all">Boutique : Toutes</option>
                       <option value="Électronique">Électronique</option>
@@ -1201,20 +1261,11 @@ export default function GestionApp() {
                       <option value="Électrotechnique">Électrotechnique</option>
                     </select>
 
-                    <input
-                      type="search"
-                      aria-label="Filtrer par produit ou SKU"
-                      value={dashProductFilter}
-                      onChange={(e) => setDashProductFilter(e.target.value)}
-                      placeholder="Produit / SKU / réf.…"
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white"
-                    />
-
                     <select
                       aria-label="Filtrer par opération"
                       value={dashOperationFilter}
                       onChange={(e) => setDashOperationFilter(e.target.value)}
-                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37]"
+                      className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#C89B2B]"
                     >
                       <option value="all">Opération : Toutes</option>
                       {(financeOverview?.operations ?? []).map((op) => (
@@ -1425,9 +1476,7 @@ export default function GestionApp() {
                             <p className="font-mono text-xs font-semibold tabular-nums text-[#1C1917]">
                               {formatFcfa(item.amountFcfa)}
                             </p>
-                            <span
-                              className={`mt-0.5 inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.className}`}
-                            >
+                            <span className={`mt-0.5 block text-[11px] font-semibold ${meta.textClass}`}>
                               {meta.label}
                             </span>
                           </div>
@@ -1438,22 +1487,22 @@ export default function GestionApp() {
                 )}
               </section>
 
-              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5 shadow-[0_6px_24px_-18px_rgba(28,25,23,0.1)]">
+              <section className="rounded-2xl border border-[#EAE7DF] bg-white p-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-bold text-[#1C1917]">
-                    Dernières actions (Audit)
+                    Dernières actions · Gestion &amp; Financement
                   </h2>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('logs')}
+                    onClick={() => navigateTab('logs')}
                     className="text-xs font-semibold text-[#8F6518] hover:underline"
                   >
-                    Journal unique
+                    Audit dédié
                   </button>
                 </div>
                 {logs.length === 0 ? (
                   <p className="py-6 text-center text-xs text-stone-500">
-                    Aucune action journalisée pour le moment.
+                    Aucune action de gestion ou de financement journalisée.
                   </p>
                 ) : (
                   <div className="divide-y divide-[#F0EDE6]">
@@ -1461,7 +1510,7 @@ export default function GestionApp() {
                       <div key={log.id} className="py-2.5">
                         <p className="text-xs font-medium text-[#1C1917]">{log.summary}</p>
                         <p className="mt-0.5 font-mono text-[10.5px] text-stone-500">
-                          {log.actor_email || 'Système'} · {log.source} · {formatDateTime(log.created_at)}
+                          {log.actor_email || 'Système'} · {log.entity_type} · {formatDateTime(log.created_at)}
                         </p>
                       </div>
                     ))}
@@ -1476,7 +1525,7 @@ export default function GestionApp() {
         {activeTab === 'orders' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white">
+              <span className="inline-flex h-9 items-center rounded-lg border border-[#C89B2B] bg-[#FAF7EE] px-3.5 text-xs font-semibold text-[#8F6518]">
                 Commandes ({orders.length})
               </span>
               {navItems.some((item) => item.id === 'payments') && (
@@ -1523,10 +1572,8 @@ export default function GestionApp() {
                             <span className="font-mono text-xs font-bold text-[#7A6126]">
                               {order.order_code}
                             </span>
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${meta.className}`}
-                            >
-                              {meta.label}
+                            <span className={`text-[11px] font-semibold ${meta.textClass}`}>
+                              · {meta.label}
                             </span>
                           </div>
                           <h3 className="mt-1 text-sm font-bold text-[#1C1917]">
@@ -1615,7 +1662,7 @@ export default function GestionApp() {
                   Commandes ({orders.length})
                 </button>
               )}
-              <span className="inline-flex h-9 items-center rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white">
+              <span className="inline-flex h-9 items-center rounded-lg border border-[#C89B2B] bg-[#FAF7EE] px-3.5 text-xs font-semibold text-[#8F6518]">
                 Paiements ({payments.length})
               </span>
             </div>
@@ -1712,15 +1759,13 @@ export default function GestionApp() {
                               </p>
                             </td>
                             <td className="px-4 py-3">
-                              <span className="rounded-full border border-[#E6D5A3] bg-[#FCF9F0] px-2 py-0.5 text-[10px] font-semibold text-[#7A6126]">
+                              <span className="text-[11.5px] font-medium text-[#8F6518]">
                                 {PAYMENT_CATEGORY_LABELS[payment.category]}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-stone-700">{payment.party}</td>
                             <td className="px-4 py-3">
-                              <span
-                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${meta.className}`}
-                              >
+                              <span className={`text-[11.5px] font-semibold ${meta.textClass}`}>
                                 {meta.label}
                               </span>
                             </td>
@@ -1786,7 +1831,7 @@ export default function GestionApp() {
         {/* INVESTMENTS & CLOSE */}
         {activeTab === 'investments' && (
           <div className="space-y-4">
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6D5A3] bg-[#FCF9F0]/70 px-4 py-3.5 text-xs text-stone-700">
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3.5 text-xs text-stone-700">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="inline-flex items-center gap-1.5 font-bold text-[#1C1917]">
                   <Scale size={14} className="text-[#C89B2B]" />
@@ -1803,7 +1848,7 @@ export default function GestionApp() {
               {navItems.some((item) => item.id === 'finance') && (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('finance')}
+                  onClick={() => navigateTab('finance')}
                   className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-[11.5px] font-semibold text-white hover:bg-[#B28722]"
                 >
                   <span>Clôturer une opération</span>
@@ -1869,14 +1914,12 @@ export default function GestionApp() {
                             <h3 className="text-sm font-bold text-[#1C1917]">
                               {record.investorName}
                             </h3>
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold ${meta.className}`}
-                            >
-                              {meta.label}
+                            <span className={`text-[11px] font-semibold ${meta.textClass}`}>
+                              · {meta.label}
                             </span>
                             {record.source && (
-                              <span className="rounded-full border border-[#E6D5A3] bg-[#FCF9F0] px-2 py-0.5 font-mono text-[10px] font-medium text-[#7A6126]">
-                                {record.source}
+                              <span className="font-mono text-[10.5px] text-stone-500">
+                                · {record.source}
                               </span>
                             )}
                           </div>
@@ -2008,14 +2051,18 @@ export default function GestionApp() {
         {activeTab === 'products' && (isSuperAdmin || permissions.manage_products) && (
           <ProductsAdminPanel
             sessionToken={session?.token ?? null}
+            syncTick={syncTick}
             onNotify={showToast}
           />
         )}
 
-        {/* ROLES & ACCESS (super_admin only, server-enforced) */}
-        {activeTab === 'roles' && isSuperAdmin && (
+        {/* ROLES & ACCESS (parity card view; write actions strictly super_admin/admin server-enforced) */}
+        {activeTab === 'roles' && (
           <RolesPanel
             sessionToken={session?.token ?? null}
+            currentUser={session?.user ?? null}
+            canManageRoles={isSuperAdmin}
+            syncTick={syncTick}
             onNotify={showToast}
           />
         )}
@@ -2070,9 +2117,7 @@ export default function GestionApp() {
                               {[investor.email, investor.phone].filter(Boolean).join(' · ') || '—'}
                             </td>
                             <td className="px-4 py-3">
-                              <span
-                                className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${meta.className}`}
-                              >
+                              <span className={`text-[11.5px] font-semibold ${meta.textClass}`}>
                                 {meta.label}
                               </span>
                             </td>
@@ -2099,11 +2144,27 @@ export default function GestionApp() {
           </div>
         )}
 
-        {/* SINGLE AUDIT JOURNAL (public.audit_logs) */}
+        {/* DEDICATED GESTION & FINANCEMENT AUDIT JOURNAL (public.audit_logs — excludes global auth/account audits) */}
         {activeTab === 'logs' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-1.5">
+            <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[#1C1917]">
+                    Audit gestion &amp; financement
+                  </h2>
+                  <p className="mt-0.5 text-xs text-stone-500">
+                    Périmètre dédié : lots, opérations financières, paiements liés aux lots, stocks,
+                    trésorerie/dépenses et clôtures. Les connexions et comptes globaux sont réservés
+                    à l’espace administrateur.
+                  </p>
+                </div>
+                <span className="font-mono text-[10.5px] text-stone-500">
+                  public.audit_logs · {auditSourceDb}
+                </span>
+              </div>
+
+              <div className="em-no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {[
                   { id: 'all', label: 'Tout' },
                   { id: 'finance_operation', label: 'Opérations' },
@@ -2111,20 +2172,19 @@ export default function GestionApp() {
                   { id: 'finance_payment', label: 'Paiements fin.' },
                   { id: 'stock_movement', label: 'Stocks' },
                   { id: 'treasury_entry', label: 'Trésorerie' },
-                  { id: 'investor', label: 'Investisseurs' },
                   { id: 'payment', label: 'Paiements' },
                   { id: 'dividend', label: 'Dividendes' },
                   { id: 'investment', label: 'Investissements' },
+                  { id: 'investor', label: 'Investisseurs' },
                   { id: 'order', label: 'Commandes' },
-                  { id: 'auth', label: 'Connexions' },
                 ].map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setLogFilter(item.id)}
-                    className={`h-8 rounded-lg border px-3 text-xs font-semibold transition ${
+                    className={`h-8 shrink-0 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition ${
                       logFilter === item.id
-                        ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
+                        ? 'border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
                         : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
                     }`}
                   >
@@ -2132,24 +2192,42 @@ export default function GestionApp() {
                   </button>
                 ))}
               </div>
-              <span className="font-mono text-[10.5px] text-stone-500">
-                Table unique : public.audit_logs ({auditSourceDb})
-              </span>
             </div>
+
+            {auditPolicyError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600" />
+                  <span>{auditPolicyError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadAll(true)}
+                  disabled={isLoading}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
+                >
+                  <RefreshCw size={12} className={isLoading ? 'animate-spin' : ''} />
+                  Réessayer
+                </button>
+              </div>
+            )}
 
             <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
               {filteredLogs.length === 0 ? (
                 <p className="px-6 py-12 text-center text-xs text-stone-500">
-                  Aucune entrée dans public.audit_logs pour ce filtre.
+                  Aucune écriture de gestion ou de financement trouvée pour ce filtre.
                 </p>
               ) : (
                 <ul className="divide-y divide-[#F0EDE6]">
                   {filteredLogs.map((log) => (
                     <li key={log.id} className="space-y-1.5 px-4 py-3.5 sm:px-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <p className="text-xs font-semibold text-[#1C1917]">{log.summary}</p>
-                        <span className="rounded-md border border-[#EAE7DF] bg-[#FCFCFB] px-2 py-0.5 font-mono text-[10px] font-medium text-stone-600">
-                          {log.source}
+                        <span className="font-mono text-[10.5px] text-stone-500">
+                          {log.entity_type} · {log.source}
                         </span>
                       </div>
                       <p className="font-mono text-[10.5px] text-stone-500">
@@ -2169,7 +2247,7 @@ export default function GestionApp() {
                             </pre>
                           )}
                           {log.new_values && (
-                            <pre className="overflow-x-auto rounded-lg border border-[#E6D5A3]/60 bg-[#FCF9F0] p-2 text-[#5C4718]">
+                            <pre className="overflow-x-auto rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] p-2 text-[#5C4718]">
                               {`Après: ${JSON.stringify(log.new_values)}`}
                             </pre>
                           )}

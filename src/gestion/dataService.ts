@@ -484,7 +484,38 @@ export function buildPaymentsFeed(
 }
 
 /**
- * Single Admin Audit table (public.audit_logs — ZERO second audit journal).
+ * Strictly scoped Gestion & Financement audit entities.
+ * Global login/connection/account/role audits remain exclusively in the Admin space.
+ */
+export const GESTION_FINANCE_AUDIT_ENTITIES = [
+  'finance_operation',
+  'finance_lot',
+  'finance_coefficient_snapshot',
+  'finance_payment',
+  'finance_ledger',
+  'finance_ledger_entry',
+  'stock_movement',
+  'treasury_entry',
+  'investment',
+  'investor',
+  'payment',
+  'dividend',
+  'order',
+] as const
+
+const GESTION_FINANCE_ENTITY_SET = new Set<string>(GESTION_FINANCE_AUDIT_ENTITIES)
+const EXCLUDED_AUDIT_ACTION_RE = /^(auth|login|logout|session|manager|role|account|user)_/i
+
+export function isGestionFinanceAuditLog(log: Pick<GestionAuditLog, 'entity_type' | 'action'>): boolean {
+  return (
+    GESTION_FINANCE_ENTITY_SET.has(log.entity_type) &&
+    !EXCLUDED_AUDIT_ACTION_RE.test(log.action)
+  )
+}
+
+/**
+ * Single Admin Audit table (public.audit_logs — ZERO second audit journal),
+ * strictly filtered to gestion & financement operations.
  */
 export async function fetchGestionAuditLogs(
   sessionToken?: string | null,
@@ -492,6 +523,7 @@ export async function fetchGestionAuditLogs(
   logs: GestionAuditLog[]
   sourceDatabase: string
   missingTables: MissingTableDiagnostic[]
+  policyError?: string | null
 }> {
   try {
     const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
@@ -509,9 +541,10 @@ export async function fetchGestionAuditLogs(
       } | null
       if (Array.isArray(payload?.logs)) {
         return {
-          logs: payload.logs.filter(isRecord).map(mapAuditRow),
+          logs: payload.logs.filter(isRecord).map(mapAuditRow).filter(isGestionFinanceAuditLog),
           sourceDatabase: payload.sourceDatabase || 'site_supabase',
           missingTables: Array.isArray(payload.missingTables) ? payload.missingTables : [],
+          policyError: null,
         }
       }
     }
@@ -519,11 +552,12 @@ export async function fetchGestionAuditLogs(
     // Fallback direct query against public.audit_logs below.
   }
 
-  if (!supabase) return { logs: [], sourceDatabase: 'none', missingTables: [] }
+  if (!supabase) return { logs: [], sourceDatabase: 'none', missingTables: [], policyError: null }
 
   const { data, error } = await supabase
     .from('audit_logs')
     .select('id, admin_email, action, entity, entity_id, details, created_at')
+    .in('entity', [...GESTION_FINANCE_AUDIT_ENTITIES])
     .order('created_at', { ascending: false })
     .limit(150)
 
@@ -535,15 +569,27 @@ export async function fetchGestionAuditLogs(
         missingTables: [
           { table: 'audit_logs', code: error.code ?? 'PGRST205', message: error.message },
         ],
+        policyError: null,
       }
     }
-    return { logs: [], sourceDatabase: 'site_supabase', missingTables: [] }
+    return {
+      logs: [],
+      sourceDatabase: 'site_supabase',
+      missingTables: [],
+      policyError:
+        error.code === '42501'
+          ? 'Politique RLS manquante ou accès refusé (42501) sur public.audit_logs.'
+          : `[${error.code ?? 'ERR'}] ${error.message}`,
+    }
   }
 
   return {
-    logs: Array.isArray(data) ? data.filter(isRecord).map(mapAuditRow) : [],
+    logs: Array.isArray(data)
+      ? data.filter(isRecord).map(mapAuditRow).filter(isGestionFinanceAuditLog)
+      : [],
     sourceDatabase: 'site_supabase',
     missingTables: [],
+    policyError: null,
   }
 }
 

@@ -50,6 +50,7 @@ export function normalizeStatus(raw: string | null | undefined): string {
 export function getStatusMeta(status: string): {
   label: string
   className: string
+  textClass: string
   group: 'pending' | 'confirmed' | 'rejected' | 'completed'
 } {
   const s = normalizeStatus(status)
@@ -57,6 +58,7 @@ export function getStatusMeta(status: string): {
     return {
       label: 'Partagé',
       className: 'bg-sky-50 text-sky-800 border-sky-200',
+      textClass: 'text-sky-700',
       group: 'completed',
     }
   }
@@ -64,6 +66,7 @@ export function getStatusMeta(status: string): {
     return {
       label: 'Paiement partiel',
       className: 'bg-amber-50 text-amber-800 border-amber-200',
+      textClass: 'text-amber-700',
       group: 'pending',
     }
   }
@@ -71,6 +74,7 @@ export function getStatusMeta(status: string): {
     return {
       label: 'Payée',
       className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      textClass: 'text-emerald-700',
       group: 'confirmed',
     }
   }
@@ -78,6 +82,7 @@ export function getStatusMeta(status: string): {
     return {
       label: 'Remboursée',
       className: 'bg-purple-50 text-purple-800 border-purple-200',
+      textClass: 'text-purple-700',
       group: 'rejected',
     }
   }
@@ -85,6 +90,7 @@ export function getStatusMeta(status: string): {
     return {
       label: 'Approuvé',
       className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      textClass: 'text-emerald-700',
       group: 'confirmed',
     }
   }
@@ -92,6 +98,7 @@ export function getStatusMeta(status: string): {
     return {
       label: 'Confirmé',
       className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      textClass: 'text-emerald-700',
       group: 'confirmed',
     }
   }
@@ -99,6 +106,7 @@ export function getStatusMeta(status: string): {
     return {
       label: s === 'closed' || s === 'cloturee' ? 'Clôturée' : 'Terminé',
       className: 'bg-sky-50 text-sky-800 border-sky-200',
+      textClass: 'text-sky-700',
       group: 'completed',
     }
   }
@@ -106,12 +114,14 @@ export function getStatusMeta(status: string): {
     return {
       label: s.includes('cancel') || s.includes('annul') ? 'Annulée' : 'Refusé',
       className: 'bg-rose-50 text-rose-800 border-rose-200',
+      textClass: 'text-rose-700',
       group: 'rejected',
     }
   }
   return {
     label: 'En attente',
     className: 'bg-amber-50 text-amber-800 border-amber-200',
+    textClass: 'text-amber-700',
     group: 'pending',
   }
 }

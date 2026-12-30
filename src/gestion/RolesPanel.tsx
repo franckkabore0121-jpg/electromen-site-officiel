@@ -1,16 +1,24 @@
 import {
   AlertTriangle,
+  Check,
+  Lock,
   Plus,
   RefreshCw,
   Save,
+  Search,
   ShieldCheck,
   Trash2,
   UserPlus,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { DEFAULT_GESTION_PERMISSIONS } from './config'
-import type { GestionPermissions, PermissionKey } from './types'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { DEFAULT_GESTION_PERMISSIONS, formatDateTime } from './config'
+import type {
+  GestionPermissions,
+  GestionSession,
+  MissingTableDiagnostic,
+  PermissionKey,
+} from './types'
 
 interface ManagerAccount {
   id: string
@@ -26,6 +34,9 @@ interface ManagerAccount {
 
 interface RolesPanelProps {
   sessionToken: string | null
+  currentUser: GestionSession['user'] | null
+  canManageRoles: boolean
+  syncTick: number
   onNotify: (type: 'success' | 'error', text: string) => void
 }
 
@@ -60,13 +71,215 @@ const PERMISSION_LABELS: Array<{ key: PermissionKey; label: string }> = [
   { key: 'manage_products', label: 'Gérer catalogue produits' },
 ]
 
-export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) {
+function getRoleLabel(role: string): string {
+  return ROLE_OPTIONS.find((opt) => opt.value === role)?.label ?? role
+}
+
+function getInitials(name: string | null, email: string): string {
+  const source = (name || email || 'EM').trim()
+  const parts = source.split(/[\s@._-]+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+  return source.slice(0, 2).toUpperCase()
+}
+
+interface AccountRoleCardProps {
+  account: ManagerAccount
+  isCurrentUser?: boolean
+  canEdit?: boolean
+  saving?: boolean
+  pendingDelete?: boolean
+  onEdit?: () => void
+  onRequestDelete?: () => void
+  onConfirmDelete?: () => void
+  onCancelDelete?: () => void
+}
+
+/**
+ * Shared mobile-admin account & role card design:
+ * clean white surface, hairline border, initials avatar, unboxed metadata,
+ * explicit permission matrix, and action controls strictly gated by server role.
+ */
+function AccountRoleCard({
+  account,
+  isCurrentUser = false,
+  canEdit = false,
+  saving = false,
+  pendingDelete = false,
+  onEdit,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}: AccountRoleCardProps) {
+  const activePermissions = PERMISSION_LABELS.filter(({ key }) =>
+    account.role === 'super_admin' || account.role === 'admin'
+      ? true
+      : Boolean(account.permissions[key]),
+  )
+  const canManageProducts =
+    account.role === 'super_admin' ||
+    account.role === 'admin' ||
+    Boolean(account.permissions.manage_products)
+
+  return (
+    <article className="flex flex-col rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            aria-hidden="true"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[#E8DEC0] bg-[#FAF7EE] font-mono text-sm font-bold text-[#8F6518]"
+          >
+            {getInitials(account.full_name, account.email)}
+          </div>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-bold text-[#1C1917]">
+              {account.full_name || account.email}
+            </h3>
+            <p className="truncate text-xs text-stone-500">{account.email}</p>
+          </div>
+        </div>
+
+        <span
+          className={`shrink-0 text-[11.5px] font-semibold ${
+            account.is_active ? 'text-emerald-700' : 'text-rose-700'
+          }`}
+        >
+          {account.is_active ? 'Actif' : 'Désactivé'}
+        </span>
+      </div>
+
+      {/* Role & Scope metadata (unboxed hairline row) */}
+      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-[#F2EFE8] py-3 text-xs">
+        <div className="min-w-0">
+          <p className="text-[11px] text-stone-500">Rôle principal</p>
+          <p className="mt-0.5 truncate font-semibold text-[#8F6518]">
+            {getRoleLabel(account.role)}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] text-stone-500">Catalogue produits</p>
+          <p
+            className={`mt-0.5 truncate font-semibold ${
+              canManageProducts ? 'text-emerald-700' : 'text-stone-600'
+            }`}
+          >
+            {canManageProducts ? 'Autorisé' : 'Lecture seule'}
+          </p>
+        </div>
+        <div className="col-span-2 min-w-0">
+          <p className="text-[11px] text-stone-500">Rôles complémentaires</p>
+          <p className="mt-0.5 text-xs font-medium text-stone-700">
+            {account.extra_roles.length > 0
+              ? account.extra_roles.map((r) => EXTRA_ROLE_LABELS[r] ?? r).join(' · ')
+              : 'Aucun rôle complémentaire attribué'}
+          </p>
+        </div>
+      </div>
+
+      {/* Permissions summary */}
+      <div className="mt-3 flex-1">
+        <p className="mb-2 text-[11px] font-medium text-stone-500">
+          Droits actifs ({activePermissions.length}/{PERMISSION_LABELS.length})
+        </p>
+        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+          {PERMISSION_LABELS.map(({ key, label }) => {
+            const granted =
+              account.role === 'super_admin' ||
+              account.role === 'admin' ||
+              Boolean(account.permissions[key])
+            return (
+              <div
+                key={key}
+                className={`flex items-center gap-1.5 text-[11px] ${
+                  granted ? 'font-medium text-[#1C1917]' : 'text-stone-400'
+                }`}
+              >
+                {granted ? (
+                  <Check size={12} className="shrink-0 text-emerald-600" />
+                ) : (
+                  <Lock size={11} className="shrink-0 text-stone-300" />
+                )}
+                <span className="truncate">{label}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Footer metadata & actions */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F2EFE8] pt-3 text-[11px] text-stone-500">
+        <span className="font-mono">
+          {isCurrentUser
+            ? 'Session active'
+            : account.updated_at
+              ? `Maj ${formatDateTime(account.updated_at)}`
+              : `Créé ${formatDateTime(account.created_at)}`}
+        </span>
+
+        {canEdit ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onEdit}
+              className="h-8 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518]"
+            >
+              Modifier
+            </button>
+            {pendingDelete ? (
+              <>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={onCancelDelete}
+                  className="h-8 rounded-lg border border-[#EAE7DF] bg-white px-2.5 text-[11px] font-semibold text-stone-600 hover:bg-stone-50"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={onConfirmDelete}
+                  className="h-8 rounded-lg bg-rose-600 px-2.5 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                >
+                  Confirmer
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onRequestDelete}
+                aria-label={`Supprimer ${account.email}`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EAE7DF] bg-white text-stone-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </div>
+        ) : (
+          <span className="text-[11px] font-medium text-stone-400">
+            Géré par l’administrateur
+          </span>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export default function RolesPanel({
+  sessionToken,
+  currentUser,
+  canManageRoles,
+  syncTick,
+  onNotify,
+}: RolesPanelProps) {
   const [managers, setManagers] = useState<ManagerAccount[]>([])
+  const [missingTables, setMissingTables] = useState<MissingTableDiagnostic[]>([])
   const [availableExtraRoles, setAvailableExtraRoles] = useState<string[]>(
     Object.keys(EXTRA_ROLE_LABELS),
   )
-  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(canManageRoles)
   const [error, setError] = useState<string | null>(null)
+  const [errorHint, setErrorHint] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   // Create form state
@@ -103,8 +316,13 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
   }, [sessionToken])
 
   const loadManagers = useCallback(async () => {
+    if (!canManageRoles) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
+    setErrorHint(null)
     try {
       const response = await fetch('/api/gestion/managers', {
         method: 'GET',
@@ -114,13 +332,26 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
       const payload = (await response.json().catch(() => ({}))) as {
         managers?: ManagerAccount[]
         availableExtraRoles?: string[]
+        missingTables?: MissingTableDiagnostic[]
         error?: string
+        code?: string | null
+        hint?: string | null
       }
       if (!response.ok) {
-        setError(payload.error || `Erreur serveur (HTTP ${response.status}).`)
+        const prefix = payload.code ? `[${payload.code}] ` : ''
+        setError(`${prefix}${payload.error || `Erreur serveur (HTTP ${response.status}).`}`)
+        setErrorHint(
+          payload.hint ||
+            (response.status === 401 || response.status === 403
+              ? 'Vérifiez votre session administrateur ou la clé serveur GESTION_ADMIN_API_KEY.'
+              : response.status === 404
+                ? 'Route serveur /api/gestion/managers introuvable.'
+                : null),
+        )
         return
       }
       setManagers(Array.isArray(payload.managers) ? payload.managers : [])
+      setMissingTables(Array.isArray(payload.missingTables) ? payload.missingTables : [])
       if (Array.isArray(payload.availableExtraRoles) && payload.availableExtraRoles.length > 0) {
         setAvailableExtraRoles(payload.availableExtraRoles)
       }
@@ -128,14 +359,40 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
       setError(
         err instanceof Error ? err.message : 'Impossible de contacter /api/gestion/managers.',
       )
+      setErrorHint('Vérifiez le déploiement de la route /api/gestion/managers et la connexion réseau.')
     } finally {
       setLoading(false)
     }
-  }, [authHeaders])
+  }, [authHeaders, canManageRoles])
 
+  // Auto-sync on mount and on Supabase Realtime updates (no manual Actualiser button)
   useEffect(() => {
     void loadManagers()
-  }, [loadManagers])
+  }, [loadManagers, syncTick])
+
+  const filteredManagers = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('fr')
+    if (!q) return managers
+    return managers.filter((m) =>
+      `${m.full_name ?? ''} ${m.email} ${m.role} ${m.extra_roles.join(' ')}`
+        .toLocaleLowerCase('fr')
+        .includes(q),
+    )
+  }, [managers, search])
+
+  const currentAccountCard: ManagerAccount | null = currentUser
+    ? {
+        id: currentUser.id,
+        email: currentUser.email,
+        full_name: currentUser.fullName,
+        role: currentUser.role,
+        extra_roles: currentUser.extraRoles,
+        permissions: currentUser.permissions,
+        is_active: true,
+        created_at: null,
+        updated_at: null,
+      }
+    : null
 
   const startEdit = (m: ManagerAccount) => {
     setEditing(m)
@@ -240,7 +497,7 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
         onNotify('error', payload.error || `Échec suppression (HTTP ${response.status}).`)
         return
       }
-      onNotify('success', 'Compte supprimé et journalisé dans l’audit.')
+      onNotify('success', 'Compte supprimé (journalisé dans l’audit administrateur).')
       setPendingDeleteId(null)
       if (editing?.id === id) setEditing(null)
       await loadManagers()
@@ -253,63 +510,120 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4">
+      {/* Centralized header / toolbar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FCF9F0] text-[#C89B2B]">
-            <ShieldCheck size={20} />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E8DEC0] bg-[#FAF7EE] text-[#8F6518]">
+            <ShieldCheck size={19} />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-[#1C1917]">Gestion des rôles &amp; accès</h2>
+            <h2 className="text-sm font-bold text-[#1C1917]">Comptes &amp; rôles</h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Attribution contrôlée côté serveur (`super_admin` ou clé `GESTION_ADMIN_API_KEY`).
-              Chaque modification est tracée dans l’audit unique.
+              {canManageRoles
+                ? 'Fiches alignées sur l’espace administrateur mobile · Synchronisation automatique · Audit comptes réservé à l’admin.'
+                : 'Lecture seule : votre fiche reflète les rôles et permissions attribués par l’administrateur.'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadManagers()}
-            disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Actualiser
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null)
-              setShowCreate((prev) => !prev)
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3 text-xs font-semibold text-white hover:bg-[#B28722]"
-          >
-            <UserPlus size={14} />
-            Nouveau compte
-          </button>
-        </div>
+
+        {canManageRoles && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative flex-1 sm:w-56 sm:flex-none">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filtrer un compte…"
+                className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-8 pr-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null)
+                setShowCreate((prev) => !prev)
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
+            >
+              <UserPlus size={14} />
+              <span>Nouveau compte</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {error && (
+      {/* Explicit missing table / RLS / route diagnostic (Retry ONLY inside error box) */}
+      {(error || missingTables.length > 0) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50/70 px-4 py-3 text-xs text-red-900"
+          className="flex flex-col gap-2.5 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3.5 text-xs sm:flex-row sm:items-start sm:justify-between"
         >
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={15} className="shrink-0 text-red-600" />
-            <span>{error}</span>
+          <div className="flex min-w-0 items-start gap-2.5">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-600" />
+            <div className="min-w-0 space-y-1">
+              <p className="font-semibold text-[#1C1917]">
+                {missingTables.length > 0
+                  ? 'Table ou schéma manquant (PGRST205)'
+                  : 'Accès aux comptes & rôles interrompu'}
+              </p>
+              {error && <p className="text-stone-700">{error}</p>}
+              {errorHint && <p className="text-[11px] text-stone-500">{errorHint}</p>}
+              {missingTables.length > 0 && (
+                <ul className="space-y-0.5 font-mono text-[11px] text-stone-600">
+                  {missingTables.map((m) => (
+                    <li key={m.table}>
+                      public.{m.table} · {m.code} — {m.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadManagers()}
-            className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-          >
-            Réessayer
-          </button>
+          {canManageRoles && (
+            <button
+              type="button"
+              onClick={() => void loadManagers()}
+              disabled={loading}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 self-start rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] transition hover:border-[#C89B2B] hover:bg-[#FAF7EE] disabled:opacity-60"
+            >
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+              <span>Réessayer</span>
+            </button>
+          )}
         </div>
       )}
 
-      {showCreate && (
+      {/* Read-only view for regular managers */}
+      {!canManageRoles && currentAccountCard && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <AccountRoleCard account={currentAccountCard} isCurrentUser canEdit={false} />
+          <div className="flex flex-col justify-center rounded-2xl border border-[#EAE7DF] bg-white p-5 text-xs text-stone-600">
+            <p className="font-bold text-[#1C1917]">Gouvernance des rôles</p>
+            <p className="mt-1.5 leading-relaxed">
+              Votre accès à l’espace de gestion respecte strictement les droits attribués depuis
+              l’espace administrateur. Pour modifier un rôle, une permission produit ou créer un
+              compte, adressez-vous à l’administrateur principal.
+            </p>
+            <p className="mt-3 border-t border-[#F2EFE8] pt-3 font-mono text-[11px] text-stone-500">
+              Source : public.gestion_managers · Route : /api/gestion/managers
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!canManageRoles && !currentAccountCard && (
+        <div className="rounded-2xl border border-[#EAE7DF] bg-white p-6 text-center text-xs text-stone-500">
+          Mode lecture sans session individuelle active. Connectez-vous avec un compte attribué par
+          l’administrateur pour afficher votre fiche de rôle.
+        </div>
+      )}
+
+      {/* Create account form (admin only) */}
+      {canManageRoles && showCreate && (
         <form
           onSubmit={(e) => void handleCreate(e)}
           className="space-y-4 rounded-2xl border border-[#DFBE68] bg-white p-5"
@@ -322,6 +636,7 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
             <button
               type="button"
               onClick={() => setShowCreate(false)}
+              aria-label="Fermer"
               className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
             >
               <X size={16} />
@@ -334,14 +649,14 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="E-mail *"
-              className="h-9 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
             />
             <input
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Nom complet"
-              className="h-9 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
             />
             <input
               type="password"
@@ -350,12 +665,12 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Mot de passe (8+ car.) *"
-              className="h-9 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
             />
             <select
               value={newRole}
               onChange={(e) => setNewRole(e.target.value)}
-              className="h-9 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#C89B2B] focus:bg-white"
             >
               {ROLE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -370,10 +685,10 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               {availableExtraRoles.map((role) => (
                 <label
                   key={role}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                     newExtraRoles.includes(role)
-                      ? 'border-[#C89B2B] bg-[#FCF9F0] text-[#7A5915]'
-                      : 'border-[#EAE7DF] bg-white text-stone-600'
+                      ? 'border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
+                      : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
                   }`}
                 >
                   <input
@@ -393,7 +708,7 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               {PERMISSION_LABELS.map(({ key, label }) => (
                 <label
                   key={key}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F0EDE6] bg-[#FCFCFB] px-2.5 py-1.5 text-[11px] text-stone-700"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F0EDE6] bg-[#FCFCFB] px-2.5 py-2 text-[11px] text-stone-700"
                 >
                   <input
                     type="checkbox"
@@ -413,22 +728,23 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               type="text"
               value={newReason}
               onChange={(e) => setNewReason(e.target.value)}
-              placeholder="Motif d’audit (optionnel)"
-              className="h-9 min-w-[220px] flex-1 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              placeholder="Motif d’audit administrateur (optionnel)"
+              className="h-10 min-w-[220px] flex-1 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
             />
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
             >
               <Save size={14} />
-              Enregistrer
+              <span>Enregistrer</span>
             </button>
           </div>
         </form>
       )}
 
-      {editing && (
+      {/* Edit account form (admin only) */}
+      {canManageRoles && editing && (
         <form
           onSubmit={(e) => void handleSaveEdit(e)}
           className="space-y-4 rounded-2xl border border-[#DFBE68] bg-white p-5"
@@ -440,6 +756,7 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
             <button
               type="button"
               onClick={() => setEditing(null)}
+              aria-label="Fermer"
               className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
             >
               <X size={16} />
@@ -449,7 +766,7 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
             <select
               value={editRole}
               onChange={(e) => setEditRole(e.target.value)}
-              className="h-9 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#C89B2B] focus:bg-white"
             >
               {ROLE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -463,14 +780,14 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               value={editPassword}
               onChange={(e) => setEditPassword(e.target.value)}
               placeholder="Nouveau mot de passe (optionnel)"
-              className="h-9 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
             />
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-stone-700">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-stone-700">
               <input
                 type="checkbox"
                 checked={editActive}
                 onChange={(e) => setEditActive(e.target.checked)}
-                className="accent-[#1E7A46]"
+                className="accent-emerald-700"
               />
               Compte actif
             </label>
@@ -481,10 +798,10 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               {availableExtraRoles.map((role) => (
                 <label
                   key={role}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                     editExtraRoles.includes(role)
-                      ? 'border-[#C89B2B] bg-[#FCF9F0] text-[#7A5915]'
-                      : 'border-[#EAE7DF] bg-white text-stone-600'
+                      ? 'border-[#C89B2B] bg-[#FAF7EE] text-[#8F6518]'
+                      : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
                   }`}
                 >
                   <input
@@ -504,7 +821,7 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               {PERMISSION_LABELS.map(({ key, label }) => (
                 <label
                   key={key}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F0EDE6] bg-[#FCFCFB] px-2.5 py-1.5 text-[11px] text-stone-700"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F0EDE6] bg-[#FCFCFB] px-2.5 py-2 text-[11px] text-stone-700"
                 >
                   <input
                     type="checkbox"
@@ -524,123 +841,54 @@ export default function RolesPanel({ sessionToken, onNotify }: RolesPanelProps) 
               type="text"
               value={editReason}
               onChange={(e) => setEditReason(e.target.value)}
-              placeholder="Motif d’audit de la modification"
-              className="h-9 min-w-[220px] flex-1 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
+              placeholder="Motif d’audit administrateur"
+              className="h-10 min-w-[220px] flex-1 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
             />
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
             >
               <Save size={14} />
-              Mettre à jour
+              <span>Mettre à jour</span>
             </button>
           </div>
         </form>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
-        {loading && managers.length === 0 ? (
-          <p className="px-6 py-10 text-center text-xs text-stone-500">
-            Chargement des comptes et rôles…
-          </p>
-        ) : managers.length === 0 ? (
-          <p className="px-6 py-10 text-center text-xs text-stone-500">
-            Aucun compte gestionnaire enregistré dans `gestion_managers`.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[740px] text-left text-xs">
-              <thead className="border-b border-[#F0EDE6] bg-[#FCFCFB] text-[10.5px] uppercase tracking-[0.06em] text-stone-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Compte</th>
-                  <th className="px-4 py-3 font-semibold">Rôle principal</th>
-                  <th className="px-4 py-3 font-semibold">Rôles complémentaires</th>
-                  <th className="px-4 py-3 font-semibold">Produits</th>
-                  <th className="px-4 py-3 font-semibold">Statut</th>
-                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F5F2EC]">
-                {managers.map((m) => (
-                  <tr key={m.id} className="hover:bg-[#FCFBF7]">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-[#1C1917]">{m.full_name || m.email}</p>
-                      <p className="text-[11px] text-stone-500">{m.email}</p>
-                    </td>
-                    <td className="px-4 py-3 font-medium text-[#7A5915]">
-                      {ROLE_OPTIONS.find((r) => r.value === m.role)?.label ?? m.role}
-                    </td>
-                    <td className="px-4 py-3 text-stone-600">
-                      {m.extra_roles.length > 0
-                        ? m.extra_roles.map((r) => EXTRA_ROLE_LABELS[r] ?? r).join(', ')
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          m.role === 'super_admin' ||
-                          m.role === 'admin' ||
-                          m.permissions.manage_products
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-stone-100 text-stone-500'
-                        }`}
-                      >
-                        {m.role === 'super_admin' ||
-                        m.role === 'admin' ||
-                        m.permissions.manage_products
-                          ? 'Autorisé'
-                          : 'Lecture'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          m.is_active
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-red-50 text-red-700'
-                        }`}
-                      >
-                        {m.is_active ? 'Actif' : 'Désactivé'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(m)}
-                          className="rounded-lg border border-[#EAE7DF] bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:border-[#C89B2B] hover:text-[#8F6518]"
-                        >
-                          Modifier
-                        </button>
-                        {pendingDeleteId === m.id ? (
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleDelete(m.id)}
-                            className="rounded-lg bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-700"
-                          >
-                            Confirmer
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setPendingDeleteId(m.id)}
-                            aria-label={`Supprimer ${m.email}`}
-                            className="rounded-lg border border-red-100 p-1 text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {/* Account & Role Cards grid (parity with mobile admin) */}
+      {canManageRoles && (
+        <>
+          {loading && managers.length === 0 ? (
+            <div className="rounded-2xl border border-[#EAE7DF] bg-white px-6 py-10 text-center text-xs text-stone-500">
+              Chargement des fiches de comptes et rôles…
+            </div>
+          ) : filteredManagers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-10 text-center text-xs text-stone-500">
+              {managers.length === 0
+                ? 'Aucun compte enregistré dans public.gestion_managers.'
+                : 'Aucun compte ne correspond à cette recherche.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+              {filteredManagers.map((m) => (
+                <AccountRoleCard
+                  key={m.id}
+                  account={m}
+                  isCurrentUser={currentUser?.id === m.id}
+                  canEdit
+                  saving={saving}
+                  pendingDelete={pendingDeleteId === m.id}
+                  onEdit={() => startEdit(m)}
+                  onRequestDelete={() => setPendingDeleteId(m.id)}
+                  onCancelDelete={() => setPendingDeleteId(null)}
+                  onConfirmDelete={() => void handleDelete(m.id)}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }

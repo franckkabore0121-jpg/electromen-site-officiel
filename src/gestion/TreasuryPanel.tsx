@@ -122,19 +122,19 @@ export default function TreasuryPanel({
       {overview?.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold">Module Trésorerie &amp; Dépenses indisponible</p>
-              <p className="mt-0.5">{overview.error}</p>
+              <p className="font-semibold text-[#1C1917]">Module Trésorerie &amp; Dépenses indisponible</p>
+              <p className="mt-0.5 text-stone-600">{overview.error}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
@@ -145,17 +145,17 @@ export default function TreasuryPanel({
       {missingTables.length > 0 && (
         <div
           role="alert"
-          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3 text-xs text-stone-700"
         >
           <div>
-            <div className="flex items-center gap-2 font-semibold">
-              <ShieldAlert size={15} className="shrink-0 text-rose-700" />
+            <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
+              <ShieldAlert size={15} className="shrink-0 text-rose-600" />
               <span>Table manquante (PGRST205 — aucune donnée fictive)</span>
             </div>
-            <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-rose-800">
+            <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-stone-600">
               {missingTables.map((m) => (
                 <li key={m.table}>
-                  {m.table} ({m.code}) — {m.message}
+                  public.{m.table} · {m.code} — {m.message}
                 </li>
               ))}
             </ul>
@@ -163,7 +163,7 @@ export default function TreasuryPanel({
           <button
             type="button"
             onClick={() => void onRefresh()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
           >
             <RefreshCw size={12} />
             Réessayer
