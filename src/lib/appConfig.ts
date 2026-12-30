@@ -19,10 +19,10 @@ function validateHttpUrl(value?: string): string | null {
   }
 }
 
-export const APP_RELEASE_VERSION = 'v1.0.8';
+export const APP_RELEASE_VERSION = 'v1.0.9';
 
 export const DEFAULT_APK_DOWNLOAD_URL =
-  'https://github.com/franckkabore0121-jpg/ELECTRO-MEN/releases/download/v1.0.8/ELECTRO-MEN.apk';
+  'https://github.com/franckkabore0121-jpg/ELECTRO-MEN/releases/download/v1.0.9/ELECTRO-MEN.apk';
 
 export function validateApkDownloadUrl(value?: string | null): string | null {
   const trimmed = value?.trim();
@@ -47,7 +47,7 @@ const rawApkDownloadUrl = (
 
 /**
  * URL directe de téléchargement de l'application Android (APK / Release GitHub).
- * Rejette tout lien /commits/ ou hash sha256 et utilise par défaut la release officielle v1.0.8.
+ * Rejette tout lien /commits/ ou hash sha256 et utilise par défaut la release officielle v1.0.9.
  */
 export const APK_DOWNLOAD_URL =
   validateApkDownloadUrl(rawApkDownloadUrl) ?? DEFAULT_APK_DOWNLOAD_URL;
