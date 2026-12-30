@@ -595,8 +595,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           changed_by: auth.actor.email,
           reason,
         })
-        .select('*')
-        .single()
+        .select('id')
 
       if (snapErr) {
         sendJson(res, 502, { error: snapErr.message, code: snapErr.code ?? null })
