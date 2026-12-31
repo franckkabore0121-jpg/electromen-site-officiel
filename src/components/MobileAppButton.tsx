@@ -135,34 +135,6 @@ export default function MobileAppButton({ apkUrl }: MobileAppButtonProps) {
     }
   }
 
-  const handleOpenHostedApp = async () => {
-    setPwaFeedback(null)
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setPwaFeedback({
-        type: 'error',
-        text: 'Aucune connexion réseau détectée. Vérifiez votre accès internet.',
-      })
-      return
-    }
-    setPwaBusy(true)
-    try {
-      const opened = window.open(hostedAppUrl, '_blank', 'noopener,noreferrer')
-      if (!opened) {
-        window.location.href = hostedAppUrl
-      }
-      setPwaFeedback({
-        type: 'success',
-        text: 'Ouverture de l’application ELECTRO-MEN hébergée…',
-      })
-    } catch {
-      setPwaFeedback({
-        type: 'error',
-        text: `Impossible d’ouvrir ${hostedAppUrl}. Vérifiez votre réseau.`,
-      })
-    } finally {
-      setPwaBusy(false)
-    }
-  }
 
   const handleDownloadApk = async (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
@@ -299,15 +271,15 @@ export default function MobileAppButton({ apkUrl }: MobileAppButtonProps) {
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={pwaBusy}
-                    onClick={() => void handleOpenHostedApp()}
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518] disabled:opacity-60"
+                  <a
+                    href={hostedAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518]"
                   >
                     <ExternalLink size={13} />
                     <span>Ouvrir l’app web</span>
-                  </button>
+                  </a>
                 </div>
 
                 {showIOSGuide && (

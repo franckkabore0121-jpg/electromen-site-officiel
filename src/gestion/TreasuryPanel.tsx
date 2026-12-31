@@ -326,21 +326,24 @@ export default function TreasuryPanel({
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        {[
-          { label: 'Caisse', value: fmtExactFcfa(balances?.cash), tone: 'text-[#1C1917]' },
-          { label: 'Mobile Money', value: fmtExactFcfa(balances?.mobile_money), tone: 'text-[#1C1917]' },
-          { label: 'Banque', value: fmtExactFcfa(balances?.bank), tone: 'text-[#1C1917]' },
-          { label: 'Liquidités totales', value: fmtExactFcfa(balances?.total_liquidity), tone: 'text-[#8F6518]' },
-          { label: 'CA (hors transferts)', value: fmtExactFcfa(balances?.revenue_excl_transfers), tone: 'text-emerald-700' },
-          { label: 'Dépenses (hors transf.)', value: fmtExactFcfa(balances?.expenses_excl_transfers), tone: 'text-rose-700' },
-        ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
-            <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
-            <p className={`mt-1 font-mono text-[15px] font-bold tabular-nums ${kpi.tone}`}>
-              {kpi.value}
-            </p>
-          </div>
-        ))}
+        {(() => {
+          const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
+          return [
+            { label: 'Caisse', value: hasData ? fmtExactFcfa(balances?.cash) : '—', tone: 'text-[#1C1917]' },
+            { label: 'Mobile Money', value: hasData ? fmtExactFcfa(balances?.mobile_money) : '—', tone: 'text-[#1C1917]' },
+            { label: 'Banque', value: hasData ? fmtExactFcfa(balances?.bank) : '—', tone: 'text-[#1C1917]' },
+            { label: 'Liquidités totales', value: hasData ? fmtExactFcfa(balances?.total_liquidity) : '—', tone: 'text-[#8F6518]' },
+            { label: 'CA (hors transferts)', value: hasData ? fmtExactFcfa(balances?.revenue_excl_transfers) : '—', tone: 'text-emerald-700' },
+            { label: 'Dépenses (hors transf.)', value: hasData ? fmtExactFcfa(balances?.expenses_excl_transfers) : '—', tone: 'text-rose-700' },
+          ].map((kpi) => (
+            <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
+              <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
+              <p className={`mt-1 font-mono text-[15px] font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
+                {kpi.value}
+              </p>
+            </div>
+          ))
+        })()}
       </div>
 
       {/* Form 1: Enregistrer une vente */}

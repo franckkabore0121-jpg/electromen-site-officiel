@@ -408,38 +408,63 @@ export default function LotsFinancePanel({
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          { label: 'Capital engagé', value: fmtExactFcfa(summary?.total_capital_invested_fcfa) },
-          { label: 'Capital récupéré / déduit', value: fmtExactFcfa(capitalRecoveredNum) },
-          { label: 'Capital restant', value: fmtExactFcfa(summary?.total_remaining_capital_fcfa) },
-          {
-            label: 'Part investisseurs (12–18 %)',
-            value: fmtExactFcfa(summary?.total_investor_share_fcfa),
-            accent: 'text-[#8F6518]',
-          },
-          { label: 'CA encaissé', value: fmtExactFcfa(summary?.total_cash_collected_fcfa) },
-          { label: 'COGS', value: fmtExactFcfa(summary?.total_cogs_fcfa) },
-          { label: 'Dépenses imputables', value: fmtExactFcfa(summary?.total_expenses_fcfa) },
-          {
-            label: 'Résultat net',
-            value: fmtExactFcfa(summary?.total_net_result_fcfa),
-            accent:
-              Number(summary?.total_net_result_fcfa ?? 0) > 0
-                ? 'text-emerald-700'
-                : Number(summary?.total_net_result_fcfa ?? 0) < 0
-                  ? 'text-rose-700'
-                  : 'text-[#1C1917]',
-          },
-        ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
-            <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
-            <p
-              className={`mt-1.5 font-mono text-[15px] font-bold tabular-nums ${kpi.accent ?? 'text-[#1C1917]'}`}
-            >
-              {kpi.value}
-            </p>
-          </div>
-        ))}
+        {(() => {
+          const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
+          const dash = '—'
+          return [
+            {
+              label: 'Capital engagé',
+              value: hasData ? fmtExactFcfa(summary?.total_capital_invested_fcfa) : dash,
+            },
+            {
+              label: 'Capital récupéré / déduit',
+              value: hasData ? fmtExactFcfa(capitalRecoveredNum) : dash,
+            },
+            {
+              label: 'Capital restant',
+              value: hasData ? fmtExactFcfa(summary?.total_remaining_capital_fcfa) : dash,
+            },
+            {
+              label: 'Part investisseurs (12–18 %)',
+              value: hasData ? fmtExactFcfa(summary?.total_investor_share_fcfa) : dash,
+              accent: 'text-[#8F6518]',
+            },
+            {
+              label: 'CA encaissé',
+              value: hasData ? fmtExactFcfa(summary?.total_cash_collected_fcfa) : dash,
+            },
+            {
+              label: 'COGS',
+              value: hasData ? fmtExactFcfa(summary?.total_cogs_fcfa) : dash,
+            },
+            {
+              label: 'Dépenses imputables',
+              value: hasData ? fmtExactFcfa(summary?.total_expenses_fcfa) : dash,
+            },
+            {
+              label: 'Résultat net',
+              value: hasData ? fmtExactFcfa(summary?.total_net_result_fcfa) : dash,
+              accent: !hasData
+                ? 'text-stone-400'
+                : Number(summary?.total_net_result_fcfa ?? 0) > 0
+                  ? 'text-emerald-700'
+                  : Number(summary?.total_net_result_fcfa ?? 0) < 0
+                    ? 'text-rose-700'
+                    : 'text-[#1C1917]',
+            },
+          ].map((kpi) => (
+            <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+              <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
+              <p
+                className={`mt-1.5 font-mono text-[15px] font-bold tabular-nums ${
+                  hasData ? (kpi.accent ?? 'text-[#1C1917]') : 'text-stone-400'
+                }`}
+              >
+                {kpi.value}
+              </p>
+            </div>
+          ))
+        })()}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">

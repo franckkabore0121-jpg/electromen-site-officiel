@@ -4,7 +4,6 @@ import {
   DEFAULT_GESTION_PERMISSIONS,
   applySecurityHeaders,
   getAdminApiKeyStatus,
-  getAuthenticatedSession,
   getSupabaseAdmin,
   getSupabaseConfigError,
   hashPassword,
@@ -51,30 +50,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     }
 
     if (!adminKeyAuthorized) {
-      const session = getAuthenticatedSession(req)
-      if (!session) {
+      const auth = await resolveGestionActor(req, undefined, supabase)
+      if (auth.authorized === false) {
         const keyStatus = getAdminApiKeyStatus()
-        sendJson(res, keyStatus === 'too_short' ? 503 : 401, {
+        sendJson(res, auth.status === 401 && keyStatus === 'too_short' ? 503 : auth.status, {
           error:
-            keyStatus === 'too_short'
+            auth.status === 401 && keyStatus === 'too_short'
               ? 'Variable serveur GESTION_ADMIN_API_KEY trop courte (16 caractères minimum).'
-              : 'Authentification administrateur requise (session super_admin ou GESTION_ADMIN_API_KEY).',
+              : auth.error,
         })
         return
       }
-
-      const auth = await resolveGestionActor(req, undefined, supabase)
-      if (auth.authorized === false) {
-        sendJson(res, auth.status, { error: auth.error })
-        return
-      }
-      if (
-        auth.actor.sub === 'gestion_test_mode' ||
-        (auth.actor.role !== 'super_admin' && auth.actor.role !== 'admin')
-      ) {
+      const allowedRole =
+        auth.actor.role === 'super_admin' ||
+        auth.actor.role === 'admin' ||
+        auth.actor.role === 'admin_secondary'
+      if (auth.actor.sub === 'gestion_test_mode' || !allowedRole) {
         sendJson(res, 403, {
           error:
-            'Seul l’administrateur principal (super_admin ou GESTION_ADMIN_API_KEY) peut créer, modifier ou attribuer les comptes et rôles.',
+            'Seuls un administrateur principal, un administrateur secondaire ou la clé serveur GESTION_ADMIN_API_KEY peuvent gérer les comptes et rôles.',
         })
         return
       }
@@ -158,17 +152,30 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       }
 
       const role = typeof body.role === 'string' && body.role.trim() ? body.role.trim() : 'gestion'
-      const extraRoles = Array.isArray(body.extra_roles)
+      const isPrivilegedTarget = role === 'super_admin' || role === 'admin' || role === 'admin_secondary'
+      if (actor.role === 'admin_secondary' && isPrivilegedTarget) {
+        sendJson(res, 403, {
+          error:
+            'Un administrateur secondaire peut créer des gestionnaires, mais seul l’administrateur principal peut nommer un administrateur.',
+        })
+        return
+      }
+
+      const rawExtraRoles = Array.isArray(body.extra_roles)
         ? body.extra_roles.filter(
             (r): r is string =>
               typeof r === 'string' &&
               (AVAILABLE_EXTRA_ROLES as readonly string[]).includes(r),
           )
         : []
+      const extraRoles =
+        role === 'admin_secondary' && !rawExtraRoles.includes('admin_support')
+          ? ['admin_support', ...rawExtraRoles]
+          : rawExtraRoles
 
-      // Automatically activate default gestion permissions when role === 'gestion'.
+      // Automatically activate default gestion permissions for gestion & admin_secondary.
       const basePermissions =
-        role === 'gestion'
+        role === 'gestion' || role === 'admin_secondary'
           ? { ...DEFAULT_GESTION_PERMISSIONS }
           : normalizePermissions(body.permissions)
       const permissions =
@@ -244,6 +251,19 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         ? (sanitizeManagerRow(existingRow as unknown as Record<string, unknown>) as unknown as Record<string, unknown>)
         : null
 
+      const existingRole =
+        existingRow && typeof existingRow.role === 'string' ? existingRow.role : 'gestion'
+      if (
+        actor.role === 'admin_secondary' &&
+        (existingRole === 'super_admin' || existingRole === 'admin' || existingRole === 'admin_secondary')
+      ) {
+        sendJson(res, 403, {
+          error:
+            'Seul l’administrateur principal peut modifier un compte administrateur.',
+        })
+        return
+      }
+
       const patch: Record<string, unknown> = {}
       if (typeof body.full_name === 'string') {
         patch.full_name = body.full_name.trim().slice(0, 120) || null
@@ -252,7 +272,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         patch.is_active = body.is_active
       }
       if (typeof body.role === 'string' && body.role.trim()) {
-        patch.role = body.role.trim().slice(0, 40)
+        const nextRole = body.role.trim().slice(0, 40)
+        if (
+          actor.role === 'admin_secondary' &&
+          (nextRole === 'super_admin' || nextRole === 'admin' || nextRole === 'admin_secondary')
+        ) {
+          sendJson(res, 403, {
+            error:
+              'Seul l’administrateur principal peut attribuer un rôle administrateur.',
+          })
+          return
+        }
+        patch.role = nextRole
       }
       if (Array.isArray(body.extra_roles)) {
         patch.extra_roles = body.extra_roles.filter(
@@ -332,6 +363,19 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         .select('id, email, full_name, role, extra_roles, permissions, is_active, created_at, updated_at')
         .eq('id', id)
         .maybeSingle()
+
+      const existingRole =
+        existingRow && typeof existingRow.role === 'string' ? existingRow.role : 'gestion'
+      if (
+        actor.role === 'admin_secondary' &&
+        (existingRole === 'super_admin' || existingRole === 'admin' || existingRole === 'admin_secondary')
+      ) {
+        sendJson(res, 403, {
+          error:
+            'Seul l’administrateur principal peut supprimer un compte administrateur.',
+        })
+        return
+      }
 
       const { data, error } = await supabase
         .from('gestion_managers')

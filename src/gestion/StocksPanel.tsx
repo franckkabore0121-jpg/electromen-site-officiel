@@ -320,26 +320,29 @@ export default function StocksPanel({
 
       {/* KPI Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
-        {[
-          { label: 'Entrées', value: fmtQty(totals?.total_in), tone: 'text-emerald-700' },
-          { label: 'Sorties', value: fmtQty(totals?.total_out), tone: 'text-sky-700' },
-          { label: 'Réservations', value: fmtQty(totals?.total_reserved), tone: 'text-amber-700' },
-          { label: 'Retours', value: fmtQty(totals?.total_returned), tone: 'text-stone-700' },
-          { label: 'Pertes / Endom.', value: fmtQty(totals?.total_damaged), tone: 'text-rose-700' },
-          { label: 'Net disponible', value: fmtQty(totals?.net_available), tone: 'text-[#8F6518]' },
-          {
-            label: 'Ruptures',
-            value: String(rupturesCount),
-            tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
-          },
-        ].map((kpi) => (
-          <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
-            <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
-            <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${kpi.tone}`}>
-              {kpi.value}
-            </p>
-          </div>
-        ))}
+        {(() => {
+          const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
+          return [
+            { label: 'Entrées', value: hasData ? fmtQty(totals?.total_in) : '—', tone: 'text-emerald-700' },
+            { label: 'Sorties', value: hasData ? fmtQty(totals?.total_out) : '—', tone: 'text-sky-700' },
+            { label: 'Réservations', value: hasData ? fmtQty(totals?.total_reserved) : '—', tone: 'text-amber-700' },
+            { label: 'Retours', value: hasData ? fmtQty(totals?.total_returned) : '—', tone: 'text-stone-700' },
+            { label: 'Pertes / Endom.', value: hasData ? fmtQty(totals?.total_damaged) : '—', tone: 'text-rose-700' },
+            { label: 'Net disponible', value: hasData ? fmtQty(totals?.net_available) : '—', tone: 'text-[#8F6518]' },
+            {
+              label: 'Ruptures',
+              value: hasData ? String(rupturesCount) : '—',
+              tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
+            },
+          ].map((kpi) => (
+            <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
+              <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
+              <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
+                {kpi.value}
+              </p>
+            </div>
+          ))
+        })()}
       </div>
 
       {/* Form 1: Enregistrer une vente */}

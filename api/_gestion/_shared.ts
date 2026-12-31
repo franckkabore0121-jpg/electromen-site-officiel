@@ -390,6 +390,67 @@ export async function resolveGestionActor(
   }
 
   const session = getAuthenticatedSession(req)
+  const bearer = extractBearer(req)
+  if (bearer && !session && supabase) {
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser(bearer)
+      const authUser = userData?.user
+      if (!userError && authUser?.email) {
+        const verifiedEmail = authUser.email.trim().toLowerCase()
+        const configuredAdminEmail = process.env.GESTION_ADMIN_EMAIL?.trim().toLowerCase() || ''
+
+        if (configuredAdminEmail && verifiedEmail === configuredAdminEmail) {
+          return {
+            authorized: true,
+            actor: {
+              sub: authUser.id,
+              email: verifiedEmail,
+              fullName: 'Administrateur principal',
+              role: 'super_admin',
+              extraRoles: [],
+              permissions: getAdminPermissions(),
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            },
+          }
+        }
+
+        const { data: managerRow, error: managerErr } = await supabase
+          .from('gestion_managers')
+          .select('id, email, full_name, role, extra_roles, permissions, is_active')
+          .ilike('email', verifiedEmail)
+          .maybeSingle()
+
+        if (!managerErr && managerRow && managerRow.is_active !== false) {
+          const liveActor: SessionPayload = {
+            sub: String(managerRow.id),
+            email: String(managerRow.email ?? verifiedEmail),
+            fullName: typeof managerRow.full_name === 'string' ? managerRow.full_name : null,
+            role: typeof managerRow.role === 'string' ? managerRow.role : 'gestion',
+            extraRoles: Array.isArray(managerRow.extra_roles)
+              ? managerRow.extra_roles.filter((r): r is string => typeof r === 'string')
+              : [],
+            permissions: normalizePermissions(managerRow.permissions),
+            exp: Math.floor(Date.now() / 1000) + 3600,
+          }
+          const isSuper = liveActor.role === 'super_admin' || liveActor.role === 'admin'
+          if (requiredPermission && !isSuper && !liveActor.permissions[requiredPermission]) {
+            return {
+              authorized: false,
+              status: 403,
+              error:
+                requiredPermission === 'manage_products'
+                  ? 'Action bloquée : un gestionnaire ne peut pas créer, publier ou modifier le catalogue produits sans autorisation explicite de l’administrateur principal.'
+                  : `Permission manquante (${requiredPermission}) : contactez l’administrateur principal.`,
+            }
+          }
+          return { authorized: true, actor: liveActor }
+        }
+      }
+    } catch {
+      // Fall through to standard auth check
+    }
+  }
+
   if (session) {
     let liveActor: SessionPayload = {
       ...session,

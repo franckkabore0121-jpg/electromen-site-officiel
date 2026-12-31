@@ -124,7 +124,7 @@ const ALL_NAV_ITEMS: Array<{
   { id: 'investments', label: 'Investissements & Clôture', icon: TrendingUp },
   { id: 'investors', label: 'Investisseurs', icon: UserRoundCheck },
   { id: 'products', label: 'Produits', icon: Package },
-  { id: 'roles', label: 'Rôles & accès', icon: ShieldCheck },
+  { id: 'roles', label: 'Sécurité & Gestion', icon: ShieldCheck },
   { id: 'logs', label: 'Audit', icon: History },
 ]
 
@@ -348,16 +348,35 @@ export default function GestionApp() {
     }
   }, [session?.token, showToast])
 
-  // Honor GESTION_AUTH_REQUIRED configured on the server without exposing secrets client-side.
+  // Honor GESTION_AUTH_REQUIRED configured on the server and reuse any existing Supabase Auth admin/manager session directly (no second password wall).
   useEffect(() => {
     let active = true
-    void fetchGestionAuthStatus().then((serverFlag) => {
+    const init = async () => {
+      const serverFlag = await fetchGestionAuthStatus()
       if (!active) return
       if (typeof serverFlag === 'boolean') {
         setAuthRequired(serverFlag)
       }
-      setAuthChecked(true)
-    })
+      if (supabase) {
+        try {
+          const { data } = await supabase.auth.getSession()
+          const accessToken = data.session?.access_token
+          if (accessToken && active) {
+            const profile = await fetchCurrentGestionProfile(accessToken)
+            if (active && profile.ok && profile.user.id !== 'gestion_test_mode') {
+              setSession({
+                token: accessToken,
+                user: profile.user,
+              })
+            }
+          }
+        } catch {
+          // Ignore silent SSO check failures; standard login remains available if required.
+        }
+      }
+      if (active) setAuthChecked(true)
+    }
+    void init()
     return () => {
       active = false
     }
@@ -905,11 +924,20 @@ export default function GestionApp() {
     }
   }
 
-  const stockRupturesCount = (stocksOverview?.balances ?? []).filter(
-    (b) => Number(b.available) <= 0,
-  ).length
+  const hasTreasuryError =
+    Boolean(treasuryOverview?.error) ||
+    (treasuryOverview !== null && !treasuryOverview.ok && treasuryOverview.missingTables.length > 0)
+  const hasTreasuryData = treasuryOverview !== null && treasuryOverview.ok && !treasuryOverview.error
   const treasuryLiquidity = Number(treasuryOverview?.balances.total_liquidity ?? 0)
-  const netStockAvailable = stocksOverview?.totals.net_available ?? '0'
+
+  const hasStocksError =
+    Boolean(stocksOverview?.error) ||
+    (stocksOverview !== null && !stocksOverview.ok && stocksOverview.missingTables.length > 0)
+  const hasStocksData = stocksOverview !== null && stocksOverview.ok && !stocksOverview.error
+  const stockRupturesCount = hasStocksData
+    ? (stocksOverview?.balances ?? []).filter((b) => Number(b.available) <= 0).length
+    : null
+  const netStockAvailable = hasStocksData ? stocksOverview?.totals.net_available ?? '0' : null
 
   const ROLE_LABELS: Record<string, string> = {
     super_admin: 'Super administrateur',
@@ -935,7 +963,7 @@ export default function GestionApp() {
     investments: 'Investissements & Clôture',
     investors: 'Investisseurs',
     products: 'Catalogue produits',
-    roles: 'Comptes & rôles',
+    roles: 'Sécurité & Gestion',
     logs: 'Audit gestion & financement',
   }
   const activeNavItem = navItems.find((item) => item.id === activeTab)
@@ -1271,10 +1299,18 @@ export default function GestionApp() {
                   <Clock size={14} className="shrink-0 text-[#C89B2B]" />
                 </div>
                 <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#1C1917] sm:text-2xl">
-                  {kpis.dashPendingInvCount}
+                  {loadError && investments.length === 0
+                    ? '—'
+                    : isLoading && investments.length === 0
+                      ? '…'
+                      : kpis.dashPendingInvCount}
                 </p>
                 <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-stone-500">
-                  {formatFcfa(kpis.dashPendingInvAmount)}
+                  {loadError && investments.length === 0
+                    ? 'Indisponible (API)'
+                    : isLoading && investments.length === 0
+                      ? 'Chargement…'
+                      : formatFcfa(kpis.dashPendingInvAmount)}
                 </p>
               </button>
 
@@ -1297,10 +1333,18 @@ export default function GestionApp() {
                   <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
                 </div>
                 <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#1C1917] sm:text-2xl">
-                  {kpis.dashConfirmedInvCount}
+                  {loadError && investments.length === 0
+                    ? '—'
+                    : isLoading && investments.length === 0
+                      ? '…'
+                      : kpis.dashConfirmedInvCount}
                 </p>
                 <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-emerald-700">
-                  {formatFcfa(kpis.dashConfirmedInvAmount)}
+                  {loadError && investments.length === 0
+                    ? 'Indisponible (API)'
+                    : isLoading && investments.length === 0
+                      ? 'Chargement…'
+                      : formatFcfa(kpis.dashConfirmedInvAmount)}
                 </p>
               </button>
 
@@ -1322,10 +1366,14 @@ export default function GestionApp() {
                   <Wallet size={14} className="shrink-0 text-[#C89B2B]" />
                 </div>
                 <p className="mt-1.5 truncate font-mono text-base font-bold tabular-nums text-[#1C1917] sm:text-xl">
-                  {formatFcfa(treasuryLiquidity)}
+                  {hasTreasuryData ? formatFcfa(treasuryLiquidity) : isLoading && !treasuryOverview ? '…' : '—'}
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-stone-500">
-                  Caisse · MM · Banque
+                  {hasTreasuryData
+                    ? 'Caisse · MM · Banque'
+                    : hasTreasuryError
+                      ? 'Indisponible (API / table)'
+                      : 'En attente de données'}
                 </p>
               </button>
 
@@ -1347,10 +1395,16 @@ export default function GestionApp() {
                   <Boxes size={14} className="shrink-0 text-[#C89B2B]" />
                 </div>
                 <p className="mt-1.5 truncate font-mono text-xl font-bold tabular-nums text-[#1C1917] sm:text-2xl">
-                  {netStockAvailable}
+                  {netStockAvailable !== null ? netStockAvailable : isLoading && !stocksOverview ? '…' : '—'}
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-stone-500">
-                  {stockRupturesCount > 0 ? `${stockRupturesCount} rupture(s)` : `${kpis.dashOrdersCount} cmd.`}
+                  {hasStocksData
+                    ? stockRupturesCount && stockRupturesCount > 0
+                      ? `${stockRupturesCount} rupture(s)`
+                      : `${kpis.dashOrdersCount} cmd.`
+                    : hasStocksError
+                      ? 'Indisponible (API / table)'
+                      : 'En attente de données'}
                 </p>
               </button>
             </section>
@@ -2451,13 +2505,15 @@ export default function GestionApp() {
           />
         )}
 
-        {/* ROLES & ACCESS (parity card view; write actions strictly super_admin/admin server-enforced) */}
+        {/* SÉCURITÉ & GESTION (accès Gestion, admin secondaire et gestionnaires) */}
         {activeTab === 'roles' && (
           <RolesPanel
             sessionToken={session?.token ?? null}
             currentUser={session?.user ?? null}
-            canManageRoles={isSuperAdmin}
+            canManageRoles={isSuperAdmin || activeRole === 'admin_secondary'}
+            canNominateAdmins={isSuperAdmin}
             syncTick={syncTick}
+            onNavigate={navigateTab}
             onNotify={showToast}
           />
         )}

@@ -267,7 +267,12 @@ function mapInvestmentRow(
   table: InvestmentTableName,
   row: Record<string, unknown>,
 ): GestionInvestmentRecord {
-  const id = String(row.id ?? row.reference ?? `${table}-${Math.random().toString(36).slice(2, 8)}`)
+  const id = String(
+    row.id ??
+      row.reference ??
+      row.ref ??
+      `${table}-${String(row.created_at ?? row.email ?? row.investor_email ?? 'row')}`,
+  )
   const rawShares = row.shares ?? row.shares_count ?? row.quantity
   const sharesCount =
     typeof rawShares === 'number' && Number.isFinite(rawShares)

@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
+  CheckCircle2,
   Lock,
   Plus,
   RefreshCw,
@@ -8,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserCog,
   UserPlus,
   X,
 } from 'lucide-react'
@@ -16,6 +19,7 @@ import { DEFAULT_GESTION_PERMISSIONS, formatDateTime } from './config'
 import type {
   GestionPermissions,
   GestionSession,
+  GestionTab,
   MissingTableDiagnostic,
   PermissionKey,
 } from './types'
@@ -36,11 +40,13 @@ interface RolesPanelProps {
   sessionToken: string | null
   currentUser: GestionSession['user'] | null
   canManageRoles: boolean
+  canNominateAdmins?: boolean
   syncTick: number
+  onNavigate?: (tab: GestionTab) => void
   onNotify: (type: 'success' | 'error', text: string) => void
 }
 
-const ROLE_OPTIONS = [
+const ALL_ROLE_OPTIONS = [
   { value: 'gestion', label: 'Gestionnaire' },
   { value: 'admin_secondary', label: 'Administrateur secondaire' },
   { value: 'admin', label: 'Administrateur' },
@@ -72,7 +78,7 @@ const PERMISSION_LABELS: Array<{ key: PermissionKey; label: string }> = [
 ]
 
 function getRoleLabel(role: string): string {
-  return ROLE_OPTIONS.find((opt) => opt.value === role)?.label ?? role
+  return ALL_ROLE_OPTIONS.find((opt) => opt.value === role)?.label ?? role
 }
 
 function getInitials(name: string | null, email: string): string {
@@ -80,6 +86,10 @@ function getInitials(name: string | null, email: string): string {
   const parts = source.split(/[\s@._-]+/).filter(Boolean)
   if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
   return source.slice(0, 2).toUpperCase()
+}
+
+function isAdminRole(role: string): boolean {
+  return role === 'super_admin' || role === 'admin' || role === 'admin_secondary'
 }
 
 interface AccountRoleCardProps {
@@ -94,11 +104,6 @@ interface AccountRoleCardProps {
   onCancelDelete?: () => void
 }
 
-/**
- * Shared mobile-admin account & role card design:
- * clean white surface, hairline border, initials avatar, unboxed metadata,
- * explicit permission matrix, and action controls strictly gated by server role.
- */
 function AccountRoleCard({
   account,
   isCurrentUser = false,
@@ -147,7 +152,6 @@ function AccountRoleCard({
         </span>
       </div>
 
-      {/* Role & Scope metadata (unboxed hairline row) */}
       <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-[#F2EFE8] py-3 text-xs">
         <div className="min-w-0">
           <p className="text-[11px] text-stone-500">Rôle principal</p>
@@ -162,7 +166,7 @@ function AccountRoleCard({
               canManageProducts ? 'text-emerald-700' : 'text-stone-600'
             }`}
           >
-            {canManageProducts ? 'Autorisé' : 'Lecture seule'}
+            {canManageProducts ? 'Autorisé' : 'Sur attribution'}
           </p>
         </div>
         <div className="col-span-2 min-w-0">
@@ -175,7 +179,6 @@ function AccountRoleCard({
         </div>
       </div>
 
-      {/* Permissions summary */}
       <div className="mt-3 flex-1">
         <p className="mb-2 text-[11px] font-medium text-stone-500">
           Droits actifs ({activePermissions.length}/{PERMISSION_LABELS.length})
@@ -205,7 +208,6 @@ function AccountRoleCard({
         </div>
       </div>
 
-      {/* Footer metadata & actions */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F2EFE8] pt-3 text-[11px] text-stone-500">
         <span className="font-mono">
           {isCurrentUser
@@ -215,7 +217,7 @@ function AccountRoleCard({
               : `Créé ${formatDateTime(account.created_at)}`}
         </span>
 
-        {canEdit ? (
+        {canEdit && (
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -254,21 +256,23 @@ function AccountRoleCard({
               </button>
             )}
           </div>
-        ) : (
-          <span className="text-[11px] font-medium text-stone-400">
-            Géré par l’administrateur
-          </span>
         )}
       </div>
     </article>
   )
 }
 
+const INPUT_CLASS =
+  'h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none focus:border-[#C89B2B] focus:bg-white'
+const LABEL_CLASS = 'mb-1 block text-[11px] font-semibold text-stone-700'
+
 export default function RolesPanel({
   sessionToken,
   currentUser,
   canManageRoles,
+  canNominateAdmins = false,
   syncTick,
+  onNavigate,
   onNotify,
 }: RolesPanelProps) {
   const [managers, setManagers] = useState<ManagerAccount[]>([])
@@ -280,10 +284,11 @@ export default function RolesPanel({
   const [loading, setLoading] = useState(canManageRoles)
   const [error, setError] = useState<string | null>(null)
   const [errorHint, setErrorHint] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
 
-  // Create form state
-  const [showCreate, setShowCreate] = useState(false)
+  // Unified create form state (preset for either manager or secondary admin)
+  const [createPreset, setCreatePreset] = useState<'none' | 'manager' | 'admin_secondary'>('none')
   const [newEmail, setNewEmail] = useState('')
   const [newName, setNewName] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -305,6 +310,14 @@ export default function RolesPanel({
   const [editPassword, setEditPassword] = useState('')
   const [editReason, setEditReason] = useState('')
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
+
+  const assignableRoleOptions = useMemo(
+    () =>
+      canNominateAdmins
+        ? ALL_ROLE_OPTIONS
+        : ALL_ROLE_OPTIONS.filter((opt) => opt.value === 'gestion'),
+    [canNominateAdmins],
+  )
 
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = {
@@ -343,9 +356,9 @@ export default function RolesPanel({
         setErrorHint(
           payload.hint ||
             (response.status === 401 || response.status === 403
-              ? 'Vérifiez votre session administrateur ou la clé serveur GESTION_ADMIN_API_KEY.'
+              ? 'La vérification serveur a refusé la requête. Assurez-vous d’être connecté avec un compte administrateur autorisé.'
               : response.status === 404
-                ? 'Route serveur /api/gestion/managers introuvable.'
+                ? 'Route serveur /api/gestion/managers introuvable sur cet environnement.'
                 : null),
         )
         return
@@ -365,7 +378,6 @@ export default function RolesPanel({
     }
   }, [authHeaders, canManageRoles])
 
-  // Auto-sync on mount and on Supabase Realtime updates (no manual Actualiser button)
   useEffect(() => {
     void loadManagers()
   }, [loadManagers, syncTick])
@@ -394,7 +406,28 @@ export default function RolesPanel({
       }
     : null
 
+  const openCreatePreset = (preset: 'manager' | 'admin_secondary') => {
+    setEditing(null)
+    setFeedback(null)
+    if (createPreset === preset) {
+      setCreatePreset('none')
+      return
+    }
+    setCreatePreset(preset)
+    if (preset === 'admin_secondary') {
+      setNewRole('admin_secondary')
+      setNewExtraRoles(['admin_support'])
+      setNewPermissions({ ...DEFAULT_GESTION_PERMISSIONS, manage_products: true })
+    } else {
+      setNewRole('gestion')
+      setNewExtraRoles([])
+      setNewPermissions({ ...DEFAULT_GESTION_PERMISSIONS })
+    }
+  }
+
   const startEdit = (m: ManagerAccount) => {
+    setCreatePreset('none')
+    setFeedback(null)
     setEditing(m)
     setEditRole(m.role)
     setEditExtraRoles([...m.extra_roles])
@@ -402,7 +435,6 @@ export default function RolesPanel({
     setEditActive(m.is_active)
     setEditPassword('')
     setEditReason('')
-    setShowCreate(false)
   }
 
   const toggleExtraRole = (current: string[], role: string, setter: (next: string[]) => void) => {
@@ -411,6 +443,7 @@ export default function RolesPanel({
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault()
+    setFeedback(null)
     setSaving(true)
     try {
       const response = await fetch('/api/gestion/managers', {
@@ -423,16 +456,27 @@ export default function RolesPanel({
           role: newRole,
           extra_roles: newExtraRoles,
           permissions: newPermissions,
-          reason: newReason.trim() || 'Création du compte depuis /gestion',
+          reason:
+            newReason.trim() ||
+            (newRole === 'admin_secondary'
+              ? 'Nomination d’un administrateur secondaire depuis Sécurité & Gestion'
+              : 'Création d’un gestionnaire depuis Sécurité & Gestion'),
         }),
       })
       const payload = (await response.json().catch(() => ({}))) as { error?: string }
       if (!response.ok) {
-        onNotify('error', payload.error || `Échec création (HTTP ${response.status}).`)
+        const msg = payload.error || `Échec création (HTTP ${response.status}).`
+        setFeedback({ type: 'error', text: msg })
+        onNotify('error', msg)
         return
       }
-      onNotify('success', 'Compte et rôle enregistrés avec succès.')
-      setShowCreate(false)
+      const msg =
+        newRole === 'admin_secondary'
+          ? `Administrateur secondaire ${newEmail.trim()} nommé avec succès.`
+          : `Gestionnaire ${newEmail.trim()} créé avec succès.`
+      setFeedback({ type: 'success', text: msg })
+      onNotify('success', msg)
+      setCreatePreset('none')
       setNewEmail('')
       setNewName('')
       setNewPassword('')
@@ -442,7 +486,9 @@ export default function RolesPanel({
       setNewReason('')
       await loadManagers()
     } catch (err) {
-      onNotify('error', err instanceof Error ? err.message : 'Erreur réseau lors de la création.')
+      const msg = err instanceof Error ? err.message : 'Erreur réseau lors de la création.'
+      setFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
     } finally {
       setSaving(false)
     }
@@ -451,6 +497,7 @@ export default function RolesPanel({
   const handleSaveEdit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!editing) return
+    setFeedback(null)
     setSaving(true)
     try {
       const response = await fetch('/api/gestion/managers', {
@@ -463,25 +510,32 @@ export default function RolesPanel({
           permissions: editPermissions,
           is_active: editActive,
           password: editPassword || undefined,
-          reason: editReason.trim() || 'Mise à jour des rôles et permissions depuis /gestion',
+          reason: editReason.trim() || 'Mise à jour des droits depuis Sécurité & Gestion',
         }),
       })
       const payload = (await response.json().catch(() => ({}))) as { error?: string }
       if (!response.ok) {
-        onNotify('error', payload.error || `Échec mise à jour (HTTP ${response.status}).`)
+        const msg = payload.error || `Échec mise à jour (HTTP ${response.status}).`
+        setFeedback({ type: 'error', text: msg })
+        onNotify('error', msg)
         return
       }
-      onNotify('success', `Rôles et accès mis à jour pour ${editing.email}.`)
+      const msg = `Rôles et accès mis à jour pour ${editing.email}.`
+      setFeedback({ type: 'success', text: msg })
+      onNotify('success', msg)
       setEditing(null)
       await loadManagers()
     } catch (err) {
-      onNotify('error', err instanceof Error ? err.message : 'Erreur réseau lors de la mise à jour.')
+      const msg = err instanceof Error ? err.message : 'Erreur réseau lors de la mise à jour.'
+      setFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
     } finally {
       setSaving(false)
     }
   }
 
   const handleDelete = async (id: string) => {
+    setFeedback(null)
     setSaving(true)
     try {
       const response = await fetch('/api/gestion/managers', {
@@ -489,20 +543,26 @@ export default function RolesPanel({
         headers: authHeaders(),
         body: JSON.stringify({
           id,
-          reason: 'Suppression du compte gestionnaire depuis /gestion',
+          reason: 'Suppression du compte depuis Sécurité & Gestion',
         }),
       })
       const payload = (await response.json().catch(() => ({}))) as { error?: string }
       if (!response.ok) {
-        onNotify('error', payload.error || `Échec suppression (HTTP ${response.status}).`)
+        const msg = payload.error || `Échec suppression (HTTP ${response.status}).`
+        setFeedback({ type: 'error', text: msg })
+        onNotify('error', msg)
         return
       }
-      onNotify('success', 'Compte supprimé (journalisé dans l’audit administrateur).')
+      const msg = 'Compte supprimé et journalisé.'
+      setFeedback({ type: 'success', text: msg })
+      onNotify('success', msg)
       setPendingDeleteId(null)
       if (editing?.id === id) setEditing(null)
       await loadManagers()
     } catch (err) {
-      onNotify('error', err instanceof Error ? err.message : 'Erreur réseau lors de la suppression.')
+      const msg = err instanceof Error ? err.message : 'Erreur réseau lors de la suppression.'
+      setFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
     } finally {
       setSaving(false)
     }
@@ -510,53 +570,99 @@ export default function RolesPanel({
 
   return (
     <div className="space-y-4">
-      {/* Centralized header / toolbar */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E8DEC0] bg-[#FAF7EE] text-[#8F6518]">
-            <ShieldCheck size={19} />
+      {/* Unified Security & Gestion access card */}
+      <section className="rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#E8DEC0] bg-[#FAF7EE] text-[#8F6518]">
+              <ShieldCheck size={19} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-[#1C1917]">Sécurité &amp; Gestion</h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Accès opérationnel Gestion, nomination d’un administrateur secondaire et gestion directe des comptes gestionnaires.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-sm font-bold text-[#1C1917]">Comptes &amp; rôles</h2>
-            <p className="mt-0.5 text-xs text-stone-500">
-              {canManageRoles
-                ? 'Fiches alignées sur l’espace administrateur mobile · Synchronisation automatique · Audit comptes réservé à l’admin.'
-                : 'Lecture seule : votre fiche reflète les rôles et permissions attribués par l’administrateur.'}
-            </p>
-          </div>
+
+          {canManageRoles && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canNominateAdmins && (
+                <button
+                  type="button"
+                  onClick={() => openCreatePreset('admin_secondary')}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#D4AF37] bg-[#FAF7EE] px-3 text-xs font-semibold text-[#8F6518] transition hover:bg-[#F4ECDA]"
+                >
+                  <UserCog size={14} />
+                  <span>Admin secondaire</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openCreatePreset('manager')}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
+              >
+                <UserPlus size={14} />
+                <span>Nouveau gestionnaire</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {canManageRoles && (
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="relative flex-1 sm:w-56 sm:flex-none">
-              <Search
-                size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filtrer un compte…"
-                className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] pl-8 pr-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(null)
-                setShowCreate((prev) => !prev)
-              }}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
-            >
-              <UserPlus size={14} />
-              <span>Nouveau compte</span>
-            </button>
+        {/* Direct Gestion access strip (no second password required once authenticated) */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F2EFE8] pt-3.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+            <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+            <span>
+              {currentUser
+                ? `Session active : ${currentUser.email} (${getRoleLabel(currentUser.role)}) — accès direct aux modules sans double mot de passe.`
+                : 'Accès direct aux modules opérationnels.'}
+            </span>
           </div>
-        )}
-      </div>
+          {onNavigate && (
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'finance', label: 'Lots & Finance' },
+                  { id: 'stocks', label: 'Stocks' },
+                  { id: 'treasury', label: 'Trésorerie' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAE7DF] bg-[#FCFCFB] px-2.5 text-[11px] font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518]"
+                >
+                  <span>{item.label}</span>
+                  <ArrowRight size={11} className="text-[#C89B2B]" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
-      {/* Explicit missing table / RLS / route diagnostic (Retry ONLY inside error box) */}
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
+          }`}
+        >
+          <span className="font-medium">{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-[11px] font-semibold opacity-70 hover:opacity-100"
+          >
+            Fermer
+          </button>
+        </div>
+      )}
+
       {(error || missingTables.length > 0) && (
         <div
           role="alert"
@@ -568,7 +674,7 @@ export default function RolesPanel({
               <p className="font-semibold text-[#1C1917]">
                 {missingTables.length > 0
                   ? 'Table ou schéma manquant (PGRST205)'
-                  : 'Accès aux comptes & rôles interrompu'}
+                  : 'Chargement des comptes interrompu'}
               </p>
               {error && <p className="text-stone-700">{error}</p>}
               {errorHint && <p className="text-[11px] text-stone-500">{errorHint}</p>}
@@ -597,33 +703,21 @@ export default function RolesPanel({
         </div>
       )}
 
-      {/* Read-only view for regular managers */}
+      {/* Active manager card when non-admin */}
       {!canManageRoles && currentAccountCard && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <AccountRoleCard account={currentAccountCard} isCurrentUser canEdit={false} />
           <div className="flex flex-col justify-center rounded-2xl border border-[#EAE7DF] bg-white p-5 text-xs text-stone-600">
-            <p className="font-bold text-[#1C1917]">Gouvernance des rôles</p>
+            <p className="font-bold text-[#1C1917]">Droits opérationnels actifs</p>
             <p className="mt-1.5 leading-relaxed">
-              Votre accès à l’espace de gestion respecte strictement les droits attribués depuis
-              l’espace administrateur. Pour modifier un rôle, une permission produit ou créer un
-              compte, adressez-vous à l’administrateur principal.
-            </p>
-            <p className="mt-3 border-t border-[#F2EFE8] pt-3 font-mono text-[11px] text-stone-500">
-              Source : public.gestion_managers · Route : /api/gestion/managers
+              Vos accès aux ventes, stocks, trésorerie, commandes, paiements et investissements sont appliqués directement selon votre profil. La nomination d’administrateurs secondaires et la création de comptes sont réservées à l’administrateur.
             </p>
           </div>
         </div>
       )}
 
-      {!canManageRoles && !currentAccountCard && (
-        <div className="rounded-2xl border border-[#EAE7DF] bg-white p-6 text-center text-xs text-stone-500">
-          Mode lecture sans session individuelle active. Connectez-vous avec un compte attribué par
-          l’administrateur pour afficher votre fiche de rôle.
-        </div>
-      )}
-
-      {/* Create account form (admin only) */}
-      {canManageRoles && showCreate && (
+      {/* Unified create form (manager or secondary admin) */}
+      {canManageRoles && createPreset !== 'none' && (
         <form
           onSubmit={(e) => void handleCreate(e)}
           className="space-y-4 rounded-2xl border border-[#DFBE68] bg-white p-5"
@@ -631,11 +725,13 @@ export default function RolesPanel({
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
               <Plus size={16} className="text-[#C89B2B]" />
-              Créer un compte &amp; attribuer les rôles
+              {createPreset === 'admin_secondary'
+                ? 'Nommer un administrateur secondaire'
+                : 'Créer un compte gestionnaire'}
             </h3>
             <button
               type="button"
-              onClick={() => setShowCreate(false)}
+              onClick={() => setCreatePreset('none')}
               aria-label="Fermer"
               className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
             >
@@ -643,41 +739,65 @@ export default function RolesPanel({
             </button>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <input
-              type="email"
-              required
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="E-mail *"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-            />
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nom complet"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-            />
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Mot de passe (8+ car.) *"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-            />
-            <select
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value)}
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#C89B2B] focus:bg-white"
-            >
-              {ROLE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label htmlFor="sec-new-email" className={LABEL_CLASS}>
+                E-mail *
+              </label>
+              <input
+                id="sec-new-email"
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="compte@domaine.com"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="sec-new-name" className={LABEL_CLASS}>
+                Nom complet
+              </label>
+              <input
+                id="sec-new-name"
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Prénom Nom"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="sec-new-pass" className={LABEL_CLASS}>
+                Mot de passe (8+ car.) *
+              </label>
+              <input
+                id="sec-new-pass"
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Définir le mot de passe"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="sec-new-role" className={LABEL_CLASS}>
+                Rôle attribué *
+              </label>
+              <select
+                id="sec-new-role"
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value)}
+                className={`${INPUT_CLASS} font-medium`}
+              >
+                {assignableRoleOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div>
             <p className="mb-1.5 text-[11px] font-semibold text-stone-600">Rôles complémentaires</p>
@@ -723,27 +843,33 @@ export default function RolesPanel({
               ))}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={newReason}
-              onChange={(e) => setNewReason(e.target.value)}
-              placeholder="Motif d’audit administrateur (optionnel)"
-              className="h-10 min-w-[220px] flex-1 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-            />
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[220px] flex-1">
+              <label htmlFor="sec-new-reason" className={LABEL_CLASS}>
+                Motif d’audit (optionnel)
+              </label>
+              <input
+                id="sec-new-reason"
+                type="text"
+                value={newReason}
+                onChange={(e) => setNewReason(e.target.value)}
+                placeholder="Motif de création ou nomination"
+                className={INPUT_CLASS}
+              />
+            </div>
             <button
               type="submit"
               disabled={saving}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
             >
               <Save size={14} />
-              <span>Enregistrer</span>
+              <span>{saving ? 'Enregistrement…' : 'Enregistrer'}</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Edit account form (admin only) */}
+      {/* Edit account form */}
       {canManageRoles && editing && (
         <form
           onSubmit={(e) => void handleSaveEdit(e)}
@@ -751,7 +877,7 @@ export default function RolesPanel({
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[#1C1917]">
-              Modifier les rôles : <span className="text-[#8F6518]">{editing.email}</span>
+              Modifier les droits : <span className="text-[#8F6518]">{editing.email}</span>
             </h3>
             <button
               type="button"
@@ -763,26 +889,38 @@ export default function RolesPanel({
             </button>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <select
-              value={editRole}
-              onChange={(e) => setEditRole(e.target.value)}
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#C89B2B] focus:bg-white"
-            >
-              {ROLE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="password"
-              minLength={8}
-              value={editPassword}
-              onChange={(e) => setEditPassword(e.target.value)}
-              placeholder="Nouveau mot de passe (optionnel)"
-              className="h-10 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-            />
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-stone-700">
+            <div>
+              <label htmlFor="sec-edit-role" className={LABEL_CLASS}>
+                Rôle principal
+              </label>
+              <select
+                id="sec-edit-role"
+                value={editRole}
+                onChange={(e) => setEditRole(e.target.value)}
+                className={`${INPUT_CLASS} font-medium`}
+              >
+                {assignableRoleOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="sec-edit-pass" className={LABEL_CLASS}>
+                Nouveau mot de passe (optionnel)
+              </label>
+              <input
+                id="sec-edit-pass"
+                type="password"
+                minLength={8}
+                value={editPassword}
+                onChange={(e) => setEditPassword(e.target.value)}
+                placeholder="Laisser vide pour conserver"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <label className="mt-5 inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-stone-700">
               <input
                 type="checkbox"
                 checked={editActive}
@@ -836,32 +974,58 @@ export default function RolesPanel({
               ))}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={editReason}
-              onChange={(e) => setEditReason(e.target.value)}
-              placeholder="Motif d’audit administrateur"
-              className="h-10 min-w-[220px] flex-1 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#C89B2B] focus:bg-white"
-            />
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[220px] flex-1">
+              <label htmlFor="sec-edit-reason" className={LABEL_CLASS}>
+                Motif d’audit
+              </label>
+              <input
+                id="sec-edit-reason"
+                type="text"
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder="Motif de la modification"
+                className={INPUT_CLASS}
+              />
+            </div>
             <button
               type="submit"
               disabled={saving}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
             >
               <Save size={14} />
-              <span>Mettre à jour</span>
+              <span>{saving ? 'Mise à jour…' : 'Mettre à jour'}</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Account & Role Cards grid (parity with mobile admin) */}
+      {/* Search + accounts list */}
       {canManageRoles && (
-        <>
+        <div className="space-y-3">
+          {managers.length > 0 && (
+            <label className="relative block sm:max-w-xs">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filtrer un compte…"
+                className="h-9 w-full rounded-xl border border-[#EAE7DF] bg-white pl-8 pr-3 text-xs outline-none focus:border-[#C89B2B]"
+              />
+            </label>
+          )}
+
           {loading && managers.length === 0 ? (
             <div className="rounded-2xl border border-[#EAE7DF] bg-white px-6 py-10 text-center text-xs text-stone-500">
-              Chargement des fiches de comptes et rôles…
+              Chargement des comptes…
+            </div>
+          ) : error && managers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-8 text-center text-xs text-stone-500">
+              Comptes indisponibles tant que la route /api/gestion/managers n’a pas répondu.
             </div>
           ) : filteredManagers.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-10 text-center text-xs text-stone-500">
@@ -876,7 +1040,7 @@ export default function RolesPanel({
                   key={m.id}
                   account={m}
                   isCurrentUser={currentUser?.id === m.id}
-                  canEdit
+                  canEdit={canNominateAdmins || !isAdminRole(m.role)}
                   saving={saving}
                   pendingDelete={pendingDeleteId === m.id}
                   onEdit={() => startEdit(m)}
@@ -887,7 +1051,7 @@ export default function RolesPanel({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )
