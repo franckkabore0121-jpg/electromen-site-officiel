@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   ShoppingCart,
   Wallet,
+  X,
 } from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime } from './config'
@@ -15,6 +16,10 @@ import { submitSale, submitTreasuryEntry } from './dataService'
 import type {
   FinanceBoutique,
   FinanceOperation,
+  FinancePayment,
+  GestionInvestmentRecord,
+  GestionInvestorAccount,
+  GestionPaymentRecord,
   StockBalanceRow,
   TreasuryAccount,
   TreasuryCategory,
@@ -37,6 +42,8 @@ const CATEGORY_LABELS: Record<TreasuryCategory, string> = {
   other: 'Autre',
 }
 
+type OpenTreasuryForm = 'none' | 'sale' | 'entry'
+
 const INPUT_CLASS =
   'h-10 w-full rounded-xl border border-[#E6D5A3] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white'
 const LABEL_CLASS = 'mb-1 block text-[11px] font-semibold text-stone-600'
@@ -51,6 +58,13 @@ interface TreasuryPanelProps {
   overview: TreasuryOverviewResponse | null
   operations: FinanceOperation[]
   stockBalances?: StockBalanceRow[]
+  investments?: GestionInvestmentRecord[]
+  investors?: GestionInvestorAccount[]
+  payments?: GestionPaymentRecord[]
+  financePayments?: FinancePayment[]
+  canViewInvestments?: boolean
+  canViewInvestors?: boolean
+  canManageDividends?: boolean
   sessionToken: string | null
   actorEmail?: string
   canManage: boolean
@@ -62,12 +76,22 @@ export default function TreasuryPanel({
   overview,
   operations,
   stockBalances = [],
+  investments = [],
+  investors = [],
+  payments = [],
+  financePayments = [],
+  canViewInvestments = false,
+  canViewInvestors = false,
+  canManageDividends = false,
   sessionToken,
   actorEmail = 'gestion-web@electromen',
   canManage,
   onRefresh,
   onNotify,
 }: TreasuryPanelProps) {
+  // All forms CLOSED by default
+  const [openForm, setOpenForm] = useState<OpenTreasuryForm>('none')
+
   // Treasury entry state
   const [account, setAccount] = useState<TreasuryAccount>('cash')
   const [destinationAccount, setDestinationAccount] = useState<TreasuryAccount>('mobile_money')
@@ -189,6 +213,7 @@ export default function TreasuryPanel({
     setSaleUnitPrice('')
     setSaleAmount('')
     setSaleRef('')
+    setOpenForm('none')
     await onRefresh()
   }
 
@@ -261,6 +286,7 @@ export default function TreasuryPanel({
     setReceiptUrl('')
     setIdempotencyKey('')
     setReason('')
+    setOpenForm('none')
     await onRefresh()
   }
 
@@ -269,9 +295,28 @@ export default function TreasuryPanel({
   )
   const balances = overview?.balances
   const missingTables = overview?.missingTables ?? []
+  const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
+
+  // Linked real summaries (permission-gated)
+  const saleEntries = (overview?.entries ?? []).filter((e) => e.entry_category === 'sale_revenue' && !e.is_internal_transfer)
+  const salesTotal = saleEntries.reduce((sum, e) => sum + (Number(e.amount_fcfa) || 0), 0)
+
+  const pendingInvestments = investments.filter((i) => /pending|attente|wait/i.test(i.status))
+  const confirmedInvestmentsTotal = investments
+    .filter((i) => /confirm|approv|valid|paid/i.test(i.status))
+    .reduce((sum, i) => sum + (Number(i.amountFcfa) || 0), 0)
+
+  const investorsBalanceTotal = investors.reduce((sum, i) => sum + (Number(i.balanceFcfa) || 0), 0)
+  const investorsCount = investors.length
+
+  const dividendPaymentsFromFeed = payments.filter((p) => p.category === 'dividend' || p.kind === 'dividend')
+  const dividendFinancePayments = financePayments.filter((p) => p.payment_type === 'dividend_payout')
+  const dividendsTotal =
+    dividendPaymentsFromFeed.reduce((sum, p) => sum + (Number(p.amountFcfa) || 0), 0) +
+    dividendFinancePayments.reduce((sum, p) => sum + (Number(p.amount_fcfa) || 0), 0)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {overview?.error && (
         <div
           role="alert"
@@ -326,28 +371,172 @@ export default function TreasuryPanel({
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        {(() => {
-          const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
-          return [
-            { label: 'Caisse', value: hasData ? fmtExactFcfa(balances?.cash) : '—', tone: 'text-[#1C1917]' },
-            { label: 'Mobile Money', value: hasData ? fmtExactFcfa(balances?.mobile_money) : '—', tone: 'text-[#1C1917]' },
-            { label: 'Banque', value: hasData ? fmtExactFcfa(balances?.bank) : '—', tone: 'text-[#1C1917]' },
-            { label: 'Liquidités totales', value: hasData ? fmtExactFcfa(balances?.total_liquidity) : '—', tone: 'text-[#8F6518]' },
-            { label: 'CA (hors transferts)', value: hasData ? fmtExactFcfa(balances?.revenue_excl_transfers) : '—', tone: 'text-emerald-700' },
-            { label: 'Dépenses (hors transf.)', value: hasData ? fmtExactFcfa(balances?.expenses_excl_transfers) : '—', tone: 'text-rose-700' },
-          ].map((kpi) => (
-            <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
-              <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
-              <p className={`mt-1 font-mono text-[15px] font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
-                {kpi.value}
-              </p>
-            </div>
-          ))
-        })()}
+        {[
+          { label: 'Caisse', value: hasData ? fmtExactFcfa(balances?.cash) : '—', tone: 'text-[#1C1917]' },
+          { label: 'Mobile Money', value: hasData ? fmtExactFcfa(balances?.mobile_money) : '—', tone: 'text-[#1C1917]' },
+          { label: 'Banque', value: hasData ? fmtExactFcfa(balances?.bank) : '—', tone: 'text-[#1C1917]' },
+          { label: 'Liquidités totales', value: hasData ? fmtExactFcfa(balances?.total_liquidity) : '—', tone: 'text-[#8F6518]' },
+          { label: 'CA (hors transferts)', value: hasData ? fmtExactFcfa(balances?.revenue_excl_transfers) : '—', tone: 'text-emerald-700' },
+          { label: 'Dépenses (hors transf.)', value: hasData ? fmtExactFcfa(balances?.expenses_excl_transfers) : '—', tone: 'text-rose-700' },
+        ].map((kpi) => (
+          <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-3.5">
+            <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
+            <p className={`mt-1 font-mono text-[14px] font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
+              {kpi.value}
+            </p>
+          </div>
+        ))}
       </div>
 
-      {/* Form 1: Enregistrer une vente */}
+      {/* Linked flows according to granted permissions */}
+      <section className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
+        <h3 className="text-xs font-bold text-[#1C1917]">
+          Flux liés (selon vos droits)
+        </h3>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+            <p className="text-[11px] font-medium text-stone-500">Ventes encaissées</p>
+            <p className="mt-1 font-mono text-sm font-bold text-emerald-700">
+              {hasData ? fmtExactFcfa(salesTotal) : '—'}
+            </p>
+            <p className="mt-0.5 text-[10.5px] text-stone-500">
+              {hasData ? `${saleEntries.length} écriture(s)` : 'Non disponible'}
+            </p>
+          </div>
+
+          {canViewInvestments && (
+            <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+              <p className="text-[11px] font-medium text-stone-500">
+                Approbations crédit / investissements
+              </p>
+              <p className="mt-1 font-mono text-sm font-bold text-[#8F6518]">
+                {investments.length > 0 ? fmtExactFcfa(confirmedInvestmentsTotal) : '—'}
+              </p>
+              <p className="mt-0.5 text-[10.5px] text-stone-500">
+                {pendingInvestments.length > 0
+                  ? `${pendingInvestments.length} en attente de validation`
+                  : investments.length > 0
+                    ? 'Aucune demande en attente'
+                    : 'Aucun enregistrement'}
+              </p>
+            </div>
+          )}
+
+          {canViewInvestors && (
+            <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+              <p className="text-[11px] font-medium text-stone-500">Comptes investisseurs</p>
+              <p className="mt-1 font-mono text-sm font-bold text-[#1C1917]">
+                {investorsCount > 0 ? fmtExactFcfa(investorsBalanceTotal) : '—'}
+              </p>
+              <p className="mt-0.5 text-[10.5px] text-stone-500">
+                {investorsCount > 0 ? `${investorsCount} compte(s) actif(s)` : 'Aucun compte'}
+              </p>
+            </div>
+          )}
+
+          {canManageDividends && (
+            <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+              <p className="text-[11px] font-medium text-stone-500">
+                Partages de bénéfices / dividendes
+              </p>
+              <p className="mt-1 font-mono text-sm font-bold text-[#1C1917]">
+                {dividendPaymentsFromFeed.length + dividendFinancePayments.length > 0
+                  ? fmtExactFcfa(dividendsTotal)
+                  : '—'}
+              </p>
+              <p className="mt-0.5 text-[10.5px] text-stone-500">
+                {dividendPaymentsFromFeed.length + dividendFinancePayments.length > 0
+                  ? `${dividendPaymentsFromFeed.length + dividendFinancePayments.length} versement(s)`
+                  : 'Aucun versement'}
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Action bar — forms CLOSED by default */}
       {canManage && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+          <p className="text-xs font-medium text-stone-600">
+            Opérations de trésorerie (formulaires repliés par défaut)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSaleFeedback(null)
+                setOpenForm((cur) => (cur === 'sale' ? 'none' : 'sale'))
+              }}
+              aria-expanded={openForm === 'sale'}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                openForm === 'sale'
+                  ? 'bg-[#C89B2B] text-white'
+                  : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+              }`}
+            >
+              <ShoppingCart size={14} />
+              {openForm === 'sale' ? 'Fermer la vente' : 'Enregistrer une vente'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEntryFeedback(null)
+                setOpenForm((cur) => (cur === 'entry' ? 'none' : 'entry'))
+              }}
+              aria-expanded={openForm === 'entry'}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                openForm === 'entry'
+                  ? 'bg-[#1C1917] text-white'
+                  : 'border border-[#EAE7DF] bg-white text-[#1C1917] hover:border-[#C89B2B]'
+              }`}
+            >
+              <Plus size={14} />
+              {openForm === 'entry' ? 'Fermer le mouvement' : 'Dépense / Transfert'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Persistent feedback outside closed forms */}
+      {saleFeedback && openForm !== 'sale' && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            saleFeedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {saleFeedback.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+            {saleFeedback.text}
+          </span>
+          <button type="button" onClick={() => setSaleFeedback(null)} aria-label="Fermer">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+      {entryFeedback && openForm !== 'entry' && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            entryFeedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {entryFeedback.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+            {entryFeedback.text}
+          </span>
+          <button type="button" onClick={() => setEntryFeedback(null)} aria-label="Fermer">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Form 1: Enregistrer une vente (closed by default) */}
+      {canManage && openForm === 'sale' && (
         <form
           onSubmit={(e) => void handleSaleSubmit(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
@@ -362,17 +551,27 @@ export default function TreasuryPanel({
                 Déduit le stock automatiquement (bloqué si insuffisant) et crédite le CA hors transferts internes.
               </p>
             </div>
-            {matchedSaleBalance && (
-              <span
-                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
-                  Number(matchedSaleBalance.available) <= 0
-                    ? 'border-rose-200 bg-rose-50 text-rose-700'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                }`}
+            <div className="flex items-center gap-2">
+              {matchedSaleBalance && (
+                <span
+                  className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                    Number(matchedSaleBalance.available) <= 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  Dispo : {Number(matchedSaleBalance.available).toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpenForm('none')}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EAE7DF] text-stone-500 hover:bg-stone-50"
+                aria-label="Fermer le formulaire"
               >
-                Dispo : {Number(matchedSaleBalance.available).toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
-              </span>
-            )}
+                <X size={14} />
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -512,29 +711,50 @@ export default function TreasuryPanel({
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={saleBusy}
-            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
-          >
-            {saleBusy ? 'Enregistrement…' : 'Enregistrer la vente'}
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={saleBusy}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            >
+              {saleBusy ? 'Enregistrement…' : 'Enregistrer la vente'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenForm('none')}
+              className="inline-flex h-10 items-center rounded-xl border border-[#EAE7DF] bg-white px-4 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+            >
+              Annuler
+            </button>
+          </div>
         </form>
       )}
 
-      {/* Form 2: Trésorerie / Dépense / Transfert interne */}
-      {canManage && (
+      {/* Form 2: Trésorerie / Dépense / Transfert interne (closed by default) */}
+      {canManage && openForm === 'entry' && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
-          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={16} className="text-[#C89B2B]" />
-            Trésorerie / Dépense / Transfert interne
-          </h3>
-          <p className="mt-0.5 text-[11px] text-stone-500">
-            Les transferts internes entre Caisse, Mobile Money et Banque sont appariés et exclus des totaux CA et Dépenses.
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+                <Plus size={16} className="text-[#C89B2B]" />
+                Trésorerie / Dépense / Transfert interne
+              </h3>
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                Les transferts internes entre Caisse, Mobile Money et Banque sont appariés et exclus des totaux CA et Dépenses.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpenForm('none')}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EAE7DF] text-stone-500 hover:bg-stone-50"
+              aria-label="Fermer le formulaire"
+            >
+              <X size={14} />
+            </button>
+          </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
@@ -736,13 +956,22 @@ export default function TreasuryPanel({
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
-          >
-            {busy ? 'Enregistrement…' : 'Enregistrer le mouvement'}
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            >
+              {busy ? 'Enregistrement…' : 'Enregistrer le mouvement'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenForm('none')}
+              className="inline-flex h-10 items-center rounded-xl border border-[#EAE7DF] bg-white px-4 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+            >
+              Annuler
+            </button>
+          </div>
         </form>
       )}
 
@@ -757,7 +986,7 @@ export default function TreasuryPanel({
               className={`h-8 rounded-lg border px-3 text-xs font-semibold transition ${
                 accountFilter === acct
                   ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
-                  : 'border-[#F3D06B] bg-white text-stone-600 hover:bg-stone-50'
+                  : 'border-[#EAE7DF] bg-white text-stone-600 hover:border-[#D4AF37]'
               }`}
             >
               {acct === 'all' ? 'Tous les comptes' : ACCOUNT_LABELS[acct]}
@@ -765,11 +994,11 @@ export default function TreasuryPanel({
           ))}
         </div>
         <span className="font-mono text-[11px] text-stone-500">
-          Volume transferts internes : {fmtExactFcfa(balances?.internal_transfers_volume)}
+          Volume transferts internes : {hasData ? fmtExactFcfa(balances?.internal_transfers_volume) : '—'}
         </span>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
             <Wallet size={14} className="text-[#C89B2B]" />
@@ -778,7 +1007,7 @@ export default function TreasuryPanel({
         </div>
         {entries.length === 0 ? (
           <p className="px-6 py-8 text-center text-xs text-stone-500">
-            Enregistrez une vente, une dépense ou un transfert interne ci-dessus pour alimenter le journal.
+            Aucune écriture. Utilisez « Enregistrer une vente » ou « Dépense / Transfert » pour alimenter le journal.
           </p>
         ) : (
           <ul className="divide-y divide-[#F0EDE6] text-xs">

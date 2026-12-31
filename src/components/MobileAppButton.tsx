@@ -40,8 +40,61 @@ export default function MobileAppButton({ apkUrl }: MobileAppButtonProps) {
   const [apkBusy, setApkBusy] = useState(false)
   const [apkFeedback, setApkFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
+  const [openingApp, setOpeningApp] = useState(false)
+
   const resolvedApkUrl = validateApkDownloadUrl(apkUrl) ?? DEFAULT_APK_DOWNLOAD_URL
   const hostedAppUrl = MOBILE_INSTALL_APP_URL
+
+  const handleOpenHostedApp = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    setPwaFeedback(null)
+
+    if (!hostedAppUrl || !/^https?:\/\//i.test(hostedAppUrl)) {
+      setPwaFeedback({
+        type: 'error',
+        text: 'URL de l’application hébergée invalide ou indisponible.',
+      })
+      return
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setPwaFeedback({
+        type: 'error',
+        text: 'Aucune connexion internet détectée. Impossible d’ouvrir l’application hébergée.',
+      })
+      return
+    }
+
+    setOpeningApp(true)
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 5000)
+    try {
+      await fetch(hostedAppUrl, {
+        method: 'HEAD',
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      const link = document.createElement('a')
+      link.href = hostedAppUrl
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setPwaFeedback({
+        type: 'success',
+        text: 'Application web ELECTRO-MEN ouverte dans un nouvel onglet.',
+      })
+    } catch {
+      setPwaFeedback({
+        type: 'error',
+        text: 'Application hébergée momentanément inaccessible. Vérifiez votre réseau ou utilisez l’APK Android ci-dessous.',
+      })
+    } finally {
+      window.clearTimeout(timer)
+      setOpeningApp(false)
+    }
+  }
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -275,10 +328,16 @@ export default function MobileAppButton({ apkUrl }: MobileAppButtonProps) {
                     href={hostedAppUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(event) => void handleOpenHostedApp(event)}
+                    aria-busy={openingApp}
                     className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#EAE7DF] bg-white px-3 text-xs font-semibold text-[#1C1917] transition hover:border-[#C89B2B] hover:text-[#8F6518]"
                   >
-                    <ExternalLink size={13} />
-                    <span>Ouvrir l’app web</span>
+                    {openingApp ? (
+                      <Loader2 size={13} className="animate-spin text-[#C89B2B]" />
+                    ) : (
+                      <ExternalLink size={13} />
+                    )}
+                    <span>{openingApp ? 'Vérification…' : 'Ouvrir l’app web'}</span>
                   </a>
                 </div>
 

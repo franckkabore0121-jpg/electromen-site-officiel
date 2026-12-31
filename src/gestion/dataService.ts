@@ -4,6 +4,7 @@ import type {
   FinanceBoutique,
   FinanceOverviewResponse,
   GestionAuditLog,
+  GestionCatalogProduct,
   GestionExtraPaymentRow,
   GestionInvestmentRecord,
   GestionInvestorAccount,
@@ -602,11 +603,20 @@ export async function fetchGestionOrders(): Promise<GestionOrderRecord[]> {
     const rawItems = Array.isArray(row.items) ? row.items : []
     const items: GestionOrderItem[] = rawItems.flatMap((item) => {
       if (!isRecord(item)) return []
+      const realCost = item.real_cost_fcfa ?? item.unit_cost_fcfa ?? item.cost_fcfa
       return [
         {
           sku: String(item.sku ?? item.ref ?? ''),
           quantity: readNum(item, 'quantity') || 1,
           price_fcfa: readNum(item, 'price_fcfa', 'price'),
+          ...(realCost !== undefined && realCost !== null && Number.isFinite(Number(realCost))
+            ? { real_cost_fcfa: Number(realCost) }
+            : {}),
+          ...(typeof item.product_name === 'string' && item.product_name.trim()
+            ? { product_name: item.product_name.trim() }
+            : typeof item.name === 'string' && item.name.trim()
+              ? { product_name: item.name.trim() }
+              : {}),
         },
       ]
     })
@@ -2256,4 +2266,267 @@ export async function submitSale(
   ])
 
   return { ok: true, data: { movement: inserted.data, treasury: treasury.data } }
+}
+
+export async function fetchGestionCatalogProducts(): Promise<GestionCatalogProduct[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase.from('products').select('*').limit(300)
+  if (error || !Array.isArray(data)) return []
+  return data.flatMap((row): GestionCatalogProduct[] => {
+    if (!isRecord(row)) return []
+    const id = String(row.id ?? row.ref ?? row.sku ?? '').trim()
+    const sku = String(row.sku ?? row.ref ?? id).trim()
+    const name = readStr(row, 'name', 'title', 'label') || sku
+    if (!sku && !name) return []
+    const rawPrice = row.price_fcfa ?? row.price ?? row.selling_price_fcfa
+    const parsedPrice =
+      rawPrice !== null && rawPrice !== undefined && rawPrice !== '' && Number.isFinite(Number(rawPrice))
+        ? Number(rawPrice)
+        : null
+    const rawStock = row.stock ?? row.quantity ?? row.qty
+    const parsedStock =
+      rawStock !== null && rawStock !== undefined && rawStock !== '' && Number.isFinite(Number(rawStock))
+        ? Number(rawStock)
+        : null
+    return [
+      {
+        id: id || sku,
+        sku,
+        name,
+        category: readStr(row, 'category', 'boutique', 'family') || 'Électronique',
+        price_fcfa: parsedPrice,
+        stock: parsedStock,
+      },
+    ]
+  })
+}
+
+export async function submitOrderAdjustmentAndPayment(
+  input: {
+    orderId: string
+    orderCode: string
+    items: GestionOrderItem[]
+    totalFcfa: number
+    status: string
+    collectPayment: boolean
+    collectedAmountFcfa: number
+    realCostFcfa: number
+    account: 'cash' | 'mobile_money' | 'bank'
+    boutique: FinanceBoutique
+    receiptRef?: string
+    stockBalances?: StockBalanceRow[]
+  },
+  actorEmail = 'gestion-web@electromen',
+): Promise<{ ok: boolean; error?: string; realProfitFcfa?: number }> {
+  if (!supabase) return { ok: false, error: 'Connexion Supabase non initialisée.' }
+  if (!input.orderId.trim()) return { ok: false, error: 'Identifiant commande manquant.' }
+  if (input.items.length === 0) {
+    return { ok: false, error: 'Ajoutez au moins un article à la commande.' }
+  }
+  for (const it of input.items) {
+    if (!Number.isFinite(it.quantity) || it.quantity <= 0) {
+      return { ok: false, error: `Quantité invalide pour ${it.sku || 'un article'}.` }
+    }
+    if (!Number.isFinite(it.price_fcfa) || it.price_fcfa < 0) {
+      return { ok: false, error: `Prix unitaire invalide pour ${it.sku || 'un article'}.` }
+    }
+  }
+  if (!Number.isFinite(input.totalFcfa) || input.totalFcfa < 0) {
+    return { ok: false, error: 'Montant total de commande invalide.' }
+  }
+
+  const normalizedItems = input.items.map((it) => ({
+    sku: it.sku.trim(),
+    quantity: it.quantity,
+    price_fcfa: it.price_fcfa,
+    ...(it.real_cost_fcfa !== undefined && Number.isFinite(it.real_cost_fcfa)
+      ? { real_cost_fcfa: it.real_cost_fcfa }
+      : {}),
+    ...(it.product_name ? { product_name: it.product_name.trim() } : {}),
+  }))
+
+  let realProfitFcfa: number | undefined
+  const insertedMovementIds: string[] = []
+
+  if (input.collectPayment) {
+    if (!Number.isFinite(input.collectedAmountFcfa) || input.collectedAmountFcfa <= 0) {
+      return { ok: false, error: 'Le montant encaissé doit être strictement supérieur à 0 FCFA.' }
+    }
+    if (!Number.isFinite(input.realCostFcfa) || input.realCostFcfa < 0) {
+      return { ok: false, error: 'Le coût réel doit être un nombre positif ou nul.' }
+    }
+    realProfitFcfa = Math.round((input.collectedAmountFcfa - input.realCostFcfa) * 100) / 100
+
+    // Vérifier la disponibilité du stock pour chaque article relié à un solde réel
+    const balances = input.stockBalances ?? []
+    for (const it of normalizedItems) {
+      if (!it.sku) continue
+      const match = balances.find(
+        (b) =>
+          b.sku.trim().toLowerCase() === it.sku.toLowerCase() &&
+          (b.boutique === input.boutique ||
+            !balances.some(
+              (other) =>
+                other.boutique === input.boutique &&
+                other.sku.trim().toLowerCase() === it.sku.toLowerCase(),
+            )),
+      )
+      if (match) {
+        const available = Number(match.available)
+        if (Number.isFinite(available) && it.quantity > available) {
+          return {
+            ok: false,
+            error: `Stock insuffisant pour ${match.sku} (${match.boutique}) : disponible ${available.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}, demandé ${it.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}.`,
+          }
+        }
+      }
+    }
+
+    // Sorties de stock contrôlées
+    const refLabel = (input.receiptRef ?? '').trim() || `CMD-${input.orderCode}`
+    for (const it of normalizedItems) {
+      if (!it.sku) continue
+      const match = balances.find(
+        (b) =>
+          b.sku.trim().toLowerCase() === it.sku.toLowerCase() &&
+          (b.boutique === input.boutique ||
+            !balances.some(
+              (other) =>
+                other.boutique === input.boutique &&
+                other.sku.trim().toLowerCase() === it.sku.toLowerCase(),
+            )),
+      )
+      const targetBoutique = (match?.boutique as FinanceBoutique | undefined) ?? input.boutique
+      const qtyScaled = parsePosScaled(it.quantity)
+      if (!qtyScaled) continue
+
+      const moveRes = await supabase
+        .from('gestion_stock_movements')
+        .insert({
+          boutique: targetBoutique,
+          sku: it.sku,
+          product_name: it.product_name || match?.product_name || it.sku,
+          movement_type: 'out',
+          quantity: fmtScaled(qtyScaled),
+          reference: refLabel,
+          reason: `Encaissement commande ${input.orderCode} (${refLabel})`,
+          created_by: actorEmail,
+        })
+        .select('id')
+        .single()
+
+      if (moveRes.error) {
+        for (const id of insertedMovementIds) {
+          await supabase.from('gestion_stock_movements').delete().eq('id', id)
+        }
+        return { ok: false, error: formatDbError(moveRes.error, 'gestion_stock_movements') }
+      }
+      if (moveRes.data && (moveRes.data as Record<string, unknown>).id) {
+        insertedMovementIds.push(String((moveRes.data as Record<string, unknown>).id))
+      }
+    }
+
+    const amountScaled = parsePosScaled(input.collectedAmountFcfa)
+    if (!amountScaled) {
+      for (const id of insertedMovementIds) {
+        await supabase.from('gestion_stock_movements').delete().eq('id', id)
+      }
+      return { ok: false, error: 'Montant encaissé invalide.' }
+    }
+
+    const idempotencyKey = `order_pay_${input.orderCode}_${refLabel.replace(/\s+/g, '_')}`
+    const existing = await supabase
+      .from('gestion_treasury_entries')
+      .select('id')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle()
+
+    if (existing.error) {
+      for (const id of insertedMovementIds) {
+        await supabase.from('gestion_stock_movements').delete().eq('id', id)
+      }
+      return { ok: false, error: formatDbError(existing.error, 'gestion_treasury_entries') }
+    }
+    if (existing.data) {
+      for (const id of insertedMovementIds) {
+        await supabase.from('gestion_stock_movements').delete().eq('id', id)
+      }
+      return {
+        ok: false,
+        error: `Un encaissement avec la référence « ${refLabel} » est déjà enregistré pour cette commande.`,
+      }
+    }
+
+    const costLabel = Math.round(input.realCostFcfa).toLocaleString('fr-FR')
+    const profitLabel = Math.round(realProfitFcfa).toLocaleString('fr-FR')
+    const trRes = await supabase
+      .from('gestion_treasury_entries')
+      .insert({
+        account: input.account,
+        direction: 'inflow',
+        entry_category: 'sale_revenue',
+        is_internal_transfer: false,
+        boutique: input.boutique,
+        amount_fcfa: fmtScaled(amountScaled),
+        label: `Commande ${input.orderCode} (coût ${costLabel} F · bénéfice réel ${profitLabel} F)`,
+        receipt_reference: refLabel,
+        idempotency_key: idempotencyKey,
+        reason: `Encaissement ${input.orderCode} · CA ${Math.round(input.collectedAmountFcfa).toLocaleString('fr-FR')} FCFA | Coût réel ${costLabel} FCFA | Bénéfice réel ${profitLabel} FCFA`,
+        created_by: actorEmail,
+      })
+      .select('id')
+      .single()
+
+    if (trRes.error) {
+      for (const id of insertedMovementIds) {
+        await supabase.from('gestion_stock_movements').delete().eq('id', id)
+      }
+      return { ok: false, error: formatDbError(trRes.error, 'gestion_treasury_entries') }
+    }
+  }
+
+  // Mettre à jour la commande réelle
+  const updateRes = await supabase
+    .from('orders')
+    .update({
+      items: normalizedItems,
+      total_fcfa: input.totalFcfa,
+      status: input.status,
+    })
+    .eq('id', input.orderId)
+
+  if (updateRes.error) {
+    // Tenter une mise à jour par order_code si id n'était pas la clé attendue
+    const fallbackRes = await supabase
+      .from('orders')
+      .update({
+        items: normalizedItems,
+        total_fcfa: input.totalFcfa,
+        status: input.status,
+      })
+      .eq('order_code', input.orderCode)
+    if (fallbackRes.error) {
+      return { ok: false, error: formatDbError(fallbackRes.error, 'orders') }
+    }
+  }
+
+  await supabase.from('audit_logs').insert({
+    admin_email: actorEmail,
+    action: input.collectPayment ? 'order_collected_with_profit' : 'order_adjusted',
+    entity: 'order',
+    entity_id: input.orderId,
+    details: {
+      source: 'gestion_web',
+      order_code: input.orderCode,
+      status: input.status,
+      total_fcfa: input.totalFcfa,
+      collected_amount_fcfa: input.collectPayment ? input.collectedAmountFcfa : 0,
+      real_cost_fcfa: input.collectPayment ? input.realCostFcfa : null,
+      real_profit_fcfa: realProfitFcfa ?? null,
+      stock_movements_created: insertedMovementIds,
+      items: normalizedItems,
+    },
+  })
+
+  return { ok: true, realProfitFcfa }
 }

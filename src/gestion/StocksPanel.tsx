@@ -7,11 +7,18 @@ import {
   RefreshCw,
   ShieldAlert,
   ShoppingCart,
+  X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatDateTime } from './config'
 import { submitSale, submitStockMovement } from './dataService'
-import type { FinanceBoutique, StockMovementType, StocksOverviewResponse } from './types'
+import type {
+  FinanceBoutique,
+  FinanceLot,
+  GestionCatalogProduct,
+  StockMovementType,
+  StocksOverviewResponse,
+} from './types'
 
 const BOUTIQUES: readonly FinanceBoutique[] = [
   'Électronique',
@@ -23,6 +30,8 @@ type MovementFormChoice =
   | StockMovementType
   | 'adjustment_in'
   | 'adjustment_out'
+
+type OpenStockForm = 'none' | 'sale' | 'movement'
 
 const MOVEMENT_META: Record<StockMovementType, { label: string; badge: string }> = {
   in: { label: 'Entrée', badge: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
@@ -42,8 +51,74 @@ function fmtQty(value: string | number | null | undefined): string {
   return num.toLocaleString('fr-FR', { maximumFractionDigits: 4 })
 }
 
+function fmtFcfaOrDash(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '—'
+  return `${Math.round(value).toLocaleString('fr-FR')} F`
+}
+
+function normKey(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function parseRealNum(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) && num >= 0 ? num : null
+}
+
+function resolveProductEconomics(
+  sku: string,
+  productName: string,
+  boutique: string,
+  lots: FinanceLot[],
+  catalogProducts: GestionCatalogProduct[],
+): { realCost: number | null; salePrice: number | null; expectedProfit: number | null; source: string | null } {
+  const skuKey = normKey(sku)
+  const nameKey = normKey(productName)
+
+  const matchedLot =
+    lots.find(
+      (l) =>
+        l.boutique === boutique &&
+        ((skuKey && normKey(l.label).includes(skuKey)) ||
+          (nameKey && normKey(l.label) === nameKey)),
+    ) ??
+    lots.find(
+      (l) =>
+        (skuKey && normKey(l.label).includes(skuKey)) ||
+        (nameKey && normKey(l.label).includes(nameKey)),
+    )
+
+  const matchedCatalog =
+    catalogProducts.find((p) => skuKey && normKey(p.sku) === skuKey) ??
+    catalogProducts.find((p) => nameKey && normKey(p.name) === nameKey)
+
+  const realCost = matchedLot
+    ? parseRealNum(matchedLot.unit_landed_cost_fcfa) ?? parseRealNum(matchedLot.unit_purchase_fcfa)
+    : null
+
+  const lotSale = matchedLot ? parseRealNum(matchedLot.selling_price_unit_fcfa) : null
+  const catalogSale = matchedCatalog ? parseRealNum(matchedCatalog.price_fcfa) : null
+  const salePrice = catalogSale ?? lotSale
+
+  const expectedProfit =
+    realCost !== null && salePrice !== null
+      ? Math.round((salePrice - realCost) * 100) / 100
+      : null
+
+  const source = matchedLot
+    ? 'Lot finance'
+    : matchedCatalog
+      ? 'Catalogue'
+      : null
+
+  return { realCost, salePrice, expectedProfit, source }
+}
+
 interface StocksPanelProps {
   overview: StocksOverviewResponse | null
+  lots?: FinanceLot[]
+  catalogProducts?: GestionCatalogProduct[]
   sessionToken: string | null
   actorEmail?: string
   canManage: boolean
@@ -53,12 +128,17 @@ interface StocksPanelProps {
 
 export default function StocksPanel({
   overview,
+  lots = [],
+  catalogProducts = [],
   sessionToken,
   actorEmail = 'gestion-web@electromen',
   canManage,
   onRefresh,
   onNotify,
 }: StocksPanelProps) {
+  // All forms CLOSED by default
+  const [openForm, setOpenForm] = useState<OpenStockForm>('none')
+
   // Stock movement state
   const [boutique, setBoutique] = useState<FinanceBoutique>('Électronique')
   const [sku, setSku] = useState('')
@@ -90,6 +170,15 @@ export default function StocksPanel({
   const balances = (overview?.balances ?? []).filter(
     (b) => filterBoutique === 'all' || b.boutique === filterBoutique,
   )
+  const enrichedBalances = useMemo(
+    () =>
+      balances.map((b) => ({
+        row: b,
+        econ: resolveProductEconomics(b.sku, b.product_name, b.boutique, lots, catalogProducts),
+      })),
+    [balances, lots, catalogProducts],
+  )
+
   const rupturesCount = balances.filter((b) => Number(b.available) <= 0).length
   const totals = overview?.totals
   const missingTables = overview?.missingTables ?? []
@@ -99,6 +188,14 @@ export default function StocksPanel({
       b.boutique === saleBoutique &&
       saleSku.trim().length > 0 &&
       b.sku.trim().toLowerCase() === saleSku.trim().toLowerCase(),
+  )
+
+  const matchedSaleEcon = useMemo(
+    () =>
+      saleSku.trim() || saleProductName.trim()
+        ? resolveProductEconomics(saleSku, saleProductName, saleBoutique, lots, catalogProducts)
+        : null,
+    [saleSku, saleProductName, saleBoutique, lots, catalogProducts],
   )
 
   const handleSaleQtyChange = (nextQtyRaw: string) => {
@@ -192,6 +289,7 @@ export default function StocksPanel({
     setQuantity('')
     setReference('')
     setReason('')
+    setOpenForm('none')
     await onRefresh()
   }
 
@@ -261,11 +359,12 @@ export default function StocksPanel({
     setSaleUnitPrice('')
     setSaleRef('')
     setSaleMontant('')
+    setOpenForm('none')
     await onRefresh()
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {overview?.error && (
         <div
           role="alert"
@@ -319,25 +418,24 @@ export default function StocksPanel({
       )}
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {(() => {
           const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
           return [
+            { label: 'Références', value: hasData ? String(balances.length) : '—', tone: 'text-[#1C1917]' },
+            { label: 'Disponible net', value: hasData ? fmtQty(totals?.net_available) : '—', tone: 'text-[#8F6518]' },
             { label: 'Entrées', value: hasData ? fmtQty(totals?.total_in) : '—', tone: 'text-emerald-700' },
             { label: 'Sorties', value: hasData ? fmtQty(totals?.total_out) : '—', tone: 'text-sky-700' },
             { label: 'Réservations', value: hasData ? fmtQty(totals?.total_reserved) : '—', tone: 'text-amber-700' },
-            { label: 'Retours', value: hasData ? fmtQty(totals?.total_returned) : '—', tone: 'text-stone-700' },
-            { label: 'Pertes / Endom.', value: hasData ? fmtQty(totals?.total_damaged) : '—', tone: 'text-rose-700' },
-            { label: 'Net disponible', value: hasData ? fmtQty(totals?.net_available) : '—', tone: 'text-[#8F6518]' },
             {
               label: 'Ruptures',
               value: hasData ? String(rupturesCount) : '—',
               tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
             },
           ].map((kpi) => (
-            <div key={kpi.label} className="rounded-2xl border border-[#F3D06B] bg-white p-4">
+            <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-3.5">
               <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
-              <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
+              <p className={`mt-1 font-mono text-lg font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
                 {kpi.value}
               </p>
             </div>
@@ -345,8 +443,89 @@ export default function StocksPanel({
         })()}
       </div>
 
-      {/* Form 1: Enregistrer une vente */}
+      {/* Action bar — forms stay closed until clicked */}
       {canManage && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+          <p className="text-xs font-medium text-stone-600">
+            Actions rapides (formulaires repliés par défaut)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSaleFeedback(null)
+                setOpenForm((cur) => (cur === 'sale' ? 'none' : 'sale'))
+              }}
+              aria-expanded={openForm === 'sale'}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                openForm === 'sale'
+                  ? 'bg-[#C89B2B] text-white'
+                  : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+              }`}
+            >
+              <ShoppingCart size={14} />
+              {openForm === 'sale' ? 'Fermer la vente' : 'Enregistrer une vente'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMoveFeedback(null)
+                setOpenForm((cur) => (cur === 'movement' ? 'none' : 'movement'))
+              }}
+              aria-expanded={openForm === 'movement'}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                openForm === 'movement'
+                  ? 'bg-[#1C1917] text-white'
+                  : 'border border-[#EAE7DF] bg-white text-[#1C1917] hover:border-[#C89B2B]'
+              }`}
+            >
+              <Plus size={14} />
+              {openForm === 'movement' ? 'Fermer le mouvement' : 'Mouvement de stock'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Persistent feedback banners outside closed forms */}
+      {saleFeedback && openForm !== 'sale' && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            saleFeedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {saleFeedback.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+            {saleFeedback.text}
+          </span>
+          <button type="button" onClick={() => setSaleFeedback(null)} aria-label="Fermer">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+      {moveFeedback && openForm !== 'movement' && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            moveFeedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {moveFeedback.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+            {moveFeedback.text}
+          </span>
+          <button type="button" onClick={() => setMoveFeedback(null)} aria-label="Fermer">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Form 1: Enregistrer une vente (closed by default) */}
+      {canManage && openForm === 'sale' && (
         <form
           onSubmit={(e) => void handleSubmitSale(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
@@ -358,21 +537,62 @@ export default function StocksPanel({
                 Enregistrer une vente
               </h3>
               <p className="mt-0.5 text-[11px] text-stone-500">
-                Sortie de stock contrôlée (blocage si stock insuffisant) et écriture automatique de trésorerie / CA.
+                Décrémente automatiquement le stock (blocage si insuffisant) et crédite la trésorerie / CA.
               </p>
             </div>
-            {matchedSaleBalance && (
-              <span
-                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
-                  Number(matchedSaleBalance.available) <= 0
-                    ? 'border-rose-200 bg-rose-50 text-rose-700'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                }`}
+            <div className="flex items-center gap-2">
+              {matchedSaleBalance && (
+                <span
+                  className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                    Number(matchedSaleBalance.available) <= 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  Dispo : {fmtQty(matchedSaleBalance.available)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpenForm('none')}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EAE7DF] text-stone-500 hover:bg-stone-50"
+                aria-label="Fermer le formulaire"
               >
-                Dispo : {fmtQty(matchedSaleBalance.available)}
-              </span>
-            )}
+                <X size={14} />
+              </button>
+            </div>
           </div>
+
+          {matchedSaleEcon && (matchedSaleEcon.realCost !== null || matchedSaleEcon.salePrice !== null) && (
+            <div className="mt-3 flex flex-wrap gap-3 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 py-2 text-[11px]">
+              <span>
+                Coût réel unit. :{' '}
+                <strong className="font-mono text-[#1C1917]">
+                  {fmtFcfaOrDash(matchedSaleEcon.realCost)}
+                </strong>
+              </span>
+              <span>
+                Prix vente réf. :{' '}
+                <strong className="font-mono text-[#1C1917]">
+                  {fmtFcfaOrDash(matchedSaleEcon.salePrice)}
+                </strong>
+              </span>
+              <span>
+                Bénéfice unit. attendu :{' '}
+                <strong
+                  className={`font-mono ${
+                    matchedSaleEcon.expectedProfit !== null && matchedSaleEcon.expectedProfit >= 0
+                      ? 'text-emerald-700'
+                      : matchedSaleEcon.expectedProfit !== null
+                        ? 'text-rose-700'
+                        : 'text-stone-500'
+                  }`}
+                >
+                  {fmtFcfaOrDash(matchedSaleEcon.expectedProfit)}
+                </strong>
+              </span>
+            </div>
+          )}
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
@@ -526,30 +746,51 @@ export default function StocksPanel({
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={saleBusy}
-            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
-          >
-            <Boxes size={14} />
-            {saleBusy ? 'Enregistrement…' : 'Enregistrer la vente'}
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={saleBusy}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            >
+              <Boxes size={14} />
+              {saleBusy ? 'Enregistrement…' : 'Enregistrer la vente'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenForm('none')}
+              className="inline-flex h-10 items-center rounded-xl border border-[#EAE7DF] bg-white px-4 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+            >
+              Annuler
+            </button>
+          </div>
         </form>
       )}
 
-      {/* Form 2: Mouvement de stock */}
-      {canManage && (
+      {/* Form 2: Mouvement de stock (closed by default) */}
+      {canManage && openForm === 'movement' && (
         <form
           onSubmit={(e) => void handleSubmitMovement(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
-          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={16} className="text-[#C89B2B]" />
-            Mouvement de stock
-          </h3>
-          <p className="mt-0.5 text-[11px] text-stone-500">
-            Entrée, sortie, réservation, retour, perte/endommagé ou ajustement justifié (historique immuable audité).
-          </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+                <Plus size={16} className="text-[#C89B2B]" />
+                Mouvement de stock
+              </h3>
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                Entrée, sortie, réservation, retour, perte/endommagé ou ajustement justifié (historique immuable audité).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpenForm('none')}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EAE7DF] text-stone-500 hover:bg-stone-50"
+              aria-label="Fermer le formulaire"
+            >
+              <X size={14} />
+            </button>
+          </div>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
@@ -676,13 +917,22 @@ export default function StocksPanel({
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
-          >
-            {busy ? 'Validation…' : 'Valider le mouvement'}
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="submit"
+              disabled={busy}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            >
+              {busy ? 'Validation…' : 'Valider le mouvement'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpenForm('none')}
+              className="inline-flex h-10 items-center rounded-xl border border-[#EAE7DF] bg-white px-4 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+            >
+              Annuler
+            </button>
+          </div>
         </form>
       )}
 
@@ -696,7 +946,7 @@ export default function StocksPanel({
             className={`h-8 rounded-lg border px-3 text-xs font-semibold transition ${
               filterBoutique === b
                 ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
-                : 'border-[#F3D06B] bg-white text-stone-600 hover:bg-stone-50'
+                : 'border-[#EAE7DF] bg-white text-stone-600 hover:border-[#D4AF37]'
             }`}
           >
             {b === 'all' ? 'Toutes les boutiques' : b}
@@ -704,57 +954,62 @@ export default function StocksPanel({
         ))}
       </div>
 
-      {/* Balances */}
-      <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
-        <div className="border-b border-[#F0EDE6] px-5 py-3">
+      {/* Compact Stock Products Table (distinct from lots/measurements) */}
+      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
             <Boxes size={14} className="text-[#C89B2B]" />
-            Soldes par référence ({balances.length})
+            Produits en stock ({enrichedBalances.length})
           </h3>
+          <span className="text-[11px] text-stone-500">
+            Coût réel, prix de vente, bénéfice unitaire attendu et stock disponible
+          </span>
         </div>
-        {balances.length === 0 ? (
+        {enrichedBalances.length === 0 ? (
           <p className="px-6 py-8 text-center text-xs text-stone-500">
-            Enregistrez une première entrée de stock ci-dessus pour voir apparaître les soldes.
+            Aucun produit en stock. Cliquez sur « Mouvement de stock » pour enregistrer une première entrée.
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[740px] text-left text-xs">
+            <table className="w-full min-w-[700px] text-left text-xs">
               <thead className="border-b border-[#F0EDE6] bg-[#FCFCFB] text-[10.5px] uppercase tracking-[0.06em] text-stone-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Produit / SKU</th>
-                  <th className="px-4 py-3 font-semibold">Boutique</th>
-                  <th className="px-4 py-3 text-right font-semibold">Entrées</th>
-                  <th className="px-4 py-3 text-right font-semibold">Sorties</th>
-                  <th className="px-4 py-3 text-right font-semibold">Réservés</th>
-                  <th className="px-4 py-3 text-right font-semibold">Retours</th>
-                  <th className="px-4 py-3 text-right font-semibold">Endom.</th>
-                  <th className="px-4 py-3 text-right font-semibold">Disponible</th>
+                  <th className="px-4 py-2.5 font-semibold">Produit / SKU</th>
+                  <th className="px-4 py-2.5 font-semibold">Boutique</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Coût réel</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Prix vente</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Bénéfice unit. attendu</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Stock dispo</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0EDE6]">
-                {balances.map((b) => (
+                {enrichedBalances.map(({ row: b, econ }) => (
                   <tr key={`${b.boutique}-${b.sku}`} className="hover:bg-[#FCFCFB]">
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <p className="font-semibold text-[#1C1917]">{b.product_name}</p>
-                      <p className="font-mono text-[10.5px] text-stone-500">{b.sku}</p>
+                      <p className="font-mono text-[10.5px] text-stone-500">
+                        {b.sku} · E:{fmtQty(b.qty_in)} S:{fmtQty(b.qty_out)} R:{fmtQty(b.qty_reserved)} End:{fmtQty(b.qty_damaged)}
+                      </p>
                     </td>
-                    <td className="px-4 py-3 text-stone-600">{b.boutique}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-700">
-                      {fmtQty(b.qty_in)}
+                    <td className="px-4 py-2.5 text-stone-600">{b.boutique}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-stone-700">
+                      {fmtFcfaOrDash(econ.realCost)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sky-700">
-                      {fmtQty(b.qty_out)}
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#1C1917]">
+                      {fmtFcfaOrDash(econ.salePrice)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-amber-700">
-                      {fmtQty(b.qty_reserved)}
+                    <td
+                      className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${
+                        econ.expectedProfit === null
+                          ? 'text-stone-400'
+                          : econ.expectedProfit >= 0
+                            ? 'text-emerald-700'
+                            : 'text-rose-700'
+                      }`}
+                    >
+                      {fmtFcfaOrDash(econ.expectedProfit)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-stone-600">
-                      {fmtQty(b.qty_returned)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-rose-700">
-                      {fmtQty(b.qty_damaged)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold tabular-nums text-[#8F6518]">
+                    <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums text-[#8F6518]">
                       <span>{fmtQty(b.available)}</span>
                       {Number(b.available) <= 0 && (
                         <span className="ml-1.5 inline-flex rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
@@ -771,10 +1026,10 @@ export default function StocksPanel({
       </section>
 
       {/* History */}
-      <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
+      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="text-xs font-bold text-[#1C1917]">
-            Historique justifié des mouvements ({movements.length})
+            Historique des mouvements ({movements.length})
           </h3>
         </div>
         {movements.length === 0 ? (

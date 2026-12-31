@@ -47,6 +47,7 @@ import {
   fetchFinanceOverview,
   fetchGestionAuditLogs,
   fetchGestionAuthStatus,
+  fetchGestionCatalogProducts,
   fetchGestionExtraPayments,
   fetchGestionInvestments,
   fetchGestionInvestors,
@@ -61,6 +62,7 @@ import {
 } from './dataService'
 import GestionLoginView from './GestionLoginView'
 import LotsFinancePanel, { type FinanceSubView } from './LotsFinancePanel'
+import OrderAdjustPanel from './OrderAdjustPanel'
 import ProductsAdminPanel from './ProductsAdminPanel'
 import RolesPanel from './RolesPanel'
 import StocksPanel from './StocksPanel'
@@ -68,6 +70,7 @@ import TreasuryPanel from './TreasuryPanel'
 import type {
   FinanceOverviewResponse,
   GestionAuditLog,
+  GestionCatalogProduct,
   GestionExtraPaymentRow,
   GestionInvestmentRecord,
   GestionInvestorAccount,
@@ -151,6 +154,9 @@ export default function GestionApp() {
   const [financeOverview, setFinanceOverview] = useState<FinanceOverviewResponse | null>(null)
   const [stocksOverview, setStocksOverview] = useState<StocksOverviewResponse | null>(null)
   const [treasuryOverview, setTreasuryOverview] = useState<TreasuryOverviewResponse | null>(null)
+  const [catalogProducts, setCatalogProducts] = useState<GestionCatalogProduct[]>([])
+  const [adjustingOrderId, setAdjustingOrderId] = useState<string | null>(null)
+  const [showCreateInv, setShowCreateInv] = useState(false)
   const [missingTables, setMissingTables] = useState<MissingTableDiagnostic[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -276,6 +282,7 @@ export default function GestionApp() {
         finRes,
         stocksRes,
         treasuryRes,
+        catalogRes,
         optionalMissing,
       ] = await Promise.all([
         token ? fetchCurrentGestionProfile(token) : Promise.resolve(null),
@@ -287,6 +294,7 @@ export default function GestionApp() {
         fetchFinanceOverview(token),
         fetchStocksOverview(token),
         fetchTreasuryOverview(token),
+        fetchGestionCatalogProducts(),
         fetchMonitoredTableDiagnostics(),
       ])
 
@@ -309,6 +317,7 @@ export default function GestionApp() {
       setFinanceOverview(finRes)
       setStocksOverview(stocksRes)
       setTreasuryOverview(treasuryRes)
+      setCatalogProducts(catalogRes)
 
       const merged = new Map<string, MissingTableDiagnostic>()
       for (const item of [
@@ -1859,21 +1868,80 @@ export default function GestionApp() {
                       {order.items.length > 0 && (
                         <div className="mt-3 rounded-xl border border-[#F0EDE6] bg-[#FCFCFB] px-3 py-2">
                           <ul className="space-y-1 text-xs text-stone-600">
-                            {order.items.map((item, idx) => (
-                              <li
-                                key={`${item.sku}-${idx}`}
-                                className="flex items-center justify-between gap-2"
-                              >
-                                <span className="truncate font-mono text-[11px]">
-                                  {item.quantity} × {item.sku}
-                                </span>
-                                <span className="shrink-0 font-mono text-[11px] tabular-nums">
-                                  {formatFcfa(item.price_fcfa * item.quantity)}
-                                </span>
-                              </li>
-                            ))}
+                            {order.items.map((item, idx) => {
+                              const stockMatch = (stocksOverview?.balances ?? []).find(
+                                (b) => b.sku.trim().toLowerCase() === item.sku.trim().toLowerCase(),
+                              )
+                              const avail = stockMatch ? Number(stockMatch.available) : null
+                              return (
+                                <li
+                                  key={`${item.sku}-${idx}`}
+                                  className="flex flex-wrap items-center justify-between gap-2"
+                                >
+                                  <span className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                    <span>
+                                      {item.quantity} × {item.sku}
+                                    </span>
+                                    {stockMatch && (
+                                      <span
+                                        className={`rounded-md border px-1.5 py-0.5 font-sans text-[10px] font-semibold ${
+                                          avail !== null && avail < item.quantity
+                                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                        }`}
+                                      >
+                                        {avail !== null && avail <= 0
+                                          ? 'Rupture'
+                                          : `Dispo : ${stockMatch.available}`}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="shrink-0 font-mono text-[11px] tabular-nums">
+                                    {formatFcfa(item.price_fcfa * item.quantity)}
+                                  </span>
+                                </li>
+                              )
+                            })}
                           </ul>
                         </div>
+                      )}
+
+                      {canUpdateOrder && (
+                        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAdjustingOrderId((cur) =>
+                                cur === (order.id || order.order_code)
+                                  ? null
+                                  : order.id || order.order_code,
+                              )
+                            }
+                            aria-expanded={adjustingOrderId === (order.id || order.order_code)}
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11.5px] font-semibold transition ${
+                              adjustingOrderId === (order.id || order.order_code)
+                                ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
+                                : 'border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+                            }`}
+                          >
+                            {adjustingOrderId === (order.id || order.order_code)
+                              ? 'Fermer l’ajustement'
+                              : 'Ajuster / Encaisser'}
+                          </button>
+                        </div>
+                      )}
+
+                      {canUpdateOrder && adjustingOrderId === (order.id || order.order_code) && (
+                        <OrderAdjustPanel
+                          order={order}
+                          stockBalances={stocksOverview?.balances ?? []}
+                          lots={financeOverview?.lots ?? []}
+                          catalogProducts={catalogProducts}
+                          actorEmail={actorEmail}
+                          onClose={() => setAdjustingOrderId(null)}
+                          onSaved={loadAll}
+                          onNotify={showToast}
+                        />
                       )}
                     </article>
                   )
@@ -2092,6 +2160,27 @@ export default function GestionApp() {
             </section>
 
             {(isSuperAdmin || permissions.confirm_investments) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+                <p className="text-xs font-medium text-stone-600">
+                  Enregistrement manuel (formulaire replié par défaut)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateInv((prev) => !prev)}
+                  aria-expanded={showCreateInv}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                    showCreateInv
+                      ? 'bg-[#C89B2B] text-white'
+                      : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+                  }`}
+                >
+                  <Plus size={14} />
+                  {showCreateInv ? 'Fermer le formulaire' : 'Enregistrer un investissement'}
+                </button>
+              </div>
+            )}
+
+            {(isSuperAdmin || permissions.confirm_investments) && showCreateInv && (
               <form
                 onSubmit={(event) => void handleCreateInvestment(event)}
                 className="rounded-2xl border border-[#EAE7DF] bg-white p-5"
@@ -2474,6 +2563,8 @@ export default function GestionApp() {
         {activeTab === 'stocks' && (
           <StocksPanel
             overview={stocksOverview}
+            lots={financeOverview?.lots ?? []}
+            catalogProducts={catalogProducts}
             sessionToken={session?.token ?? null}
             actorEmail={actorEmail}
             canManage={isSuperAdmin || permissions.confirm_investments || permissions.manage_orders}
@@ -2488,6 +2579,13 @@ export default function GestionApp() {
             overview={treasuryOverview}
             operations={financeOverview?.operations ?? []}
             stockBalances={stocksOverview?.balances ?? []}
+            investments={investments}
+            investors={investors}
+            payments={payments}
+            financePayments={financeOverview?.payments ?? []}
+            canViewInvestments={isSuperAdmin || permissions.view_investments || permissions.confirm_investments}
+            canViewInvestors={isSuperAdmin || permissions.view_investors}
+            canManageDividends={isSuperAdmin || permissions.manage_dividends}
             sessionToken={session?.token ?? null}
             actorEmail={actorEmail}
             canManage={isSuperAdmin || permissions.confirm_investments || canAccessPayments}

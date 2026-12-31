@@ -324,6 +324,17 @@ export interface GestionOrderItem {
   sku: string
   quantity: number
   price_fcfa: number
+  real_cost_fcfa?: number
+  product_name?: string
+}
+
+export interface GestionCatalogProduct {
+  id: string
+  sku: string
+  name: string
+  category: string
+  price_fcfa: number | null
+  stock: number | null
 }
 
 export interface GestionOrderRecord {

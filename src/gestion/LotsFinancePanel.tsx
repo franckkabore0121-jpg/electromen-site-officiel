@@ -108,6 +108,22 @@ export default function LotsFinancePanel({
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
+  // All forms CLOSED by default — opened only when the user clicks the dedicated button
+  const [openForms, setOpenForms] = useState({
+    createOperation: false,
+    updateFigures: false,
+    sharePolicy: false,
+    earlyWithdrawal: false,
+    closeOperation: false,
+    createLot: false,
+    validatePayment: false,
+    recordCorrection: false,
+  })
+  const toggleForm = (key: keyof typeof openForms) =>
+    setOpenForms((prev) => ({ ...prev, [key]: !prev[key] }))
+  const closeForm = (key: keyof typeof openForms) =>
+    setOpenForms((prev) => ({ ...prev, [key]: false }))
+
   // New operation form
   const [opCode, setOpCode] = useState('')
   const [opTitle, setOpTitle] = useState('')
@@ -506,7 +522,10 @@ export default function LotsFinancePanel({
           )}
           <button
             type="button"
-            onClick={() => setSubView('lots')}
+            onClick={() => {
+              setSubView('lots')
+              setOpenForms((prev) => ({ ...prev, createLot: true }))
+            }}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-xs font-semibold text-white transition hover:bg-[#B28722]"
           >
             <Plus size={14} />
@@ -515,9 +534,97 @@ export default function LotsFinancePanel({
         </div>
       </div>
 
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-[11px] font-semibold opacity-75 hover:opacity-100"
+          >
+            Fermer
+          </button>
+        </div>
+      )}
+
       {subView === 'operations' && (
         <div className="space-y-4">
           {canManageFinance && (
+            <div className="flex flex-wrap gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+              <button
+                type="button"
+                onClick={() => toggleForm('createOperation')}
+                aria-expanded={openForms.createOperation}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                  openForms.createOperation
+                    ? 'bg-[#C89B2B] text-white'
+                    : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+                }`}
+              >
+                <Plus size={14} />
+                {openForms.createOperation ? 'Fermer l’ouverture' : 'Nouvelle opération'}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleForm('updateFigures')}
+                aria-expanded={openForms.updateFigures}
+                className={`inline-flex h-9 items-center rounded-xl border px-3 text-xs font-semibold transition ${
+                  openForms.updateFigures
+                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                    : 'border-[#EAE7DF] bg-white text-[#1C1917] hover:border-[#C89B2B]'
+                }`}
+              >
+                {openForms.updateFigures ? 'Fermer CA / COGS' : 'Mettre à jour CA / COGS'}
+              </button>
+              {canManageDividends && (
+                <button
+                  type="button"
+                  onClick={() => toggleForm('sharePolicy')}
+                  aria-expanded={openForms.sharePolicy}
+                  className={`inline-flex h-9 items-center rounded-xl border px-3 text-xs font-semibold transition ${
+                    openForms.sharePolicy
+                      ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                      : 'border-[#EAE7DF] bg-white text-[#1C1917] hover:border-[#C89B2B]'
+                  }`}
+                >
+                  {openForms.sharePolicy ? 'Fermer partage' : 'Politique de partage'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => toggleForm('earlyWithdrawal')}
+                aria-expanded={openForms.earlyWithdrawal}
+                className={`inline-flex h-9 items-center rounded-xl border px-3 text-xs font-semibold transition ${
+                  openForms.earlyWithdrawal
+                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                    : 'border-[#EAE7DF] bg-white text-[#1C1917] hover:border-[#C89B2B]'
+                }`}
+              >
+                {openForms.earlyWithdrawal ? 'Fermer retrait' : 'Retrait anticipé'}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleForm('closeOperation')}
+                aria-expanded={openForms.closeOperation}
+                className={`inline-flex h-9 items-center rounded-xl border px-3 text-xs font-semibold transition ${
+                  openForms.closeOperation
+                    ? 'border-[#C89B2B] bg-[#C89B2B] text-white'
+                    : 'border-[#EAE7DF] bg-white text-[#8F6518] hover:border-[#C89B2B]'
+                }`}
+              >
+                {openForms.closeOperation ? 'Fermer clôture' : 'Clôturer une opération'}
+              </button>
+            </div>
+          )}
+
+          {canManageFinance && openForms.createOperation && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -553,6 +660,7 @@ export default function LotsFinancePanel({
                     setOpTitle('')
                     setOpCapital('')
                     setOpReason('')
+                    closeForm('createOperation')
                   },
                 )
               }}
@@ -753,8 +861,9 @@ export default function LotsFinancePanel({
             </div>
           )}
 
-          {canManageFinance && (
+          {canManageFinance && (openForms.updateFigures || openForms.sharePolicy || openForms.earlyWithdrawal || openForms.closeOperation) && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {openForms.updateFigures && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -879,9 +988,10 @@ export default function LotsFinancePanel({
                   Enregistrer les montants
                 </button>
               </form>
+              )}
 
               <div className="space-y-4">
-                {canManageDividends && (
+                {canManageDividends && openForms.sharePolicy && (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault()
@@ -972,6 +1082,7 @@ export default function LotsFinancePanel({
                   </form>
                 )}
 
+                {openForms.earlyWithdrawal && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
@@ -1044,7 +1155,9 @@ export default function LotsFinancePanel({
                     Enregistrer le retrait
                   </button>
                 </form>
+                )}
 
+                {openForms.closeOperation && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault()
@@ -1107,6 +1220,7 @@ export default function LotsFinancePanel({
                     Clôturer l’opération
                   </button>
                 </form>
+                )}
               </div>
             </div>
           )}
@@ -1116,6 +1230,27 @@ export default function LotsFinancePanel({
       {subView === 'lots' && (
         <div className="space-y-4">
           {canManageFinance && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+              <p className="text-xs font-medium text-stone-600">
+                Approvisionnements &amp; lots (formulaire replié par défaut)
+              </p>
+              <button
+                type="button"
+                onClick={() => toggleForm('createLot')}
+                aria-expanded={openForms.createLot}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                  openForms.createLot
+                    ? 'bg-[#C89B2B] text-white'
+                    : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+                }`}
+              >
+                <Plus size={14} />
+                {openForms.createLot ? 'Fermer le formulaire lot' : 'Nouveau lot'}
+              </button>
+            </div>
+          )}
+
+          {canManageFinance && openForms.createLot && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -1631,6 +1766,27 @@ export default function LotsFinancePanel({
       {subView === 'payments' && (
         <div className="space-y-4">
           {canManageFinance && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+              <p className="text-xs font-medium text-stone-600">
+                Validation manuelle idempotente (formulaire replié par défaut)
+              </p>
+              <button
+                type="button"
+                onClick={() => toggleForm('validatePayment')}
+                aria-expanded={openForms.validatePayment}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                  openForms.validatePayment
+                    ? 'bg-[#C89B2B] text-white'
+                    : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+                }`}
+              >
+                <Plus size={14} />
+                {openForms.validatePayment ? 'Fermer le formulaire' : 'Valider un paiement'}
+              </button>
+            </div>
+          )}
+
+          {canManageFinance && openForms.validatePayment && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -1809,6 +1965,27 @@ export default function LotsFinancePanel({
       {subView === 'ledger' && (
         <div className="space-y-4">
           {canManageFinance && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
+              <p className="text-xs font-medium text-stone-600">
+                Corrections compensatoires (formulaire replié par défaut)
+              </p>
+              <button
+                type="button"
+                onClick={() => toggleForm('recordCorrection')}
+                aria-expanded={openForms.recordCorrection}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                  openForms.recordCorrection
+                    ? 'bg-[#C89B2B] text-white'
+                    : 'border border-[#D4AF37] bg-[#FCF9F0] text-[#8F6518] hover:bg-[#F5E9C4]'
+                }`}
+              >
+                <Plus size={14} />
+                {openForms.recordCorrection ? 'Fermer le formulaire' : 'Ajouter une correction'}
+              </button>
+            </div>
+          )}
+
+          {canManageFinance && openForms.recordCorrection && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
