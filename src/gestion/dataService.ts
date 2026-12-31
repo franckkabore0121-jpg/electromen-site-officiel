@@ -495,6 +495,8 @@ export const GESTION_FINANCE_AUDIT_ENTITIES = [
   'finance_ledger',
   'finance_ledger_entry',
   'stock_movement',
+  'stock',
+  'sale',
   'treasury_entry',
   'investment',
   'investor',
@@ -635,7 +637,19 @@ export async function fetchFinanceOverview(
         missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
       }
     }
-    return payload
+    const normalizedSnapshots = Array.isArray(payload.snapshots)
+      ? payload.snapshots.map((snap) => ({
+          ...snap,
+          created_at:
+            readStr(snap as unknown as Record<string, unknown>, 'created_at', 'changed_at', 'recorded_at') ??
+            null,
+        }))
+      : []
+    return {
+      ...payload,
+      snapshots: normalizedSnapshots,
+      schemaWarnings: Array.isArray(payload.schemaWarnings) ? payload.schemaWarnings : [],
+    }
   } catch {
     return {
       ...empty,
@@ -1152,18 +1166,30 @@ export async function submitSale(
     produit?: string
     quantite: number
     montant: number
-    compte: 'caisse' | 'mobile_money' | 'banque'
+    compte: 'caisse' | 'mobile_money' | 'banque' | 'cash' | 'bank'
     reference: string
     mode: string
   },
   sessionToken?: string | null,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
   try {
-    if (!input.quantite || input.quantite <= 0) {
+    const sku = (input.sku ?? '').trim()
+    const produit = (input.produit ?? '').trim()
+    const reference = (input.reference ?? '').trim()
+    if (!sku) {
+      return { ok: false, error: 'SKU / référence produit obligatoire.' }
+    }
+    if (!produit) {
+      return { ok: false, error: 'Nom du produit obligatoire.' }
+    }
+    if (!Number.isFinite(input.quantite) || input.quantite <= 0) {
       return { ok: false, error: 'Quantité invalide (doit être > 0).' }
     }
-    if (!input.montant || input.montant <= 0) {
+    if (!Number.isFinite(input.montant) || input.montant <= 0) {
       return { ok: false, error: 'Montant invalide (doit être > 0).' }
+    }
+    if (!reference) {
+      return { ok: false, error: 'Référence client / reçu obligatoire.' }
     }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -1177,12 +1203,12 @@ export async function submitSale(
       body: JSON.stringify({
         action: 'sale',
         boutique: input.boutique,
-        sku: input.sku,
-        produit: input.produit,
+        sku,
+        produit,
         quantite: input.quantite,
         montant_fcfa: input.montant,
         compte: input.compte,
-        reference: input.reference,
+        reference,
         mode: input.mode,
       }),
     })
@@ -1192,7 +1218,7 @@ export async function submitSale(
     if (!res.ok) {
       return { ok: false, error: payload?.error || 'Vente refusée (HTTP ' + res.status + ').' }
     }
-    return { ok: true }
+    return { ok: true, data: payload ?? undefined }
   } catch {
     return { ok: false, error: 'Impossible de joindre l’API de vente.' }
   }

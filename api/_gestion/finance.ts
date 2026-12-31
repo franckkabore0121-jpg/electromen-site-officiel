@@ -168,24 +168,68 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         }
       }
 
+      const schemaWarnings: string[] = []
+      const isMissingColumnError = (err: { code?: string | null; message?: string | null }) => {
+        const msg = String(err.message ?? '').toLowerCase()
+        return (
+          err.code === '42703' ||
+          err.code === 'PGRST204' ||
+          msg.includes('does not exist') ||
+          (msg.includes('column') && msg.includes('schema cache'))
+        )
+      }
+
       const loadTable = async (table: (typeof FINANCE_TABLES)[number], orderCol = 'created_at') => {
-        const { data, error } = await supabase
+        const firstTry = await supabase
           .from(table)
           .select('*')
           .order(orderCol, { ascending: false })
           .limit(300)
-        if (error) {
-          if (isPgrst205Error(error)) {
+
+        if (!firstTry.error) {
+          return (firstTry.data ?? []) as Array<Record<string, unknown>>
+        }
+        if (isPgrst205Error(firstTry.error)) {
+          missingTables.push({
+            table,
+            code: firstTry.error.code ?? 'PGRST205',
+            message: firstTry.error.message,
+          })
+          return []
+        }
+
+        if (isMissingColumnError(firstTry.error)) {
+          schemaWarnings.push(`${table}: colonne de tri « ${orderCol} » absente, repli appliqué.`)
+          if (orderCol !== 'id') {
+            const byId = await supabase
+              .from(table)
+              .select('*')
+              .order('id', { ascending: false })
+              .limit(300)
+            if (!byId.error) {
+              return (byId.data ?? []) as Array<Record<string, unknown>>
+            }
+            if (!isMissingColumnError(byId.error)) {
+              schemaWarnings.push(`${table}: tri par id indisponible (${byId.error.message}).`)
+            }
+          }
+          const unordered = await supabase.from(table).select('*').limit(300)
+          if (!unordered.error) {
+            return (unordered.data ?? []) as Array<Record<string, unknown>>
+          }
+          if (isPgrst205Error(unordered.error)) {
             missingTables.push({
               table,
-              code: error.code ?? 'PGRST205',
-              message: error.message,
+              code: unordered.error.code ?? 'PGRST205',
+              message: unordered.error.message,
             })
             return []
           }
-          throw new Error(`${table}: ${error.message}`)
+          schemaWarnings.push(`${table}: lecture impossible (${unordered.error.message}).`)
+          return []
         }
-        return (data ?? []) as Array<Record<string, unknown>>
+
+        throw new Error(`${table}: ${firstTry.error.message}`)
       }
 
       const [rawOperations, rawLots, rawSnapshots, payments, ledger] = await Promise.all([
@@ -195,8 +239,14 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         loadTable('finance_payments'),
         loadTable('finance_ledger_entries'),
       ])
-      // Fallback : si la colonne created_at n'existe pas, on ordonne les snapshots par id.
-      const snapshots = rawSnapshots
+      const snapshots: Array<Record<string, unknown>> = rawSnapshots.map((snap) => ({
+        ...snap,
+        created_at:
+          (typeof snap.created_at === 'string' && snap.created_at.trim()) ||
+          (typeof snap.changed_at === 'string' && snap.changed_at.trim()) ||
+          (typeof snap.recorded_at === 'string' && snap.recorded_at.trim()) ||
+          null,
+      }))
 
       const operations: Array<Record<string, unknown>> = rawOperations.map((op) => ({
         ...op,
@@ -250,6 +300,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         payments,
         ledger,
         missingTables,
+        schemaWarnings,
       })
       return
     }

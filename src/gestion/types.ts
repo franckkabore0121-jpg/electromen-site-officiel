@@ -237,6 +237,7 @@ export interface FinanceOverviewResponse {
   payments: FinancePayment[]
   ledger: FinanceLedgerEntry[]
   missingTables: MissingTableDiagnostic[]
+  schemaWarnings?: string[]
   error?: string
 }
 

@@ -111,6 +111,7 @@ export default function LotsFinancePanel({
   const payments = overview?.payments ?? []
   const ledger = overview?.ledger ?? []
   const missingTables = overview?.missingTables ?? []
+  const schemaWarnings = overview?.schemaWarnings ?? []
   const summary = overview?.summary
   const runAction = async (
     payload: Record<string, unknown>,
@@ -234,6 +235,32 @@ export default function LotsFinancePanel({
                 </li>
               ))}
             </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onRefresh()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F3D06B] bg-white px-3 text-[11px] font-semibold text-[#8F6518] hover:border-[#C89B2B] hover:bg-[#FAF7EE]"
+          >
+            <RefreshCw size={12} />
+            Réessayer
+          </button>
+        </div>
+      )}
+      {schemaWarnings.length > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-[#F3D06B] bg-white px-4 py-3 text-xs text-stone-700"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold text-[#1C1917]">Repli de compatibilité schéma actif</p>
+              <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-stone-600">
+                {schemaWarnings.map((warn, idx) => (
+                  <li key={`${idx}-${warn}`}>{warn}</li>
+                ))}
+              </ul>
+            </div>
           </div>
           <button
             type="button"
@@ -954,7 +981,7 @@ export default function LotsFinancePanel({
                         {fmtExactFcfa(snap.selling_price_snapshot_fcfa)}
                       </p>
                       <p className="text-[11px] text-stone-600">
-                        Motif : {snap.reason} · par {snap.changed_by}
+                        Motif : {snap.reason || '—'} · par {snap.changed_by || 'Système'}
                       </p>
                     </div>
                     <span className="font-mono text-[10.5px] text-stone-500">
@@ -1093,7 +1120,7 @@ export default function LotsFinancePanel({
                         {fmtExactFcfa(snap.selling_price_snapshot_fcfa)}
                       </p>
                       <p className="text-[11px] text-stone-600">
-                        Motif : {snap.reason} · par {snap.changed_by}
+                        Motif : {snap.reason || '—'} · par {snap.changed_by || 'Système'}
                       </p>
                     </div>
                     <span className="font-mono text-[10.5px] text-stone-500">

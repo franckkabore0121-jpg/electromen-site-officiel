@@ -228,29 +228,102 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const productSale = typeof body.produit === 'string' ? body.produit.trim().slice(0, 140) : ''
       const qtySale = parsePosScaled(body.quantite)
       const amountSale = parsePosScaled(body.montant_fcfa ?? body.montant)
+      const rawAccount = typeof body.compte === 'string' ? body.compte.trim().toLowerCase() : ''
       const accountSale =
-        body.compte === 'mobile_money'
+        rawAccount === 'mobile_money'
           ? 'mobile_money'
-          : body.compte === 'banque'
+          : rawAccount === 'banque' || rawAccount === 'bank'
             ? 'bank'
-            : 'cash'
+            : rawAccount === 'caisse' || rawAccount === 'cash'
+              ? 'cash'
+              : null
       const referenceSale =
         typeof body.reference === 'string' && body.reference.trim()
           ? body.reference.trim().slice(0, 100)
           : null
-      const reasonSale = typeof body.mode === 'string' ? body.mode : 'sale'
+      const reasonSale = typeof body.mode === 'string' ? body.mode.trim() : 'sale'
       if (
         !boutiqueSale ||
         !skuSale ||
         !productSale ||
         !qtySale ||
         !amountSale ||
+        !accountSale ||
         !referenceSale ||
         reasonSale.length < 3
       ) {
         sendJson(res, 400, {
           error:
-            'Vente incomplète : boutique, SKU, produit, quantité > 0, montant > 0, compte et référence réquis.',
+            'Vente incomplète : boutique, SKU, produit, quantité > 0, montant > 0, compte (Caisse / Mobile Money / Banque) et référence requis.',
+        })
+        return
+      }
+
+      const idempotencyKey = `sale_${referenceSale}`
+
+      // Prevent duplicate sale decrements for the same reference
+      const existingSale = await supabase
+        .from('gestion_treasury_entries')
+        .select('id, amount_fcfa, account, receipt_reference')
+        .eq('idempotency_key', idempotencyKey)
+        .maybeSingle()
+
+      if (existingSale.error) {
+        if (isPgrst205Error(existingSale.error)) {
+          sendJson(res, 503, {
+            error: 'Table gestion_treasury_entries absente (PGRST205).',
+            code: existingSale.error.code ?? 'PGRST205',
+          })
+          return
+        }
+        sendJson(res, 502, {
+          error: `Vérification idempotence trésorerie impossible : ${existingSale.error.message}`,
+          code: existingSale.error.code ?? null,
+        })
+        return
+      }
+      if (existingSale.data) {
+        sendJson(res, 409, {
+          error: `Une vente avec la référence « ${referenceSale} » est déjà enregistrée.`,
+        })
+        return
+      }
+
+      // Compute available balance for (boutique, sku) and block sale if insufficient
+      const stockRowsRes = await supabase
+        .from('gestion_stock_movements')
+        .select('movement_type, quantity')
+        .eq('boutique', boutiqueSale)
+        .eq('sku', skuSale)
+
+      if (stockRowsRes.error) {
+        sendJson(res, isPgrst205Error(stockRowsRes.error) ? 503 : 502, {
+          error: isPgrst205Error(stockRowsRes.error)
+            ? 'Table gestion_stock_movements absente (PGRST205).'
+            : stockRowsRes.error.message,
+          code: stockRowsRes.error.code ?? null,
+        })
+        return
+      }
+
+      let qtyIn = 0n
+      let qtyOut = 0n
+      let qtyReserved = 0n
+      let qtyReturned = 0n
+      let qtyDamaged = 0n
+      for (const row of (stockRowsRes.data ?? []) as Array<Record<string, unknown>>) {
+        const type = String(row.movement_type ?? '') as MovementType
+        const qty = parsePosScaled(row.quantity) ?? 0n
+        if (type === 'in') qtyIn += qty
+        else if (type === 'out') qtyOut += qty
+        else if (type === 'reservation') qtyReserved += qty
+        else if (type === 'return') qtyReturned += qty
+        else if (type === 'damaged') qtyDamaged += qty
+      }
+      const availableScaled = qtyIn + qtyReturned - qtyOut - qtyReserved - qtyDamaged
+      if (availableScaled < qtySale) {
+        sendJson(res, 409, {
+          error: `Stock insuffisant pour ${skuSale} (${boutiqueSale}) : disponible ${fmtScaled(availableScaled)}, demandé ${fmtScaled(qtySale)}.`,
         })
         return
       }
@@ -264,7 +337,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           movement_type: 'out',
           quantity: fmtScaled(qtySale),
           reference: referenceSale,
-          reason: 'Vente externe ' + referenceSale,
+          reason: 'Vente ' + referenceSale,
           created_by: auth.actor.email,
         })
         .select('*')
@@ -280,6 +353,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         return
       }
 
+      const movementData = inserted.data as Record<string, unknown>
+
       const treasury = await supabase
         .from('gestion_treasury_entries')
         .insert({
@@ -291,33 +366,67 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
           amount_fcfa: fmtScaled(amountSale),
           label: 'Vente ' + productSale,
           receipt_reference: referenceSale,
-          idempotency_key: 'sale_' + referenceSale,
-          reason: 'Vente externe ' + referenceSale,
+          idempotency_key: idempotencyKey,
+          reason: 'Vente ' + referenceSale,
           created_by: auth.actor.email,
         })
         .select('*')
         .single()
 
       if (treasury.error) {
-        sendJson(res, 502, { error: 'Écriture trésorerie refusée : ' + treasury.error.message })
+        // Compensate stock decrement so stock and treasury remain consistent
+        if (movementData.id) {
+          await supabase.from('gestion_stock_movements').delete().eq('id', movementData.id)
+        }
+        sendJson(res, isPgrst205Error(treasury.error) ? 503 : treasury.error.code === '23505' ? 409 : 502, {
+          error:
+            treasury.error.code === '23505'
+              ? `Vente déjà comptabilisée (référence « ${referenceSale} »).`
+              : 'Écriture trésorerie refusée (sortie de stock annulée) : ' + treasury.error.message,
+          code: treasury.error.code ?? null,
+        })
         return
       }
 
-      await writeAuditLog(supabase, {
-        actor_id: auth.actor.sub,
-        actor_email: auth.actor.email,
-        actor_role: auth.actor.role,
-        action: 'sale_revenue',
-        entity_type: 'sale',
-        entity_id: String((inserted.data as Record<string, unknown>).id ?? skuSale),
-        source: 'gestion_web',
-        summary: `Vente : ${productSale} [${skuSale}] × ${fmtScaled(qtySale)} (${boutiqueSale}) — ${fmtScaled(amountSale)} FCFA sur ${accountSale}`,
-        reason: 'Vente externe ' + referenceSale,
-        old_values: null,
-        new_values: { movement: inserted.data, treasury: treasury.data },
-      })
+      const source = auth.actor.sub === 'admin_api' ? 'admin_mobile' : 'gestion_web'
+      const treasuryData = treasury.data as Record<string, unknown>
+      const saleSummary = `Vente : ${productSale} [${skuSale}] × ${fmtScaled(qtySale)} (${boutiqueSale}) — ${fmtScaled(amountSale)} FCFA sur ${accountSale}`
 
-      sendJson(res, 201, { ok: true, movement: inserted.data, treasury: treasury.data })
+      await Promise.all([
+        writeAuditLog(supabase, {
+          actor_id: auth.actor.sub,
+          actor_email: auth.actor.email,
+          actor_role: auth.actor.role,
+          action: 'stock_sale_out',
+          entity_type: 'stock_movement',
+          entity_id: String(movementData.id ?? skuSale),
+          source,
+          summary: saleSummary,
+          reason: 'Vente ' + referenceSale,
+          old_values: { available: fmtScaled(availableScaled) },
+          new_values: { movement: movementData, available_after: fmtScaled(availableScaled - qtySale) },
+        }),
+        writeAuditLog(supabase, {
+          actor_id: auth.actor.sub,
+          actor_email: auth.actor.email,
+          actor_role: auth.actor.role,
+          action: 'sale_revenue',
+          entity_type: 'treasury_entry',
+          entity_id: String(treasuryData.id ?? referenceSale),
+          source,
+          summary: saleSummary,
+          reason: 'Vente ' + referenceSale,
+          old_values: null,
+          new_values: treasuryData,
+        }),
+      ])
+
+      sendJson(res, 201, {
+        ok: true,
+        movement: movementData,
+        treasury: treasuryData,
+        available_after: fmtScaled(availableScaled - qtySale),
+      })
       return
     }
 
@@ -379,7 +488,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       actor_email: auth.actor.email,
       actor_role: auth.actor.role,
       action: `stock_${movementType}`,
-      entity_type: 'stock',
+      entity_type: 'stock_movement',
       entity_id: String((data as Record<string, unknown>).id ?? sku),
       source: auth.actor.sub === 'admin_api' ? 'admin_mobile' : 'gestion_web',
       summary: `Mouvement stock (${movementType}) : ${productName} [${sku}] × ${fmtScaled(qtyScaled)} (${boutique})`,

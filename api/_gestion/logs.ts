@@ -17,6 +17,8 @@ const GESTION_FINANCE_AUDIT_ENTITIES = [
   'finance_ledger',
   'finance_ledger_entry',
   'stock_movement',
+  'stock',
+  'sale',
   'treasury_entry',
   'investment',
   'investor',

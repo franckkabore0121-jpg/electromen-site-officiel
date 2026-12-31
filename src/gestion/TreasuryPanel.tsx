@@ -1,10 +1,11 @@
 import { AlertTriangle, ExternalLink, Plus, RefreshCw, ShieldAlert, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime } from './config'
-import { submitTreasuryEntry } from './dataService'
+import { submitSale, submitTreasuryEntry } from './dataService'
 import type {
   FinanceBoutique,
   FinanceOperation,
+  StockBalanceRow,
   TreasuryAccount,
   TreasuryCategory,
   TreasuryOverviewResponse,
@@ -31,6 +32,7 @@ function fmtExactFcfa(value: string | number | null | undefined): string {
 interface TreasuryPanelProps {
   overview: TreasuryOverviewResponse | null
   operations: FinanceOperation[]
+  stockBalances?: StockBalanceRow[]
   sessionToken: string | null
   canManage: boolean
   onRefresh: () => Promise<void>
@@ -39,6 +41,7 @@ interface TreasuryPanelProps {
 export default function TreasuryPanel({
   overview,
   operations,
+  stockBalances = [],
   sessionToken,
   canManage,
   onRefresh,
@@ -58,6 +61,73 @@ export default function TreasuryPanel({
   const [reason, setReason] = useState('')
   const [accountFilter, setAccountFilter] = useState<'all' | TreasuryAccount>('all')
   const [busy, setBusy] = useState(false)
+  const [saleBoutique, setSaleBoutique] = useState<FinanceBoutique>('Électronique')
+  const [saleSku, setSaleSku] = useState('')
+  const [saleProduit, setSaleProduit] = useState('')
+  const [saleQty, setSaleQty] = useState('')
+  const [saleAmount, setSaleAmount] = useState('')
+  const [saleAccount, setSaleAccount] = useState<'caisse' | 'mobile_money' | 'banque'>('caisse')
+  const [saleRef, setSaleRef] = useState('')
+  const [saleBusy, setSaleBusy] = useState(false)
+  const matchedSaleBalance = stockBalances.find(
+    (b) =>
+      b.boutique === saleBoutique &&
+      saleSku.trim().length > 0 &&
+      b.sku.trim().toLowerCase() === saleSku.trim().toLowerCase(),
+  )
+  const handleSaleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const qty = Number(saleQty.replace(',', '.'))
+    const montant = Number(saleAmount.replace(',', '.'))
+    if (!saleSku.trim() || !saleProduit.trim() || !saleRef.trim()) {
+      onNotify('error', 'SKU, produit et référence client/reçu sont obligatoires.')
+      return
+    }
+    if (!Number.isFinite(qty) || qty <= 0) {
+      onNotify('error', 'Quantité invalide (doit être > 0).')
+      return
+    }
+    if (!Number.isFinite(montant) || montant <= 0) {
+      onNotify('error', 'Montant invalide (doit être > 0).')
+      return
+    }
+    if (matchedSaleBalance) {
+      const available = Number(matchedSaleBalance.available)
+      if (Number.isFinite(available) && qty > available) {
+        onNotify(
+          'error',
+          `Stock insuffisant pour ${matchedSaleBalance.sku} (${saleBoutique}) : disponible ${available.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}, demandé ${qty.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}.`,
+        )
+        return
+      }
+    }
+    setSaleBusy(true)
+    const res = await submitSale(
+      {
+        boutique: saleBoutique,
+        sku: saleSku.trim(),
+        produit: saleProduit.trim(),
+        quantite: qty,
+        montant,
+        compte: saleAccount,
+        reference: saleRef.trim(),
+        mode: 'sale',
+      },
+      sessionToken,
+    )
+    setSaleBusy(false)
+    if (!res.ok) {
+      onNotify('error', res.error || 'Vente refusée.')
+      return
+    }
+    onNotify('success', 'Vente enregistrée, stock décrémenté et CA crédité en trésorerie.')
+    setSaleSku('')
+    setSaleProduit('')
+    setSaleQty('')
+    setSaleAmount('')
+    setSaleRef('')
+    await onRefresh()
+  }
   const entries = (overview?.entries ?? []).filter(
     (e) => accountFilter === 'all' || e.account === accountFilter,
   )
@@ -178,6 +248,97 @@ export default function TreasuryPanel({
           </div>
         ))}
       </div>
+      {canManage && (
+        <form
+          onSubmit={(e) => void handleSaleSubmit(e)}
+          className="rounded-2xl border border-[#F3D06B] bg-white p-5"
+        >
+          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+            <Plus size={15} className="text-[#C89B2B]" />
+            Enregistrer une vente (sortie de stock contrôlée + CA hors transferts)
+          </h3>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <select
+              value={saleBoutique}
+              onChange={(e) => setSaleBoutique(e.target.value as FinanceBoutique)}
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
+            >
+              <option value="Électronique">Électronique</option>
+              <option value="Informatique">Informatique</option>
+              <option value="Électrotechnique">Électrotechnique</option>
+            </select>
+            <input
+              required
+              value={saleSku}
+              onChange={(e) => setSaleSku(e.target.value)}
+              placeholder="SKU / référence"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+            />
+            <input
+              required
+              value={saleProduit}
+              onChange={(e) => setSaleProduit(e.target.value)}
+              placeholder="Nom du produit"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+            />
+            <input
+              required
+              type="number"
+              min={0.0001}
+              step="any"
+              value={saleQty}
+              onChange={(e) => setSaleQty(e.target.value)}
+              placeholder="Quantité (> 0)"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+            />
+            <input
+              required
+              type="number"
+              min={1}
+              step="any"
+              value={saleAmount}
+              onChange={(e) => setSaleAmount(e.target.value)}
+              placeholder="Montant (FCFA)"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
+            />
+            <select
+              value={saleAccount}
+              onChange={(e) => setSaleAccount(e.target.value as 'caisse' | 'mobile_money' | 'banque')}
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
+            >
+              <option value="caisse">Compte : Caisse</option>
+              <option value="mobile_money">Compte : Mobile Money</option>
+              <option value="banque">Compte : Banque</option>
+            </select>
+            <input
+              required
+              value={saleRef}
+              onChange={(e) => setSaleRef(e.target.value)}
+              placeholder="Référence client / reçu"
+              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white sm:col-span-2"
+            />
+          </div>
+          {matchedSaleBalance && (
+            <p
+              className={`mt-2 text-[11px] font-medium ${
+                Number(matchedSaleBalance.available) <= 0 ? 'text-rose-700' : 'text-stone-600'
+              }`}
+            >
+              Stock disponible pour {matchedSaleBalance.sku} ({saleBoutique}) :{' '}
+              <span className="font-mono font-bold tabular-nums">
+                {Number(matchedSaleBalance.available).toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
+              </span>
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={saleBusy}
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+          >
+            Enregistrer la vente
+          </button>
+        </form>
+      )}
       {canManage && (
         <form
           onSubmit={(e) => void handleSubmit(e)}

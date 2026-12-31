@@ -80,22 +80,56 @@ export default function StocksPanel({
     setReason('')
     await onRefresh()
   }
+  const [saleBoutique, setSaleBoutique] = useState<FinanceBoutique>('Électronique')
+  const [saleSku, setSaleSku] = useState('')
+  const [saleProductName, setSaleProductName] = useState('')
+  const [saleQuantity, setSaleQuantity] = useState('')
   const [saleMode, setSaleMode] = useState<'caisse' | 'mobile_money' | 'banque'>('caisse')
   const [saleRef, setSaleRef] = useState('')
   const [saleMontant, setSaleMontant] = useState('')
   const [saleBusy, setSaleBusy] = useState(false)
+  const matchedSaleBalance = (overview?.balances ?? []).find(
+    (b) =>
+      b.boutique === saleBoutique &&
+      saleSku.trim().length > 0 &&
+      b.sku.trim().toLowerCase() === saleSku.trim().toLowerCase(),
+  )
   const handleSubmitSale = async (e: React.FormEvent) => {
     e.preventDefault()
+    const qty = Number(saleQuantity.replace(',', '.'))
+    const montant = Number(saleMontant.replace(',', '.'))
+    if (!saleSku.trim() || !saleProductName.trim() || !saleRef.trim()) {
+      onNotify('error', 'SKU, produit et référence client/reçu sont obligatoires.')
+      return
+    }
+    if (!Number.isFinite(qty) || qty <= 0) {
+      onNotify('error', 'Quantité invalide (doit être strictement positive).')
+      return
+    }
+    if (!Number.isFinite(montant) || montant <= 0) {
+      onNotify('error', 'Montant invalide (doit être strictement positif).')
+      return
+    }
+    if (matchedSaleBalance) {
+      const available = Number(matchedSaleBalance.available)
+      if (Number.isFinite(available) && qty > available) {
+        onNotify(
+          'error',
+          `Stock insuffisant pour ${matchedSaleBalance.sku} (${saleBoutique}) : disponible ${fmtQty(available)}, demandé ${fmtQty(qty)}.`,
+        )
+        return
+      }
+    }
     setSaleBusy(true)
     const res = await submitSale(
       {
-        boutique,
-        sku: sku.trim(),
-        produit: productName,
-        quantite: Number(quantity) || 0,
-        montant: Number(saleMontant) || 0,
+        boutique: saleBoutique,
+        sku: saleSku.trim(),
+        produit: saleProductName.trim(),
+        quantite: qty,
+        montant,
         compte: saleMode,
-        reference: saleRef.trim() || '',
+        reference: saleRef.trim(),
         mode: 'sale',
       },
       sessionToken,
@@ -106,9 +140,9 @@ export default function StocksPanel({
       return
     }
     onNotify('success', 'Vente enregistrée, stock décrémenté et trésorerie mise à jour.')
-    setSku('')
-    setProductName('')
-    setQuantity('')
+    setSaleSku('')
+    setSaleProductName('')
+    setSaleQuantity('')
     setSaleRef('')
     setSaleMontant('')
     await onRefresh()
@@ -194,12 +228,12 @@ export default function StocksPanel({
         >
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
             <Plus size={15} className="text-[#C89B2B]" />
-            Enregistrer une vente (décompte de stock automatique)
+            Enregistrer une vente (sortie de stock contrôlée + CA)
           </h3>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <select
-              value={boutique}
-              onChange={(e) => setBoutique(e.target.value as FinanceBoutique)}
+              value={saleBoutique}
+              onChange={(e) => setSaleBoutique(e.target.value as FinanceBoutique)}
               className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
             >
               {BOUTIQUES.map((b) => (
@@ -207,28 +241,34 @@ export default function StocksPanel({
               ))}
             </select>
             <input
-              value={sku}
-              onChange={(e) => setSku(e.target.value)}
+              required
+              value={saleSku}
+              onChange={(e) => setSaleSku(e.target.value)}
               placeholder="SKU / référence"
               className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
             />
             <input
-              value={productName}
-              onChange={(e) => setProductName(e.target.value)}
+              required
+              value={saleProductName}
+              onChange={(e) => setSaleProductName(e.target.value)}
               placeholder="Produit"
               className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
             />
             <input
+              required
               type="number"
-              min={1}
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              min={0.0001}
+              step="any"
+              value={saleQuantity}
+              onChange={(e) => setSaleQuantity(e.target.value)}
               placeholder="Quantité (> 0)"
               className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
             />
             <input
+              required
               type="number"
-              min={0}
+              min={1}
+              step="any"
               value={saleMontant}
               onChange={(e) => setSaleMontant(e.target.value)}
               placeholder="Montant (FCFA)"
@@ -244,12 +284,25 @@ export default function StocksPanel({
               <option value="banque">Banque</option>
             </select>
             <input
+              required
               value={saleRef}
               onChange={(e) => setSaleRef(e.target.value)}
               placeholder="Référence client / reçu"
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
+              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs sm:col-span-2"
             />
           </div>
+          {matchedSaleBalance && (
+            <p
+              className={`mt-2 text-[11px] font-medium ${
+                Number(matchedSaleBalance.available) <= 0 ? 'text-rose-700' : 'text-stone-600'
+              }`}
+            >
+              Stock disponible pour {matchedSaleBalance.sku} ({saleBoutique}) :{' '}
+              <span className="font-mono font-bold tabular-nums">
+                {fmtQty(matchedSaleBalance.available)}
+              </span>
+            </p>
+          )}
           <button
             type="submit"
             disabled={saleBusy}

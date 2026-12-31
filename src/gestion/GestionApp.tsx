@@ -649,6 +649,19 @@ export default function GestionApp() {
 
   const filteredLogs = useMemo(() => {
     if (logFilter === 'all') return logs
+    if (logFilter === 'stock_movement') {
+      return logs.filter(
+        (log) =>
+          log.entity_type === 'stock_movement' ||
+          log.entity_type === 'stock' ||
+          log.entity_type === 'sale',
+      )
+    }
+    if (logFilter === 'treasury_entry') {
+      return logs.filter(
+        (log) => log.entity_type === 'treasury_entry' || log.entity_type === 'sale',
+      )
+    }
     return logs.filter((log) => log.entity_type === logFilter)
   }, [logFilter, logs])
 
@@ -664,6 +677,10 @@ export default function GestionApp() {
     record: GestionInvestmentRecord,
     decision: 'confirmed' | 'rejected',
   ) => {
+    if (!isSuperAdmin && !permissions.confirm_investments) {
+      showToast('error', 'Action non autorisée pour ce rôle.')
+      return
+    }
     const key = `${record.sourceTable}-${record.id}`
     setBusyKey(key)
     const note = decisionNotes[key] ?? ''
@@ -693,6 +710,10 @@ export default function GestionApp() {
     payment: GestionPaymentRecord,
     action: PaymentActionType,
   ) => {
+    if (!canActOnPaymentCategory(payment.category)) {
+      showToast('error', 'Action de paiement non autorisée pour ce rôle.')
+      return
+    }
     setBusyKey(payment.id)
     const result = await submitPaymentAction({
       payment,
@@ -726,6 +747,10 @@ export default function GestionApp() {
       | 'cancelled'
       | 'refunded',
   ) => {
+    if (!isSuperAdmin && !permissions.manage_orders) {
+      showToast('error', 'Modification de commande non autorisée pour ce rôle.')
+      return
+    }
     setBusyKey(`ord-${order.order_code || order.id}`)
     const result = await submitOrderStatusUpdate({
       order,
@@ -2119,6 +2144,7 @@ export default function GestionApp() {
           <TreasuryPanel
             overview={treasuryOverview}
             operations={financeOverview?.operations ?? []}
+            stockBalances={stocksOverview?.balances ?? []}
             sessionToken={session?.token ?? null}
             canManage={isSuperAdmin || permissions.confirm_investments || canAccessPayments}
             onRefresh={loadAll}
