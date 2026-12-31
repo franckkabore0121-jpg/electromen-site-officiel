@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { getStatusMeta } from './config'
 import type {
+  FinanceBoutique,
   FinanceOverviewResponse,
   GestionAuditLog,
   GestionExtraPaymentRow,
@@ -16,7 +17,11 @@ import type {
   PaymentActionType,
   PaymentCategory,
   PaymentTableName,
+  StockBalanceRow,
+  StockMovementRecord,
+  StockMovementType,
   StocksOverviewResponse,
+  TreasuryEntryRecord,
   TreasuryOverviewResponse,
 } from './types'
 
@@ -48,6 +53,15 @@ const EXTRA_PAYMENT_SOURCES: Array<{
   { table: 'payments', category: 'client', defaultLabel: 'Paiement' },
 ]
 
+const BOUTIQUES_SCOPE: FinanceBoutique[] = [
+  'Électronique',
+  'Informatique',
+  'Électrotechnique',
+]
+
+const SCALE = 10000n
+const COEFF_SCALE = 1000000n
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -62,6 +76,54 @@ function isPgrst205(error: unknown): boolean {
     message.includes('PGRST205') ||
     message.toLowerCase().includes('could not find the table')
   )
+}
+
+function isMissingColumnError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const code = String((error as { code?: unknown }).code ?? '')
+  const msg = String((error as { message?: unknown }).message ?? '').toLowerCase()
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('does not exist') ||
+    (msg.includes('column') && msg.includes('schema cache'))
+  )
+}
+
+function parseScaled(raw: unknown, scaleDigits: number): bigint | null {
+  if (raw === null || raw === undefined || raw === '') return null
+  const str = String(raw).trim().replace(',', '.')
+  if (!/^-?\d+(\.\d+)?$/.test(str)) return null
+  const neg = str.startsWith('-')
+  const unsigned = neg ? str.slice(1) : str
+  const [intPart = '0', fracPart = ''] = unsigned.split('.')
+  const padded = (fracPart + '0'.repeat(scaleDigits)).slice(0, scaleDigits)
+  const value = BigInt(intPart) * 10n ** BigInt(scaleDigits) + BigInt(padded)
+  return neg ? -value : value
+}
+
+function fmtScaled(value: bigint, scaleDigits = 4): string {
+  const neg = value < 0n
+  const abs = neg ? -value : value
+  const factor = 10n ** BigInt(scaleDigits)
+  const intPart = abs / factor
+  const fracPart = (abs % factor).toString().padStart(scaleDigits, '0')
+  return `${neg ? '-' : ''}${intPart.toString()}.${fracPart}`
+}
+
+function parsePosScaled(raw: unknown): bigint | null {
+  const v = parseScaled(raw, 4)
+  return v !== null && v > 0n ? v : null
+}
+
+function parseNonNegDecimal(raw: unknown): string | null {
+  const v = parseScaled(raw, 4)
+  return v !== null && v >= 0n ? fmtScaled(v, 4) : null
+}
+
+function parsePosCoeff(raw: unknown): string | null {
+  const v = parseScaled(raw, 6)
+  return v !== null && v > 0n ? fmtScaled(v, 6) : null
 }
 
 function readStr(row: Record<string, unknown>, ...keys: string[]): string | null {
@@ -91,6 +153,62 @@ function validateSafeUrl(raw: string | null): string | null {
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null
   } catch {
     return null
+  }
+}
+
+function formatDbError(error: { code?: string | null; message?: string | null }, table: string): string {
+  if (error.code === '42501') {
+    return `Accès refusé par la politique de sécurité RLS sur public.${table} (code 42501).`
+  }
+  if (error.code === '23505') {
+    return `Doublon détecté sur public.${table} (code 23505) : ${error.message ?? 'clé déjà existante'}.`
+  }
+  if (isPgrst205(error)) {
+    return `Table public.${table} absente (PGRST205). Exécutez la migration SQL correspondante.`
+  }
+  return `[${error.code ?? 'ERR'}] ${table} : ${error.message ?? 'erreur base de données'}`
+}
+
+function shouldFallbackToSupabase(status: number, isJson: boolean): boolean {
+  return !isJson || status === 404 || status === 405 || status === 502 || status === 503 || status === 504
+}
+
+function computeOperationMetrics(op: Record<string, unknown>) {
+  const cash = parseScaled(op.cash_collected_fcfa, 4) ?? 0n
+  const cogs = parseScaled(op.cogs_fcfa, 4) ?? 0n
+  const expenses = parseScaled(op.expenses_fcfa, 4) ?? 0n
+  const netResult = cash - cogs - expenses
+  const overrideEnabled =
+    op.override_enabled === true && op.override_pct !== null && op.override_pct !== undefined
+  const activePctScaled = overrideEnabled
+    ? (parseScaled(op.override_pct, 4) ?? 0n)
+    : (parseScaled(op.investor_share_pct ?? '15', 4) ?? 150000n)
+  const investorShare = netResult > 0n ? (netResult * activePctScaled) / (100n * SCALE) : 0n
+  const lossToImpute = netResult < 0n ? -netResult : 0n
+  return {
+    net_result_fcfa: fmtScaled(netResult, 4),
+    investor_share_fcfa: fmtScaled(investorShare, 4),
+    loss_imputation_fcfa: fmtScaled(lossToImpute, 4),
+    active_share_pct: fmtScaled(activePctScaled, 4),
+    is_override_active: overrideEnabled,
+  }
+}
+
+function computeLotLandedCost(lot: Record<string, unknown>) {
+  const qty = parseScaled(lot.quantity, 4) ?? 0n
+  const unitPurchase = parseScaled(lot.unit_purchase_fcfa, 4) ?? 0n
+  const transport = parseScaled(lot.transport_fcfa, 4) ?? 0n
+  const customs = parseScaled(lot.customs_fcfa, 4) ?? 0n
+  const otherFees = parseScaled(lot.other_fees_fcfa, 4) ?? 0n
+  const coeff = parseScaled(lot.pricing_coefficient, 6) ?? COEFF_SCALE
+  const purchaseTotal = (qty * unitPurchase) / SCALE
+  const totalLanded = purchaseTotal + transport + customs + otherFees
+  const unitLanded = qty > 0n ? (totalLanded * SCALE) / qty : 0n
+  const sellingUnit = (unitLanded * coeff) / COEFF_SCALE
+  return {
+    total_landed_cost_fcfa: fmtScaled(totalLanded, 4),
+    unit_landed_cost_fcfa: fmtScaled(unitLanded, 4),
+    selling_price_unit_fcfa: fmtScaled(sellingUnit, 4),
   }
 }
 
@@ -234,13 +352,110 @@ export async function fetchGestionInvestments(): Promise<{
   return { items: results, availableTables }
 }
 
+export async function createGestionInvestment(input: {
+  investorName: string
+  investorEmail?: string
+  investorPhone?: string
+  title: string
+  amountFcfa: number
+  sharesCount?: number | null
+  channel: string
+  reference?: string
+  status: 'pending' | 'confirmed'
+  message?: string
+  actorEmail: string
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) {
+    return { ok: false, error: 'Connexion Supabase non initialisée.' }
+  }
+  const investorName = input.investorName.trim()
+  const title = input.title.trim()
+  if (!investorName || !title) {
+    return { ok: false, error: 'Nom de l’investisseur et intitulé obligatoires.' }
+  }
+  if (!Number.isFinite(input.amountFcfa) || input.amountFcfa <= 0) {
+    return { ok: false, error: 'Le montant FCFA doit être strictement positif.' }
+  }
+  const nowIso = new Date().toISOString()
+  const ref = input.reference?.trim() || `INV-${Date.now()}`
+  const payload: Record<string, unknown> = {
+    investor_name: investorName,
+    investor_email: input.investorEmail?.trim() || null,
+    investor_phone: input.investorPhone?.trim() || null,
+    title,
+    amount_fcfa: Math.round(input.amountFcfa),
+    shares_count:
+      typeof input.sharesCount === 'number' && Number.isFinite(input.sharesCount) && input.sharesCount > 0
+        ? Math.trunc(input.sharesCount)
+        : null,
+    channel: input.channel.trim() || 'Mobile Money',
+    reference: ref,
+    status: input.status,
+    message: input.message?.trim() || null,
+    source: 'gestion_web',
+    ...(input.status === 'confirmed'
+      ? { confirmed_by: input.actorEmail, confirmed_at: nowIso }
+      : {}),
+  }
+
+  const { data, error } = await supabase.from('investments').insert(payload).select('*').single()
+  if (error) {
+    // Fallback for minimal investments table schema
+    if (isMissingColumnError(error)) {
+      const minimal: Record<string, unknown> = {
+        investor_name: investorName,
+        investor_email: input.investorEmail?.trim() || null,
+        investor_phone: input.investorPhone?.trim() || null,
+        amount_fcfa: Math.round(input.amountFcfa),
+        status: input.status,
+        reference: ref,
+        note: input.message?.trim() || title,
+      }
+      const retry = await supabase.from('investments').insert(minimal).select('*').single()
+      if (retry.error) {
+        return { ok: false, error: formatDbError(retry.error, 'investments') }
+      }
+      await supabase.from('audit_logs').insert({
+        admin_email: input.actorEmail,
+        action: 'investment_created',
+        entity: 'investment',
+        entity_id: String((retry.data as Record<string, unknown>)?.id ?? ref),
+        details: {
+          source: 'gestion_web',
+          actor_role: 'gestion',
+          summary: `Investissement enregistré : ${investorName} — ${Math.round(input.amountFcfa)} FCFA`,
+          reason: input.message?.trim() || title,
+          new_values: minimal,
+        },
+      })
+      return { ok: true }
+    }
+    return { ok: false, error: formatDbError(error, 'investments') }
+  }
+
+  await supabase.from('audit_logs').insert({
+    admin_email: input.actorEmail,
+    action: 'investment_created',
+    entity: 'investment',
+    entity_id: String((data as Record<string, unknown>)?.id ?? ref),
+    details: {
+      source: 'gestion_web',
+      actor_role: 'gestion',
+      summary: `Investissement enregistré : ${investorName} — ${Math.round(input.amountFcfa)} FCFA`,
+      reason: input.message?.trim() || title,
+      new_values: payload,
+    },
+  })
+
+  return { ok: true }
+}
+
 export async function fetchGestionInvestors(
   sessionToken?: string | null,
 ): Promise<{
   investors: GestionInvestorAccount[]
   missingTables: MissingTableDiagnostic[]
 }> {
-  // 1) Prefer permission-checked API route with no-store for immediate zeroing/deletion reflection.
   try {
     const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
     if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
@@ -273,7 +488,7 @@ export async function fetchGestionInvestors(
       }
     }
   } catch {
-    // Direct Supabase fallback below (zero mocked data).
+    // Direct Supabase fallback below.
   }
 
   if (!supabase) return { investors: [], missingTables: [] }
@@ -483,10 +698,6 @@ export function buildPaymentsFeed(
   return entries.sort((a, b) => (Date.parse(b.date ?? '') || 0) - (Date.parse(a.date ?? '') || 0))
 }
 
-/**
- * Strictly scoped Gestion & Financement audit entities.
- * Global login/connection/account/role audits remain exclusively in the Admin space.
- */
 export const GESTION_FINANCE_AUDIT_ENTITIES = [
   'finance_operation',
   'finance_lot',
@@ -515,10 +726,6 @@ export function isGestionFinanceAuditLog(log: Pick<GestionAuditLog, 'entity_type
   )
 }
 
-/**
- * Single Admin Audit table (public.audit_logs — ZERO second audit journal),
- * strictly filtered to gestion & financement operations.
- */
 export async function fetchGestionAuditLogs(
   sessionToken?: string | null,
 ): Promise<{
@@ -600,7 +807,7 @@ export async function fetchFinanceOverview(
 ): Promise<FinanceOverviewResponse> {
   const empty: FinanceOverviewResponse = {
     ok: false,
-    boutiquesScope: ['Électronique', 'Informatique', 'Électrotechnique'],
+    boutiquesScope: BOUTIQUES_SCOPE,
     summary: {
       operations_count: 0,
       total_cash_collected_fcfa: '0.0000',
@@ -617,6 +824,7 @@ export async function fetchFinanceOverview(
     payments: [],
     ledger: [],
     missingTables: [],
+    schemaWarnings: [],
   }
 
   try {
@@ -627,40 +835,138 @@ export async function fetchFinanceOverview(
       cache: 'no-store',
       headers,
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (FinanceOverviewResponse & { error?: string })
-      | null
-    if (!res.ok || !payload) {
-      return {
-        ...empty,
-        error: payload?.error || `HTTP ${res.status} sur /api/gestion/finance`,
-        missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+    const contentType = res.headers.get('content-type') ?? ''
+    const isJson = contentType.includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (FinanceOverviewResponse & { error?: string })
+        | null
+      if (res.ok && payload) {
+        const normalizedSnapshots = Array.isArray(payload.snapshots)
+          ? payload.snapshots.map((snap) => ({
+              ...snap,
+              created_at:
+                readStr(snap as unknown as Record<string, unknown>, 'created_at', 'changed_at', 'recorded_at') ??
+                null,
+            }))
+          : []
+        return {
+          ...payload,
+          snapshots: normalizedSnapshots,
+          schemaWarnings: Array.isArray(payload.schemaWarnings) ? payload.schemaWarnings : [],
+        }
+      }
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return {
+          ...empty,
+          error: payload?.error || `HTTP ${res.status} sur /api/gestion/finance`,
+          missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+        }
       }
     }
-    const normalizedSnapshots = Array.isArray(payload.snapshots)
-      ? payload.snapshots.map((snap) => ({
-          ...snap,
-          created_at:
-            readStr(snap as unknown as Record<string, unknown>, 'created_at', 'changed_at', 'recorded_at') ??
-            null,
-        }))
-      : []
-    return {
-      ...payload,
-      snapshots: normalizedSnapshots,
-      schemaWarnings: Array.isArray(payload.schemaWarnings) ? payload.schemaWarnings : [],
-    }
   } catch {
+    // Fallback to direct Supabase query below.
+  }
+
+  if (!supabase) {
     return {
       ...empty,
-      error: 'Route /api/gestion/finance indisponible dans cet environnement.',
+      error: 'Connexion Supabase non initialisée.',
     }
+  }
+
+  const missingTables: MissingTableDiagnostic[] = []
+  const schemaWarnings: string[] = []
+  const client = supabase
+
+  const loadTable = async (table: string, orderCol = 'created_at'): Promise<Array<Record<string, unknown>>> => {
+    const first = await client.from(table).select('*').order(orderCol, { ascending: false }).limit(300)
+    if (!first.error) return (first.data ?? []) as Array<Record<string, unknown>>
+    if (isPgrst205(first.error)) {
+      missingTables.push({ table, code: first.error.code ?? 'PGRST205', message: first.error.message })
+      return []
+    }
+    if (isMissingColumnError(first.error)) {
+      const retry = await client.from(table).select('*').order('id', { ascending: false }).limit(300)
+      if (!retry.error) return (retry.data ?? []) as Array<Record<string, unknown>>
+      const unordered = await client.from(table).select('*').limit(300)
+      if (!unordered.error) return (unordered.data ?? []) as Array<Record<string, unknown>>
+      if (isPgrst205(unordered.error)) {
+        missingTables.push({ table, code: unordered.error.code ?? 'PGRST205', message: unordered.error.message })
+        return []
+      }
+      schemaWarnings.push(formatDbError(unordered.error, table))
+      return []
+    }
+    schemaWarnings.push(formatDbError(first.error, table))
+    return []
+  }
+
+  const [rawOps, rawLots, rawSnaps, rawPayments, rawLedger] = await Promise.all([
+    loadTable('finance_operations'),
+    loadTable('finance_lots'),
+    loadTable('finance_coefficient_snapshots', 'id'),
+    loadTable('finance_payments'),
+    loadTable('finance_ledger_entries'),
+  ])
+
+  const operations: Array<Record<string, unknown>> = rawOps.map((op) => ({
+    ...op,
+    ...computeOperationMetrics(op),
+  }))
+  const lots: Array<Record<string, unknown>> = rawLots.map((lot) => ({
+    ...lot,
+    ...computeLotLandedCost(lot),
+  }))
+  const snapshots = rawSnaps.map((snap) => ({
+    ...snap,
+    created_at: readStr(snap, 'created_at', 'changed_at', 'recorded_at') ?? null,
+  }))
+
+  let sumCash = 0n
+  let sumCogs = 0n
+  let sumExpenses = 0n
+  let sumNet = 0n
+  let sumInvShare = 0n
+  let sumInvested = 0n
+  let sumRemaining = 0n
+  for (const op of operations) {
+    sumCash += parseScaled(op.cash_collected_fcfa, 4) ?? 0n
+    sumCogs += parseScaled(op.cogs_fcfa, 4) ?? 0n
+    sumExpenses += parseScaled(op.expenses_fcfa, 4) ?? 0n
+    sumNet += parseScaled(op.net_result_fcfa, 4) ?? 0n
+    sumInvShare += parseScaled(op.investor_share_fcfa, 4) ?? 0n
+    sumInvested += parseScaled(op.capital_invested_fcfa, 4) ?? 0n
+    sumRemaining += parseScaled(op.remaining_capital_fcfa, 4) ?? 0n
+  }
+
+  return {
+    ok: missingTables.length === 0,
+    boutiquesScope: BOUTIQUES_SCOPE,
+    summary: {
+      operations_count: operations.length,
+      total_cash_collected_fcfa: fmtScaled(sumCash, 4),
+      total_cogs_fcfa: fmtScaled(sumCogs, 4),
+      total_expenses_fcfa: fmtScaled(sumExpenses, 4),
+      total_net_result_fcfa: fmtScaled(sumNet, 4),
+      total_investor_share_fcfa: fmtScaled(sumInvShare, 4),
+      total_capital_invested_fcfa: fmtScaled(sumInvested, 4),
+      total_remaining_capital_fcfa: fmtScaled(sumRemaining, 4),
+    },
+    operations: operations as unknown as FinanceOverviewResponse['operations'],
+    lots: lots as unknown as FinanceOverviewResponse['lots'],
+    snapshots: snapshots as unknown as FinanceOverviewResponse['snapshots'],
+    payments: rawPayments as unknown as FinanceOverviewResponse['payments'],
+    ledger: rawLedger as unknown as FinanceOverviewResponse['ledger'],
+    missingTables,
+    schemaWarnings,
   }
 }
 
 export async function submitFinanceAction(
   body: Record<string, unknown>,
   sessionToken?: string | null,
+  actorEmail = 'gestion-web@electromen',
 ): Promise<{ ok: boolean; error?: string; idempotentReplay?: boolean; data?: Record<string, unknown> }> {
   try {
     const headers: Record<string, string> = {
@@ -674,44 +980,456 @@ export async function submitFinanceAction(
       headers,
       body: JSON.stringify(body),
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (Record<string, unknown> & { error?: string; idempotentReplay?: boolean })
-      | null
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: payload?.error || `Action refusée (HTTP ${res.status}).`,
+    const contentType = res.headers.get('content-type') ?? ''
+    const isJson = contentType.includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (Record<string, unknown> & { error?: string; idempotentReplay?: boolean })
+        | null
+      if (res.ok) {
+        return {
+          ok: true,
+          idempotentReplay: payload?.idempotentReplay === true,
+          data: payload ?? undefined,
+        }
+      }
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return {
+          ok: false,
+          error: payload?.error || `Action refusée (HTTP ${res.status}).`,
+        }
       }
     }
-    return {
-      ok: true,
-      idempotentReplay: payload?.idempotentReplay === true,
-      data: payload ?? undefined,
-    }
   } catch {
-    return { ok: false, error: 'Impossible de joindre /api/gestion/finance.' }
+    // Direct Supabase persistence fallback below.
+  }
+
+  if (!supabase) {
+    return { ok: false, error: 'Connexion Supabase non initialisée.' }
+  }
+
+  const action = String(body.action ?? '').trim()
+  const reason = String(body.reason ?? '').trim()
+
+  if (action === 'create_operation') {
+    const code = String(body.code ?? '').trim().toUpperCase()
+    const title = String(body.title ?? '').trim()
+    const boutique = String(body.boutique ?? '').trim()
+    const capital = parseNonNegDecimal(body.capital_invested_fcfa ?? '0')
+    const sharePct = parseScaled(body.investor_share_pct ?? '15', 4)
+    if (!code || !title || !capital || sharePct === null || sharePct < 120000n || sharePct > 180000n) {
+      return { ok: false, error: 'Vérifiez code, intitulé, capital exact et part investisseurs (12 à 18 %).' }
+    }
+    const { data, error } = await supabase
+      .from('finance_operations')
+      .insert({
+        code,
+        title,
+        boutique,
+        status: 'open',
+        is_loan: false,
+        capital_invested_fcfa: capital,
+        remaining_capital_fcfa: capital,
+        cash_collected_fcfa: '0.0000',
+        cogs_fcfa: '0.0000',
+        expenses_fcfa: '0.0000',
+        investor_share_pct: fmtScaled(sharePct, 4),
+        override_enabled: false,
+        created_by: actorEmail,
+      })
+      .select('*')
+      .single()
+    if (error) return { ok: false, error: formatDbError(error, 'finance_operations') }
+    await supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'finance_operation_created',
+      entity: 'finance_operation',
+      entity_id: String((data as Record<string, unknown>).id ?? code),
+      details: { source: 'gestion_web', summary: `Opération créée : ${code} (${boutique})`, reason: reason || title, new_values: data },
+    })
+    return { ok: true, data: data as Record<string, unknown> }
+  }
+
+  if (action === 'create_lot') {
+    const operationId = String(body.operation_id ?? '').trim()
+    const label = String(body.label ?? '').trim()
+    const boutique = String(body.boutique ?? '').trim()
+    const qty = parsePosScaled(body.quantity)
+    const unitPurchase = parseNonNegDecimal(body.unit_purchase_fcfa ?? '0')
+    const transport = parseNonNegDecimal(body.transport_fcfa ?? '0')
+    const customs = parseNonNegDecimal(body.customs_fcfa ?? '0')
+    const otherFees = parseNonNegDecimal(body.other_fees_fcfa ?? '0')
+    const coeff = parsePosCoeff(body.pricing_coefficient ?? '1.25')
+    if (!operationId || !label || !qty || !unitPurchase || !transport || !customs || !otherFees || !coeff) {
+      return { ok: false, error: 'Champs lot invalides : vérifiez opération, désignation, quantité > 0 et coûts.' }
+    }
+    const { data: lot, error } = await supabase
+      .from('finance_lots')
+      .insert({
+        operation_id: operationId,
+        boutique,
+        label,
+        quantity: fmtScaled(qty, 4),
+        unit_purchase_fcfa: unitPurchase,
+        transport_fcfa: transport,
+        customs_fcfa: customs,
+        other_fees_fcfa: otherFees,
+        pricing_coefficient: coeff,
+        created_by: actorEmail,
+      })
+      .select('*')
+      .single()
+    if (error) return { ok: false, error: formatDbError(error, 'finance_lots') }
+    const computed = computeLotLandedCost(lot as Record<string, unknown>)
+    await supabase.from('finance_coefficient_snapshots').insert({
+      lot_id: (lot as Record<string, unknown>).id,
+      old_coefficient: null,
+      new_coefficient: coeff,
+      unit_landed_cost_fcfa: computed.unit_landed_cost_fcfa,
+      selling_price_snapshot_fcfa: computed.selling_price_unit_fcfa,
+      changed_by: actorEmail,
+      reason: reason || 'Création initiale du lot',
+    })
+    await supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'finance_lot_created',
+      entity: 'finance_lot',
+      entity_id: String((lot as Record<string, unknown>).id),
+      details: { source: 'gestion_web', summary: `Lot créé : ${label} (${boutique})`, reason: reason || label, new_values: { ...lot, ...computed } },
+    })
+    return { ok: true, data: lot as Record<string, unknown> }
+  }
+
+  if (action === 'update_operation_figures') {
+    const operationId = String(body.operation_id ?? '').trim()
+    if (!operationId || reason.length < 3) {
+      return { ok: false, error: 'Opération et motif justificatif (min. 3 car.) requis.' }
+    }
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if (body.cash_collected_fcfa !== undefined) {
+      const v = parseNonNegDecimal(body.cash_collected_fcfa)
+      if (!v) return { ok: false, error: 'CA encaissé invalide.' }
+      patch.cash_collected_fcfa = v
+    }
+    if (body.cogs_fcfa !== undefined) {
+      const v = parseNonNegDecimal(body.cogs_fcfa)
+      if (!v) return { ok: false, error: 'COGS invalide.' }
+      patch.cogs_fcfa = v
+    }
+    if (body.expenses_fcfa !== undefined) {
+      const v = parseNonNegDecimal(body.expenses_fcfa)
+      if (!v) return { ok: false, error: 'Dépenses invalides.' }
+      patch.expenses_fcfa = v
+    }
+    const { data, error } = await supabase
+      .from('finance_operations')
+      .update(patch)
+      .eq('id', operationId)
+      .select('*')
+      .single()
+    if (error) return { ok: false, error: formatDbError(error, 'finance_operations') }
+    await supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'finance_operation_updated',
+      entity: 'finance_operation',
+      entity_id: operationId,
+      details: { source: 'gestion_web', summary: 'Mise à jour CA/COGS/Dépenses', reason, new_values: patch },
+    })
+    return { ok: true, data: data as Record<string, unknown> }
+  }
+
+  if (action === 'update_coefficient') {
+    const lotId = String(body.lot_id ?? '').trim()
+    const newCoeff = parsePosCoeff(body.pricing_coefficient)
+    if (!lotId || !newCoeff || reason.length < 3) {
+      return { ok: false, error: 'Lot, coefficient > 0 et motif (min. 3 car.) requis.' }
+    }
+    const { data: oldLot, error: loadErr } = await supabase.from('finance_lots').select('*').eq('id', lotId).maybeSingle()
+    if (loadErr) return { ok: false, error: formatDbError(loadErr, 'finance_lots') }
+    if (!oldLot) return { ok: false, error: 'Lot introuvable.' }
+    const { data: updatedLot, error: updErr } = await supabase
+      .from('finance_lots')
+      .update({ pricing_coefficient: newCoeff, updated_at: new Date().toISOString() })
+      .eq('id', lotId)
+      .select('*')
+      .single()
+    if (updErr) return { ok: false, error: formatDbError(updErr, 'finance_lots') }
+    const computed = computeLotLandedCost(updatedLot as Record<string, unknown>)
+    await supabase.from('finance_coefficient_snapshots').insert({
+      lot_id: lotId,
+      old_coefficient: String((oldLot as Record<string, unknown>).pricing_coefficient ?? ''),
+      new_coefficient: newCoeff,
+      unit_landed_cost_fcfa: computed.unit_landed_cost_fcfa,
+      selling_price_snapshot_fcfa: computed.selling_price_unit_fcfa,
+      changed_by: actorEmail,
+      reason,
+    })
+    return { ok: true, data: updatedLot as Record<string, unknown> }
+  }
+
+  if (action === 'update_share_policy') {
+    const operationId = String(body.operation_id ?? '').trim()
+    const overrideEnabled = body.override_enabled === true
+    const pct = parseScaled(body.investor_share_pct ?? '15', 4)
+    const overridePct = overrideEnabled ? parseScaled(body.override_pct, 4) : null
+    if (!operationId || pct === null || pct < 120000n || pct > 180000n) {
+      return { ok: false, error: 'Part standard invalide (12 à 18 %).' }
+    }
+    if (overrideEnabled && (overridePct === null || overridePct < 0n || overridePct > 1000000n || reason.length < 5)) {
+      return { ok: false, error: 'Dérogation invalide ou motif trop court (min. 5 car.).' }
+    }
+    const { data, error } = await supabase
+      .from('finance_operations')
+      .update({
+        investor_share_pct: fmtScaled(pct, 4),
+        override_enabled: overrideEnabled,
+        override_pct: overrideEnabled && overridePct !== null ? fmtScaled(overridePct, 4) : null,
+        override_reason: overrideEnabled ? reason : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', operationId)
+      .select('*')
+      .single()
+    if (error) return { ok: false, error: formatDbError(error, 'finance_operations') }
+    return { ok: true, data: data as Record<string, unknown> }
+  }
+
+  if (action === 'validate_payment') {
+    const operationId = String(body.operation_id ?? '').trim()
+    const amount = parsePosScaled(body.amount_fcfa)
+    const paymentType = String(body.payment_type ?? '').trim()
+    const idempotencyKey = String(body.idempotency_key ?? '').trim()
+    if (!operationId || !amount || !paymentType || idempotencyKey.length < 6 || reason.length < 3) {
+      return { ok: false, error: 'Opération, montant > 0, clé idempotence (6+ car.) et motif obligatoires.' }
+    }
+    const existing = await supabase.from('finance_payments').select('*').eq('idempotency_key', idempotencyKey).maybeSingle()
+    if (existing.data) {
+      return { ok: true, idempotentReplay: true, data: existing.data as Record<string, unknown> }
+    }
+    const { data, error } = await supabase
+      .from('finance_payments')
+      .insert({
+        operation_id: operationId,
+        investor_id: String(body.investor_id ?? '').trim() || null,
+        amount_fcfa: fmtScaled(amount, 4),
+        payment_type: paymentType,
+        idempotency_key: idempotencyKey,
+        status: 'validated',
+        validated_by: actorEmail,
+        reason,
+      })
+      .select('*')
+      .single()
+    if (error) return { ok: false, error: formatDbError(error, 'finance_payments') }
+    await supabase.from('finance_ledger_entries').insert({
+      operation_id: operationId,
+      entry_type: paymentType === 'early_withdrawal' ? 'early_withdrawal' : 'payment',
+      amount_fcfa: fmtScaled(amount, 4),
+      reason: `[${idempotencyKey}] ${reason}`,
+      created_by: actorEmail,
+    })
+    return { ok: true, data: data as Record<string, unknown> }
+  }
+
+  if (action === 'record_early_withdrawal') {
+    const operationId = String(body.operation_id ?? '').trim()
+    const amount = parsePosScaled(body.amount_fcfa)
+    if (!operationId || !amount || reason.length < 5) {
+      return { ok: false, error: 'Opération, montant > 0 et motif (min. 5 car.) requis.' }
+    }
+    const { data: op, error: opErr } = await supabase.from('finance_operations').select('*').eq('id', operationId).maybeSingle()
+    if (opErr) return { ok: false, error: formatDbError(opErr, 'finance_operations') }
+    if (!op) return { ok: false, error: 'Opération introuvable.' }
+    const current = parseScaled((op as Record<string, unknown>).remaining_capital_fcfa, 4) ?? 0n
+    if (amount > current) {
+      return { ok: false, error: `Retrait supérieur au capital restant (${fmtScaled(current, 4)} FCFA).` }
+    }
+    const nextRem = fmtScaled(current - amount, 4)
+    const { error: updErr } = await supabase
+      .from('finance_operations')
+      .update({
+        remaining_capital_fcfa: nextRem,
+        status: current - amount === 0n ? 'withdrawn' : String((op as Record<string, unknown>).status),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', operationId)
+    if (updErr) return { ok: false, error: formatDbError(updErr, 'finance_operations') }
+    await supabase.from('finance_ledger_entries').insert({
+      operation_id: operationId,
+      entry_type: 'early_withdrawal',
+      amount_fcfa: fmtScaled(-amount, 4),
+      reason,
+      created_by: actorEmail,
+    })
+    return { ok: true }
+  }
+
+  if (action === 'record_correction') {
+    const operationId = String(body.operation_id ?? '').trim()
+    const amount = parseScaled(body.amount_fcfa, 4)
+    if (!operationId || amount === null || amount === 0n || reason.length < 5) {
+      return { ok: false, error: 'Opération, montant compensatoire non nul et motif (min. 5 car.) requis.' }
+    }
+    const { data, error } = await supabase
+      .from('finance_ledger_entries')
+      .insert({
+        operation_id: operationId,
+        entry_type: 'correction',
+        amount_fcfa: fmtScaled(amount, 4),
+        related_entry_id: String(body.related_entry_id ?? '').trim() || null,
+        reason,
+        created_by: actorEmail,
+      })
+      .select('*')
+      .single()
+    if (error) return { ok: false, error: formatDbError(error, 'finance_ledger_entries') }
+    return { ok: true, data: data as Record<string, unknown> }
+  }
+
+  if (action === 'close_operation') {
+    const operationId = String(body.operation_id ?? '').trim()
+    if (!operationId || reason.length < 5) {
+      return { ok: false, error: 'Opération et motif de clôture (min. 5 car.) requis.' }
+    }
+    const { data: op, error: opErr } = await supabase.from('finance_operations').select('*').eq('id', operationId).maybeSingle()
+    if (opErr) return { ok: false, error: formatDbError(opErr, 'finance_operations') }
+    if (!op) return { ok: false, error: 'Opération introuvable.' }
+    const opRec = op as Record<string, unknown>
+    if (opRec.status === 'closed') {
+      return { ok: false, error: 'Cette opération est déjà clôturée.' }
+    }
+    const metrics = computeOperationMetrics(opRec)
+    const { data: upd, error: updErr } = await supabase
+      .from('finance_operations')
+      .update({ status: 'closed', updated_at: new Date().toISOString() })
+      .eq('id', operationId)
+      .select('*')
+      .single()
+    if (updErr) return { ok: false, error: formatDbError(updErr, 'finance_operations') }
+    const netScaled = parseScaled(metrics.net_result_fcfa, 4) ?? 0n
+    if (netScaled > 0n && (parseScaled(metrics.investor_share_fcfa, 4) ?? 0n) > 0n) {
+      await supabase.from('finance_ledger_entries').insert({
+        operation_id: operationId,
+        entry_type: 'dividend_accrual',
+        amount_fcfa: metrics.investor_share_fcfa,
+        reason: `Clôture opération ${String(opRec.code ?? operationId)} : ${reason}`,
+        created_by: actorEmail,
+      })
+    } else if (netScaled < 0n) {
+      await supabase.from('finance_ledger_entries').insert({
+        operation_id: operationId,
+        entry_type: 'loss_imputation',
+        amount_fcfa: fmtScaled(netScaled, 4),
+        reason: `Clôture avec perte imputée au capital : ${reason}`,
+        created_by: actorEmail,
+      })
+    }
+    await supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'finance_operation_closed',
+      entity: 'finance_operation',
+      entity_id: operationId,
+      details: { source: 'gestion_web', summary: `Clôture opération ${String(opRec.code ?? operationId)}`, reason, new_values: { status: 'closed', ...metrics } },
+    })
+    return { ok: true, data: upd as Record<string, unknown> }
+  }
+
+  return { ok: false, error: `Action finance non reconnue : ${action}` }
+}
+
+function buildStocksOverviewFromRows(
+  movements: Array<Record<string, unknown>>,
+  missingTables: MissingTableDiagnostic[] = [],
+  error?: string,
+): StocksOverviewResponse {
+  const balanceMap = new Map<
+    string,
+    {
+      sku: string
+      product_name: string
+      boutique: string
+      qtyIn: bigint
+      qtyOut: bigint
+      qtyReserved: bigint
+      qtyReturned: bigint
+      qtyDamaged: bigint
+    }
+  >()
+  let totalIn = 0n
+  let totalOut = 0n
+  let totalReserved = 0n
+  let totalReturned = 0n
+  let totalDamaged = 0n
+
+  for (const m of movements) {
+    const sku = String(m.sku ?? '').trim()
+    const boutique = String(m.boutique ?? '')
+    const productName = String(m.product_name ?? sku)
+    const type = String(m.movement_type ?? '') as StockMovementType
+    const qty = parsePosScaled(m.quantity) ?? 0n
+    const key = `${boutique}::${sku}`
+    const cur = balanceMap.get(key) ?? {
+      sku,
+      product_name: productName,
+      boutique,
+      qtyIn: 0n,
+      qtyOut: 0n,
+      qtyReserved: 0n,
+      qtyReturned: 0n,
+      qtyDamaged: 0n,
+    }
+    if (type === 'in') {
+      cur.qtyIn += qty
+      totalIn += qty
+    } else if (type === 'out') {
+      cur.qtyOut += qty
+      totalOut += qty
+    } else if (type === 'reservation') {
+      cur.qtyReserved += qty
+      totalReserved += qty
+    } else if (type === 'return') {
+      cur.qtyReturned += qty
+      totalReturned += qty
+    } else if (type === 'damaged') {
+      cur.qtyDamaged += qty
+      totalDamaged += qty
+    }
+    balanceMap.set(key, cur)
+  }
+
+  const balances: StockBalanceRow[] = Array.from(balanceMap.values()).map((item) => ({
+    sku: item.sku,
+    product_name: item.product_name,
+    boutique: item.boutique,
+    qty_in: fmtScaled(item.qtyIn),
+    qty_out: fmtScaled(item.qtyOut),
+    qty_reserved: fmtScaled(item.qtyReserved),
+    qty_returned: fmtScaled(item.qtyReturned),
+    qty_damaged: fmtScaled(item.qtyDamaged),
+    available: fmtScaled(item.qtyIn + item.qtyReturned - item.qtyOut - item.qtyReserved - item.qtyDamaged),
+  }))
+
+  return {
+    ok: missingTables.length === 0 && !error,
+    boutiquesScope: BOUTIQUES_SCOPE,
+    movements: movements as unknown as StockMovementRecord[],
+    balances,
+    totals: {
+      total_in: fmtScaled(totalIn),
+      total_out: fmtScaled(totalOut),
+      total_reserved: fmtScaled(totalReserved),
+      total_returned: fmtScaled(totalReturned),
+      total_damaged: fmtScaled(totalDamaged),
+      net_available: fmtScaled(totalIn + totalReturned - totalOut - totalReserved - totalDamaged),
+    },
+    missingTables,
+    ...(error ? { error } : {}),
   }
 }
 
 export async function fetchStocksOverview(
   sessionToken?: string | null,
 ): Promise<StocksOverviewResponse> {
-  const empty: StocksOverviewResponse = {
-    ok: false,
-    boutiquesScope: ['Électronique', 'Informatique', 'Électrotechnique'],
-    totals: {
-      total_in: '0.0000',
-      total_out: '0.0000',
-      total_reserved: '0.0000',
-      total_returned: '0.0000',
-      total_damaged: '0.0000',
-      net_available: '0.0000',
-    },
-    balances: [],
-    movements: [],
-    missingTables: [],
-  }
-
   try {
     const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
     if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
@@ -720,28 +1438,50 @@ export async function fetchStocksOverview(
       cache: 'no-store',
       headers,
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (StocksOverviewResponse & { error?: string })
-      | null
-    if (!res.ok || !payload) {
-      return {
-        ...empty,
-        error: payload?.error || `HTTP ${res.status} sur /api/gestion/stocks`,
-        missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (StocksOverviewResponse & { error?: string })
+        | null
+      if (res.ok && payload) return payload
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return buildStocksOverviewFromRows(
+          [],
+          Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+          payload?.error || `HTTP ${res.status} sur /api/gestion/stocks`,
+        )
       }
     }
-    return payload
   } catch {
-    return {
-      ...empty,
-      error: 'Route /api/gestion/stocks indisponible dans cet environnement.',
-    }
+    // Fallback to direct Supabase query below.
   }
+
+  if (!supabase) {
+    return buildStocksOverviewFromRows([], [], 'Connexion Supabase non initialisée.')
+  }
+
+  const { data, error } = await supabase
+    .from('gestion_stock_movements')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(400)
+
+  if (error) {
+    if (isPgrst205(error)) {
+      return buildStocksOverviewFromRows([], [
+        { table: 'gestion_stock_movements', code: error.code ?? 'PGRST205', message: error.message },
+      ])
+    }
+    return buildStocksOverviewFromRows([], [], formatDbError(error, 'gestion_stock_movements'))
+  }
+
+  return buildStocksOverviewFromRows((data ?? []) as Array<Record<string, unknown>>)
 }
 
 export async function submitStockMovement(
   body: Record<string, unknown>,
   sessionToken?: string | null,
+  actorEmail = 'gestion-web@electromen',
 ): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
   try {
     const headers: Record<string, string> = {
@@ -755,39 +1495,107 @@ export async function submitStockMovement(
       headers,
       body: JSON.stringify(body),
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (Record<string, unknown> & { error?: string })
-      | null
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: payload?.error || `Mouvement refusé (HTTP ${res.status}).`,
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (Record<string, unknown> & { error?: string })
+        | null
+      if (res.ok) return { ok: true, data: payload ?? undefined }
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return {
+          ok: false,
+          error: payload?.error || `Mouvement refusé (HTTP ${res.status}).`,
+        }
       }
     }
-    return { ok: true, data: payload ?? undefined }
   } catch {
-    return { ok: false, error: 'Impossible de joindre /api/gestion/stocks.' }
+    // Direct Supabase persistence fallback below.
+  }
+
+  if (!supabase) return { ok: false, error: 'Connexion Supabase non initialisée.' }
+  const qty = parsePosScaled(body.quantity)
+  const reason = String(body.reason ?? '').trim()
+  if (!qty || reason.length < 3) {
+    return { ok: false, error: 'Quantité > 0 et motif justificatif (min. 3 car.) obligatoires.' }
+  }
+  const row = {
+    boutique: String(body.boutique ?? '').trim(),
+    sku: String(body.sku ?? '').trim(),
+    product_name: String(body.product_name ?? '').trim(),
+    movement_type: String(body.movement_type ?? 'in').trim(),
+    quantity: fmtScaled(qty, 4),
+    reference: String(body.reference ?? '').trim() || null,
+    reason,
+    created_by: actorEmail,
+  }
+  const { data, error } = await supabase.from('gestion_stock_movements').insert(row).select('*').single()
+  if (error) return { ok: false, error: formatDbError(error, 'gestion_stock_movements') }
+
+  await supabase.from('audit_logs').insert({
+    admin_email: actorEmail,
+    action: `stock_${row.movement_type}`,
+    entity: 'stock_movement',
+    entity_id: String((data as Record<string, unknown>).id ?? row.sku),
+    details: {
+      source: 'gestion_web',
+      summary: `Mouvement stock (${row.movement_type}) : ${row.product_name} [${row.sku}] × ${row.quantity} (${row.boutique})`,
+      reason,
+      new_values: data,
+    },
+  })
+  return { ok: true, data: data as Record<string, unknown> }
+}
+
+function buildTreasuryOverviewFromRows(
+  entries: Array<Record<string, unknown>>,
+  missingTables: MissingTableDiagnostic[] = [],
+  error?: string,
+): TreasuryOverviewResponse {
+  let cash = 0n
+  let mm = 0n
+  let bank = 0n
+  let rev = 0n
+  let exp = 0n
+  let xfer = 0n
+
+  for (const e of entries) {
+    const amt = parsePosScaled(e.amount_fcfa) ?? 0n
+    const acct = String(e.account ?? '')
+    const dir = String(e.direction ?? '')
+    const signed = dir === 'inflow' ? amt : -amt
+    if (acct === 'cash') cash += signed
+    else if (acct === 'mobile_money') mm += signed
+    else if (acct === 'bank') bank += signed
+
+    if (e.is_internal_transfer === true || e.entry_category === 'internal_transfer') {
+      if (dir === 'outflow') xfer += amt
+    } else if (e.entry_category === 'sale_revenue' && dir === 'inflow') {
+      rev += amt
+    } else if (e.entry_category === 'expense' && dir === 'outflow') {
+      exp += amt
+    }
+  }
+
+  return {
+    ok: missingTables.length === 0 && !error,
+    entries: entries as unknown as TreasuryEntryRecord[],
+    balances: {
+      cash: fmtScaled(cash),
+      mobile_money: fmtScaled(mm),
+      bank: fmtScaled(bank),
+      total_liquidity: fmtScaled(cash + mm + bank),
+      revenue_excl_transfers: fmtScaled(rev),
+      expenses_excl_transfers: fmtScaled(exp),
+      internal_transfers_volume: fmtScaled(xfer),
+    },
+    missingTables,
+    ...(error ? { error } : {}),
   }
 }
 
 export async function fetchTreasuryOverview(
   sessionToken?: string | null,
 ): Promise<TreasuryOverviewResponse> {
-  const empty: TreasuryOverviewResponse = {
-    ok: false,
-    balances: {
-      cash: '0.0000',
-      mobile_money: '0.0000',
-      bank: '0.0000',
-      total_liquidity: '0.0000',
-      revenue_excl_transfers: '0.0000',
-      expenses_excl_transfers: '0.0000',
-      internal_transfers_volume: '0.0000',
-    },
-    entries: [],
-    missingTables: [],
-  }
-
   try {
     const headers: Record<string, string> = { 'Cache-Control': 'no-store' }
     if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`
@@ -796,28 +1604,50 @@ export async function fetchTreasuryOverview(
       cache: 'no-store',
       headers,
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (TreasuryOverviewResponse & { error?: string })
-      | null
-    if (!res.ok || !payload) {
-      return {
-        ...empty,
-        error: payload?.error || `HTTP ${res.status} sur /api/gestion/treasury`,
-        missingTables: Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (TreasuryOverviewResponse & { error?: string })
+        | null
+      if (res.ok && payload) return payload
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return buildTreasuryOverviewFromRows(
+          [],
+          Array.isArray(payload?.missingTables) ? payload.missingTables : [],
+          payload?.error || `HTTP ${res.status} sur /api/gestion/treasury`,
+        )
       }
     }
-    return payload
   } catch {
-    return {
-      ...empty,
-      error: 'Route /api/gestion/treasury indisponible dans cet environnement.',
-    }
+    // Fallback to direct Supabase query below.
   }
+
+  if (!supabase) {
+    return buildTreasuryOverviewFromRows([], [], 'Connexion Supabase non initialisée.')
+  }
+
+  const { data, error } = await supabase
+    .from('gestion_treasury_entries')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(400)
+
+  if (error) {
+    if (isPgrst205(error)) {
+      return buildTreasuryOverviewFromRows([], [
+        { table: 'gestion_treasury_entries', code: error.code ?? 'PGRST205', message: error.message },
+      ])
+    }
+    return buildTreasuryOverviewFromRows([], [], formatDbError(error, 'gestion_treasury_entries'))
+  }
+
+  return buildTreasuryOverviewFromRows((data ?? []) as Array<Record<string, unknown>>)
 }
 
 export async function submitTreasuryEntry(
   body: Record<string, unknown>,
   sessionToken?: string | null,
+  actorEmail = 'gestion-web@electromen',
 ): Promise<{ ok: boolean; error?: string; idempotentReplay?: boolean; data?: Record<string, unknown> }> {
   try {
     const headers: Record<string, string> = {
@@ -831,23 +1661,112 @@ export async function submitTreasuryEntry(
       headers,
       body: JSON.stringify(body),
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (Record<string, unknown> & { error?: string; idempotentReplay?: boolean })
-      | null
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: payload?.error || `Écriture trésorerie refusée (HTTP ${res.status}).`,
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (Record<string, unknown> & { error?: string; idempotentReplay?: boolean })
+        | null
+      if (res.ok) {
+        return {
+          ok: true,
+          idempotentReplay: payload?.idempotentReplay === true,
+          data: payload ?? undefined,
+        }
+      }
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return {
+          ok: false,
+          error: payload?.error || `Écriture trésorerie refusée (HTTP ${res.status}).`,
+        }
       }
     }
-    return {
-      ok: true,
-      idempotentReplay: payload?.idempotentReplay === true,
-      data: payload ?? undefined,
-    }
   } catch {
-    return { ok: false, error: 'Impossible de joindre /api/gestion/treasury.' }
+    // Direct Supabase persistence fallback below.
   }
+
+  if (!supabase) return { ok: false, error: 'Connexion Supabase non initialisée.' }
+  const account = String(body.account ?? '').trim()
+  const entryCategory = String(body.entry_category ?? '').trim()
+  const amount = parsePosScaled(body.amount_fcfa)
+  const label = String(body.label ?? '').trim()
+  const reason = String(body.reason ?? '').trim()
+  const idempotencyKey = String(body.idempotency_key ?? '').trim() || null
+  if (!account || !entryCategory || !amount || !label || reason.length < 3) {
+    return { ok: false, error: 'Compte, type, montant > 0, libellé et motif (min. 3 car.) requis.' }
+  }
+
+  if (idempotencyKey) {
+    const existing = await supabase
+      .from('gestion_treasury_entries')
+      .select('*')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle()
+    if (existing.data) {
+      return { ok: true, idempotentReplay: true, data: existing.data as Record<string, unknown> }
+    }
+  }
+
+  if (entryCategory === 'internal_transfer') {
+    const dest = String(body.destination_account ?? '').trim()
+    if (!dest || dest === account) {
+      return { ok: false, error: 'Le compte destination doit être différent du compte source.' }
+    }
+    const pairId = crypto.randomUUID()
+    const base = {
+      entry_category: 'internal_transfer',
+      is_internal_transfer: true,
+      transfer_pair_id: pairId,
+      amount_fcfa: fmtScaled(amount, 4),
+      label,
+      receipt_reference: String(body.receipt_reference ?? '').trim() || null,
+      receipt_url: String(body.receipt_url ?? '').trim() || null,
+      reason,
+      created_by: actorEmail,
+    }
+    const { data, error } = await supabase
+      .from('gestion_treasury_entries')
+      .insert([
+        { ...base, account, destination_account: dest, direction: 'outflow', idempotency_key: idempotencyKey ? `${idempotencyKey}_out` : null },
+        { ...base, account: dest, destination_account: account, direction: 'inflow', idempotency_key: idempotencyKey ? `${idempotencyKey}_in` : null },
+      ])
+      .select('*')
+    if (error) return { ok: false, error: formatDbError(error, 'gestion_treasury_entries') }
+    await supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'treasury_internal_transfer',
+      entity: 'treasury_entry',
+      entity_id: pairId,
+      details: { source: 'gestion_web', summary: `Transfert interne ${account} → ${dest} (${fmtScaled(amount, 4)} FCFA)`, reason, new_values: data },
+    })
+    return { ok: true }
+  }
+
+  const row = {
+    account,
+    direction: String(body.direction ?? 'outflow'),
+    entry_category: entryCategory,
+    is_internal_transfer: false,
+    boutique: String(body.boutique ?? '').trim() || null,
+    operation_id: String(body.operation_id ?? '').trim() || null,
+    amount_fcfa: fmtScaled(amount, 4),
+    label,
+    receipt_reference: String(body.receipt_reference ?? '').trim() || null,
+    receipt_url: String(body.receipt_url ?? '').trim() || null,
+    idempotency_key: idempotencyKey,
+    reason,
+    created_by: actorEmail,
+  }
+  const { data, error } = await supabase.from('gestion_treasury_entries').insert(row).select('*').single()
+  if (error) return { ok: false, error: formatDbError(error, 'gestion_treasury_entries') }
+
+  await supabase.from('audit_logs').insert({
+    admin_email: actorEmail,
+    action: `treasury_${entryCategory}`,
+    entity: 'treasury_entry',
+    entity_id: String((data as Record<string, unknown>).id),
+    details: { source: 'gestion_web', summary: `Trésorerie (${entryCategory}) : ${label} — ${fmtScaled(amount, 4)} FCFA`, reason, new_values: data },
+  })
+  return { ok: true, data: data as Record<string, unknown> }
 }
 
 export async function submitPaymentAction(input: {
@@ -886,7 +1805,7 @@ export async function submitPaymentAction(input: {
   }
 
   if (!supabase) {
-    return { ok: false, error: 'Connexion base de données indisponible.' }
+    return { ok: false, error: 'Connexion Supabase non initialisée.' }
   }
 
   const targetStatus =
@@ -917,7 +1836,7 @@ export async function submitPaymentAction(input: {
       : await query.eq('id', input.payment.recordId)
 
   if (error) {
-    return { ok: false, error: error.message }
+    return { ok: false, error: formatDbError(error, input.payment.sourceTable) }
   }
 
   await supabase.from('audit_logs').insert({
@@ -975,7 +1894,7 @@ export async function submitInvestmentDecision(input: {
   }
 
   if (!supabase) {
-    return { ok: false, error: 'Connexion base de données indisponible.' }
+    return { ok: false, error: 'Connexion Supabase non initialisée.' }
   }
 
   const nowIso = new Date().toISOString()
@@ -992,7 +1911,7 @@ export async function submitInvestmentDecision(input: {
     .eq('id', input.record.id)
 
   if (error) {
-    return { ok: false, error: error.message }
+    return { ok: false, error: formatDbError(error, input.record.sourceTable) }
   }
 
   await supabase.from('audit_logs').insert({
@@ -1054,7 +1973,7 @@ export async function submitOrderStatusUpdate(input: {
   }
 
   if (!supabase) {
-    return { ok: false, error: 'Connexion base de données indisponible.' }
+    return { ok: false, error: 'Connexion Supabase non initialisée.' }
   }
 
   const updateQuery = supabase.from('orders').update({ status: input.status })
@@ -1063,7 +1982,7 @@ export async function submitOrderStatusUpdate(input: {
     : await updateQuery.eq('id', input.order.id)
 
   if (error) {
-    return { ok: false, error: error.message }
+    return { ok: false, error: formatDbError(error, 'orders') }
   }
 
   await supabase.from('audit_logs').insert({
@@ -1134,7 +2053,7 @@ export async function loginGestionAccount(input: {
   } catch {
     return {
       ok: false,
-      error: 'Service de connexion /api/gestion/auth/login indisponible dans cet environnement.',
+      error: 'Service de connexion /api/gestion/auth/login non joignable.',
     }
   }
 }
@@ -1171,26 +2090,22 @@ export async function submitSale(
     mode: string
   },
   sessionToken?: string | null,
+  actorEmail = 'gestion-web@electromen',
 ): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
+  const sku = (input.sku ?? '').trim()
+  const produit = (input.produit ?? '').trim()
+  const reference = (input.reference ?? '').trim()
+  if (!sku) return { ok: false, error: 'SKU / référence produit obligatoire.' }
+  if (!produit) return { ok: false, error: 'Nom du produit obligatoire.' }
+  if (!Number.isFinite(input.quantite) || input.quantite <= 0) {
+    return { ok: false, error: 'Quantité invalide (doit être > 0).' }
+  }
+  if (!Number.isFinite(input.montant) || input.montant <= 0) {
+    return { ok: false, error: 'Montant invalide (doit être > 0).' }
+  }
+  if (!reference) return { ok: false, error: 'Référence client / reçu obligatoire.' }
+
   try {
-    const sku = (input.sku ?? '').trim()
-    const produit = (input.produit ?? '').trim()
-    const reference = (input.reference ?? '').trim()
-    if (!sku) {
-      return { ok: false, error: 'SKU / référence produit obligatoire.' }
-    }
-    if (!produit) {
-      return { ok: false, error: 'Nom du produit obligatoire.' }
-    }
-    if (!Number.isFinite(input.quantite) || input.quantite <= 0) {
-      return { ok: false, error: 'Quantité invalide (doit être > 0).' }
-    }
-    if (!Number.isFinite(input.montant) || input.montant <= 0) {
-      return { ok: false, error: 'Montant invalide (doit être > 0).' }
-    }
-    if (!reference) {
-      return { ok: false, error: 'Référence client / reçu obligatoire.' }
-    }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Cache-Control': 'no-store',
@@ -1212,14 +2127,128 @@ export async function submitSale(
         mode: input.mode,
       }),
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (Record<string, unknown> & { error?: string })
-      | null
-    if (!res.ok) {
-      return { ok: false, error: payload?.error || 'Vente refusée (HTTP ' + res.status + ').' }
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (Record<string, unknown> & { error?: string })
+        | null
+      if (res.ok) return { ok: true, data: payload ?? undefined }
+      if (!shouldFallbackToSupabase(res.status, true)) {
+        return { ok: false, error: payload?.error || 'Vente refusée (HTTP ' + res.status + ').' }
+      }
     }
-    return { ok: true, data: payload ?? undefined }
   } catch {
-    return { ok: false, error: 'Impossible de joindre l’API de vente.' }
+    // Direct Supabase persistence fallback below.
   }
+
+  if (!supabase) return { ok: false, error: 'Connexion Supabase non initialisée.' }
+  const qtyScaled = parsePosScaled(input.quantite)
+  const amountScaled = parsePosScaled(input.montant)
+  if (!qtyScaled || !amountScaled) {
+    return { ok: false, error: 'Quantité ou montant invalide.' }
+  }
+  const accountDb =
+    input.compte === 'mobile_money'
+      ? 'mobile_money'
+      : input.compte === 'banque' || input.compte === 'bank'
+        ? 'bank'
+        : 'cash'
+  const idempotencyKey = `sale_${reference}`
+
+  const existing = await supabase
+    .from('gestion_treasury_entries')
+    .select('id')
+    .eq('idempotency_key', idempotencyKey)
+    .maybeSingle()
+  if (existing.error) {
+    return { ok: false, error: formatDbError(existing.error, 'gestion_treasury_entries') }
+  }
+  if (existing.data) {
+    return { ok: false, error: `Une vente avec la référence « ${reference} » est déjà enregistrée.` }
+  }
+
+  const stockRows = await supabase
+    .from('gestion_stock_movements')
+    .select('movement_type, quantity')
+    .eq('boutique', input.boutique)
+    .eq('sku', sku)
+  if (stockRows.error) {
+    return { ok: false, error: formatDbError(stockRows.error, 'gestion_stock_movements') }
+  }
+
+  let avail = 0n
+  for (const r of (stockRows.data ?? []) as Array<Record<string, unknown>>) {
+    const t = String(r.movement_type ?? '')
+    const q = parsePosScaled(r.quantity) ?? 0n
+    if (t === 'in' || t === 'return') avail += q
+    else if (t === 'out' || t === 'reservation' || t === 'damaged') avail -= q
+  }
+  if (avail < qtyScaled) {
+    return {
+      ok: false,
+      error: `Stock insuffisant pour ${sku} (${input.boutique}) : disponible ${fmtScaled(avail)}, demandé ${fmtScaled(qtyScaled)}.`,
+    }
+  }
+
+  const inserted = await supabase
+    .from('gestion_stock_movements')
+    .insert({
+      boutique: input.boutique,
+      sku,
+      product_name: produit,
+      movement_type: 'out',
+      quantity: fmtScaled(qtyScaled),
+      reference,
+      reason: `Vente ${reference}`,
+      created_by: actorEmail,
+    })
+    .select('*')
+    .single()
+  if (inserted.error) {
+    return { ok: false, error: formatDbError(inserted.error, 'gestion_stock_movements') }
+  }
+
+  const treasury = await supabase
+    .from('gestion_treasury_entries')
+    .insert({
+      account: accountDb,
+      direction: 'inflow',
+      entry_category: 'sale_revenue',
+      is_internal_transfer: false,
+      boutique: input.boutique,
+      amount_fcfa: fmtScaled(amountScaled),
+      label: `Vente ${produit}`,
+      receipt_reference: reference,
+      idempotency_key: idempotencyKey,
+      reason: `Vente ${reference}`,
+      created_by: actorEmail,
+    })
+    .select('*')
+    .single()
+
+  if (treasury.error) {
+    const moveId = (inserted.data as Record<string, unknown>).id
+    if (moveId) await supabase.from('gestion_stock_movements').delete().eq('id', moveId)
+    return { ok: false, error: formatDbError(treasury.error, 'gestion_treasury_entries') }
+  }
+
+  const summary = `Vente : ${produit} [${sku}] × ${fmtScaled(qtyScaled)} (${input.boutique}) — ${fmtScaled(amountScaled)} FCFA sur ${accountDb}`
+  await Promise.all([
+    supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'stock_sale_out',
+      entity: 'stock_movement',
+      entity_id: String((inserted.data as Record<string, unknown>).id ?? sku),
+      details: { source: 'gestion_web', summary, reason: `Vente ${reference}`, new_values: inserted.data },
+    }),
+    supabase.from('audit_logs').insert({
+      admin_email: actorEmail,
+      action: 'sale_revenue',
+      entity: 'treasury_entry',
+      entity_id: String((treasury.data as Record<string, unknown>).id ?? reference),
+      details: { source: 'gestion_web', summary, reason: `Vente ${reference}`, new_values: treasury.data },
+    }),
+  ])
+
+  return { ok: true, data: { movement: inserted.data, treasury: treasury.data } }
 }

@@ -1,4 +1,14 @@
-import { AlertTriangle, ExternalLink, Plus, RefreshCw, ShieldAlert, Wallet } from 'lucide-react'
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShoppingCart,
+  Wallet,
+} from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime } from './config'
 import { submitSale, submitTreasuryEntry } from './dataService'
@@ -10,11 +20,13 @@ import type {
   TreasuryCategory,
   TreasuryOverviewResponse,
 } from './types'
+
 const ACCOUNT_LABELS: Record<TreasuryAccount, string> = {
   cash: 'Caisse',
   mobile_money: 'Mobile Money',
   bank: 'Banque',
 }
+
 const CATEGORY_LABELS: Record<TreasuryCategory, string> = {
   sale_revenue: 'Encaissement vente (CA)',
   expense: 'Dépense',
@@ -24,29 +36,39 @@ const CATEGORY_LABELS: Record<TreasuryCategory, string> = {
   internal_transfer: 'Transfert interne (exclu CA/dép.)',
   other: 'Autre',
 }
+
+const INPUT_CLASS =
+  'h-10 w-full rounded-xl border border-[#E6D5A3] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white'
+const LABEL_CLASS = 'mb-1 block text-[11px] font-semibold text-stone-600'
+
 function fmtExactFcfa(value: string | number | null | undefined): string {
   const num = Number(value ?? 0)
   if (!Number.isFinite(num)) return `${String(value ?? '0')} FCFA`
   return `${num.toLocaleString('fr-FR', { maximumFractionDigits: 4 })} FCFA`
 }
+
 interface TreasuryPanelProps {
   overview: TreasuryOverviewResponse | null
   operations: FinanceOperation[]
   stockBalances?: StockBalanceRow[]
   sessionToken: string | null
+  actorEmail?: string
   canManage: boolean
   onRefresh: () => Promise<void>
   onNotify: (type: 'success' | 'error', text: string) => void
 }
+
 export default function TreasuryPanel({
   overview,
   operations,
   stockBalances = [],
   sessionToken,
+  actorEmail = 'gestion-web@electromen',
   canManage,
   onRefresh,
   onNotify,
 }: TreasuryPanelProps) {
+  // Treasury entry state
   const [account, setAccount] = useState<TreasuryAccount>('cash')
   const [destinationAccount, setDestinationAccount] = useState<TreasuryAccount>('mobile_money')
   const [category, setCategory] = useState<TreasuryCategory>('expense')
@@ -59,48 +81,82 @@ export default function TreasuryPanel({
   const [receiptUrl, setReceiptUrl] = useState('')
   const [idempotencyKey, setIdempotencyKey] = useState('')
   const [reason, setReason] = useState('')
-  const [accountFilter, setAccountFilter] = useState<'all' | TreasuryAccount>('all')
   const [busy, setBusy] = useState(false)
+  const [entryFeedback, setEntryFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  // Sale state
   const [saleBoutique, setSaleBoutique] = useState<FinanceBoutique>('Électronique')
   const [saleSku, setSaleSku] = useState('')
   const [saleProduit, setSaleProduit] = useState('')
   const [saleQty, setSaleQty] = useState('')
+  const [saleUnitPrice, setSaleUnitPrice] = useState('')
   const [saleAmount, setSaleAmount] = useState('')
   const [saleAccount, setSaleAccount] = useState<'caisse' | 'mobile_money' | 'banque'>('caisse')
   const [saleRef, setSaleRef] = useState('')
   const [saleBusy, setSaleBusy] = useState(false)
+  const [saleFeedback, setSaleFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const [accountFilter, setAccountFilter] = useState<'all' | TreasuryAccount>('all')
+
   const matchedSaleBalance = stockBalances.find(
     (b) =>
       b.boutique === saleBoutique &&
       saleSku.trim().length > 0 &&
       b.sku.trim().toLowerCase() === saleSku.trim().toLowerCase(),
   )
+
+  const handleSaleQtyChange = (raw: string) => {
+    setSaleQty(raw)
+    const q = Number(raw.replace(',', '.'))
+    const u = Number(saleUnitPrice.replace(',', '.'))
+    if (Number.isFinite(q) && q > 0 && Number.isFinite(u) && u > 0) {
+      setSaleAmount(String(Math.round(q * u * 100) / 100))
+    }
+  }
+
+  const handleSaleUnitChange = (raw: string) => {
+    setSaleUnitPrice(raw)
+    const q = Number(saleQty.replace(',', '.'))
+    const u = Number(raw.replace(',', '.'))
+    if (Number.isFinite(q) && q > 0 && Number.isFinite(u) && u > 0) {
+      setSaleAmount(String(Math.round(q * u * 100) / 100))
+    }
+  }
+
   const handleSaleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setSaleFeedback(null)
+
     const qty = Number(saleQty.replace(',', '.'))
     const montant = Number(saleAmount.replace(',', '.'))
     if (!saleSku.trim() || !saleProduit.trim() || !saleRef.trim()) {
-      onNotify('error', 'SKU, produit et référence client/reçu sont obligatoires.')
+      const msg = 'SKU, produit et référence client/reçu sont obligatoires.'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
     if (!Number.isFinite(qty) || qty <= 0) {
-      onNotify('error', 'Quantité invalide (doit être > 0).')
+      const msg = 'Quantité invalide (doit être > 0).'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
     if (!Number.isFinite(montant) || montant <= 0) {
-      onNotify('error', 'Montant invalide (doit être > 0).')
+      const msg = 'Montant total FCFA invalide (doit être > 0).'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
     if (matchedSaleBalance) {
       const available = Number(matchedSaleBalance.available)
       if (Number.isFinite(available) && qty > available) {
-        onNotify(
-          'error',
-          `Stock insuffisant pour ${matchedSaleBalance.sku} (${saleBoutique}) : disponible ${available.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}, demandé ${qty.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}.`,
-        )
+        const msg = `Stock insuffisant pour ${matchedSaleBalance.sku} (${saleBoutique}) : disponible ${available.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}, demandé ${qty.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}.`
+        setSaleFeedback({ type: 'error', text: msg })
+        onNotify('error', msg)
         return
       }
     }
+
     setSaleBusy(true)
     const res = await submitSale(
       {
@@ -114,27 +170,52 @@ export default function TreasuryPanel({
         mode: 'sale',
       },
       sessionToken,
+      actorEmail,
     )
     setSaleBusy(false)
+
     if (!res.ok) {
-      onNotify('error', res.error || 'Vente refusée.')
+      const msg = res.error || 'Vente refusée.'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
-    onNotify('success', 'Vente enregistrée, stock décrémenté et CA crédité en trésorerie.')
+    const okMsg = 'Vente enregistrée, stock déduit et CA crédité en trésorerie.'
+    setSaleFeedback({ type: 'success', text: okMsg })
+    onNotify('success', okMsg)
     setSaleSku('')
     setSaleProduit('')
     setSaleQty('')
+    setSaleUnitPrice('')
     setSaleAmount('')
     setSaleRef('')
     await onRefresh()
   }
-  const entries = (overview?.entries ?? []).filter(
-    (e) => accountFilter === 'all' || e.account === accountFilter,
-  )
-  const balances = overview?.balances
-  const missingTables = overview?.missingTables ?? []
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setEntryFeedback(null)
+
+    const amountNum = Number(amount.replace(',', '.'))
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      const msg = 'Le montant FCFA doit être strictement supérieur à 0.'
+      setEntryFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
+      return
+    }
+    if (category === 'internal_transfer' && destinationAccount === account) {
+      const msg = 'Le compte destination doit être différent du compte source.'
+      setEntryFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
+      return
+    }
+    if (!label.trim() || reason.trim().length < 3) {
+      const msg = 'Libellé et motif justificatif (min. 3 caractères) obligatoires.'
+      setEntryFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
+      return
+    }
+
     setBusy(true)
     const res = await submitTreasuryEntry(
       {
@@ -149,28 +230,31 @@ export default function TreasuryPanel({
         destination_account: category === 'internal_transfer' ? destinationAccount : undefined,
         boutique: boutique || undefined,
         operation_id: operationId || undefined,
-        amount_fcfa: amount,
-        label,
+        amount_fcfa: amountNum,
+        label: label.trim(),
         receipt_reference: receiptRef.trim() || undefined,
         receipt_url: receiptUrl.trim() || undefined,
         idempotency_key: idempotencyKey.trim() || undefined,
-        reason,
+        reason: reason.trim(),
       },
       sessionToken,
+      actorEmail,
     )
     setBusy(false)
+
     if (!res.ok) {
-      onNotify('error', res.error || 'Écriture trésorerie refusée.')
+      const msg = res.error || 'Écriture trésorerie refusée.'
+      setEntryFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
-    onNotify(
-      'success',
-      res.idempotentReplay
-        ? 'Écriture déjà enregistrée (idempotence respectée).'
-        : category === 'internal_transfer'
-          ? 'Transfert interne enregistré (exclu des CA et dépenses).'
-          : 'Mouvement de trésorerie enregistré et audité.',
-    )
+    const okMsg = res.idempotentReplay
+      ? 'Écriture déjà enregistrée (idempotence respectée).'
+      : category === 'internal_transfer'
+        ? 'Transfert interne enregistré (exclu des CA et dépenses).'
+        : 'Mouvement de trésorerie enregistré dans la base et audité.'
+    setEntryFeedback({ type: 'success', text: okMsg })
+    onNotify('success', okMsg)
     setAmount('')
     setLabel('')
     setReceiptRef('')
@@ -179,6 +263,13 @@ export default function TreasuryPanel({
     setReason('')
     await onRefresh()
   }
+
+  const entries = (overview?.entries ?? []).filter(
+    (e) => accountFilter === 'all' || e.account === accountFilter,
+  )
+  const balances = overview?.balances
+  const missingTables = overview?.missingTables ?? []
+
   return (
     <div className="space-y-5">
       {overview?.error && (
@@ -189,7 +280,7 @@ export default function TreasuryPanel({
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold text-[#1C1917]">Module Trésorerie &amp; Dépenses indisponible</p>
+              <p className="font-semibold text-[#1C1917]">Erreur de synchronisation Trésorerie</p>
               <p className="mt-0.5 text-stone-600">{overview.error}</p>
             </div>
           </div>
@@ -203,6 +294,7 @@ export default function TreasuryPanel({
           </button>
         </div>
       )}
+
       {missingTables.length > 0 && (
         <div
           role="alert"
@@ -211,7 +303,7 @@ export default function TreasuryPanel({
           <div>
             <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
               <ShieldAlert size={15} className="shrink-0 text-rose-600" />
-              <span>Table manquante (PGRST205 — aucune donnée fictive)</span>
+              <span>Table SQL manquante (exécutez la migration Trésorerie)</span>
             </div>
             <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-stone-600">
               {missingTables.map((m) => (
@@ -231,6 +323,8 @@ export default function TreasuryPanel({
           </button>
         </div>
       )}
+
+      {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {[
           { label: 'Caisse', value: fmtExactFcfa(balances?.cash), tone: 'text-[#1C1917]' },
@@ -248,224 +342,408 @@ export default function TreasuryPanel({
           </div>
         ))}
       </div>
+
+      {/* Form 1: Enregistrer une vente */}
       {canManage && (
         <form
           onSubmit={(e) => void handleSaleSubmit(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
-          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={15} className="text-[#C89B2B]" />
-            Enregistrer une vente (sortie de stock contrôlée + CA hors transferts)
-          </h3>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <select
-              value={saleBoutique}
-              onChange={(e) => setSaleBoutique(e.target.value as FinanceBoutique)}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-            >
-              <option value="Électronique">Électronique</option>
-              <option value="Informatique">Informatique</option>
-              <option value="Électrotechnique">Électrotechnique</option>
-            </select>
-            <input
-              required
-              value={saleSku}
-              onChange={(e) => setSaleSku(e.target.value)}
-              placeholder="SKU / référence"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              value={saleProduit}
-              onChange={(e) => setSaleProduit(e.target.value)}
-              placeholder="Nom du produit"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              type="number"
-              min={0.0001}
-              step="any"
-              value={saleQty}
-              onChange={(e) => setSaleQty(e.target.value)}
-              placeholder="Quantité (> 0)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              type="number"
-              min={1}
-              step="any"
-              value={saleAmount}
-              onChange={(e) => setSaleAmount(e.target.value)}
-              placeholder="Montant (FCFA)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <select
-              value={saleAccount}
-              onChange={(e) => setSaleAccount(e.target.value as 'caisse' | 'mobile_money' | 'banque')}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-            >
-              <option value="caisse">Compte : Caisse</option>
-              <option value="mobile_money">Compte : Mobile Money</option>
-              <option value="banque">Compte : Banque</option>
-            </select>
-            <input
-              required
-              value={saleRef}
-              onChange={(e) => setSaleRef(e.target.value)}
-              placeholder="Référence client / reçu"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white sm:col-span-2"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+                <ShoppingCart size={16} className="text-[#C89B2B]" />
+                Enregistrer une vente
+              </h3>
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                Déduit le stock automatiquement (bloqué si insuffisant) et crédite le CA hors transferts internes.
+              </p>
+            </div>
+            {matchedSaleBalance && (
+              <span
+                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                  Number(matchedSaleBalance.available) <= 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                }`}
+              >
+                Dispo : {Number(matchedSaleBalance.available).toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
+              </span>
+            )}
           </div>
-          {matchedSaleBalance && (
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="treasury-sale-boutique" className={LABEL_CLASS}>
+                Catégorie / Boutique *
+              </label>
+              <select
+                id="treasury-sale-boutique"
+                value={saleBoutique}
+                onChange={(e) => setSaleBoutique(e.target.value as FinanceBoutique)}
+                className={INPUT_CLASS}
+              >
+                <option value="Électronique">Électronique</option>
+                <option value="Informatique">Informatique</option>
+                <option value="Électrotechnique">Électrotechnique</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-sku" className={LABEL_CLASS}>
+                SKU / Référence *
+              </label>
+              <input
+                id="treasury-sale-sku"
+                required
+                value={saleSku}
+                onChange={(e) => setSaleSku(e.target.value)}
+                placeholder="ex. EL-TV-55"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-product" className={LABEL_CLASS}>
+                Produit *
+              </label>
+              <input
+                id="treasury-sale-product"
+                required
+                value={saleProduit}
+                onChange={(e) => setSaleProduit(e.target.value)}
+                placeholder="Nom du produit"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-qty" className={LABEL_CLASS}>
+                Quantité (&gt; 0) *
+              </label>
+              <input
+                id="treasury-sale-qty"
+                required
+                type="number"
+                min={0.0001}
+                step="any"
+                value={saleQty}
+                onChange={(e) => handleSaleQtyChange(e.target.value)}
+                placeholder="ex. 1"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-unit" className={LABEL_CLASS}>
+                Prix unitaire (FCFA)
+              </label>
+              <input
+                id="treasury-sale-unit"
+                type="number"
+                min={0}
+                step="any"
+                value={saleUnitPrice}
+                onChange={(e) => handleSaleUnitChange(e.target.value)}
+                placeholder="Calcul auto du total"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-amount" className={LABEL_CLASS}>
+                Montant total (FCFA) *
+              </label>
+              <input
+                id="treasury-sale-amount"
+                required
+                type="number"
+                min={1}
+                step="any"
+                value={saleAmount}
+                onChange={(e) => setSaleAmount(e.target.value)}
+                placeholder="ex. 95000"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-account" className={LABEL_CLASS}>
+                Compte d’encaissement *
+              </label>
+              <select
+                id="treasury-sale-account"
+                value={saleAccount}
+                onChange={(e) => setSaleAccount(e.target.value as 'caisse' | 'mobile_money' | 'banque')}
+                className={INPUT_CLASS}
+              >
+                <option value="caisse">Caisse</option>
+                <option value="mobile_money">Mobile Money</option>
+                <option value="banque">Banque</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="treasury-sale-ref" className={LABEL_CLASS}>
+                Nom / Référence client ou reçu *
+              </label>
+              <input
+                id="treasury-sale-ref"
+                required
+                value={saleRef}
+                onChange={(e) => setSaleRef(e.target.value)}
+                placeholder="ex. RECU-2026-042"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          {saleFeedback && (
             <p
-              className={`mt-2 text-[11px] font-medium ${
-                Number(matchedSaleBalance.available) <= 0 ? 'text-rose-700' : 'text-stone-600'
+              role="status"
+              className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                saleFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
               }`}
             >
-              Stock disponible pour {matchedSaleBalance.sku} ({saleBoutique}) :{' '}
-              <span className="font-mono font-bold tabular-nums">
-                {Number(matchedSaleBalance.available).toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
-              </span>
+              {saleFeedback.type === 'success' ? (
+                <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
+              ) : (
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              )}
+              <span>{saleFeedback.text}</span>
             </p>
           )}
+
           <button
             type="submit"
             disabled={saleBusy}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
           >
-            Enregistrer la vente
+            {saleBusy ? 'Enregistrement…' : 'Enregistrer la vente'}
           </button>
         </form>
       )}
+
+      {/* Form 2: Trésorerie / Dépense / Transfert interne */}
       {canManage && (
         <form
           onSubmit={(e) => void handleSubmit(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={15} className="text-[#C89B2B]" />
-            Nouveau mouvement de trésorerie / dépense / transfert interne
+            <Plus size={16} className="text-[#C89B2B]" />
+            Trésorerie / Dépense / Transfert interne
           </h3>
-          <p className="mt-1 text-[11px] text-stone-500">
-            Les transferts internes entre Caisse, Mobile Money et Banque sont appariés et strictement exclus des totaux CA et Dépenses.
+          <p className="mt-0.5 text-[11px] text-stone-500">
+            Les transferts internes entre Caisse, Mobile Money et Banque sont appariés et exclus des totaux CA et Dépenses.
           </p>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as TreasuryCategory)}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-            >
-              {(Object.keys(CATEGORY_LABELS) as TreasuryCategory[]).map((cat) => (
-                <option key={cat} value={cat}>
-                  {CATEGORY_LABELS[cat]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={account}
-              onChange={(e) => setAccount(e.target.value as TreasuryAccount)}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-            >
-              <option value="cash">Compte source : Caisse</option>
-              <option value="mobile_money">Compte source : Mobile Money</option>
-              <option value="bank">Compte source : Banque</option>
-            </select>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="tr-category" className={LABEL_CLASS}>
+                Type d’opération *
+              </label>
+              <select
+                id="tr-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value as TreasuryCategory)}
+                className={INPUT_CLASS}
+              >
+                {(Object.keys(CATEGORY_LABELS) as TreasuryCategory[]).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {CATEGORY_LABELS[cat]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="tr-account" className={LABEL_CLASS}>
+                Compte source *
+              </label>
+              <select
+                id="tr-account"
+                value={account}
+                onChange={(e) => setAccount(e.target.value as TreasuryAccount)}
+                className={INPUT_CLASS}
+              >
+                <option value="cash">Caisse</option>
+                <option value="mobile_money">Mobile Money</option>
+                <option value="bank">Banque</option>
+              </select>
+            </div>
             {category === 'internal_transfer' ? (
-              <select
-                value={destinationAccount}
-                onChange={(e) => setDestinationAccount(e.target.value as TreasuryAccount)}
-                className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-              >
-                <option value="cash">Vers : Caisse</option>
-                <option value="mobile_money">Vers : Mobile Money</option>
-                <option value="bank">Vers : Banque</option>
-              </select>
+              <div>
+                <label htmlFor="tr-dest" className={LABEL_CLASS}>
+                  Compte destination *
+                </label>
+                <select
+                  id="tr-dest"
+                  value={destinationAccount}
+                  onChange={(e) => setDestinationAccount(e.target.value as TreasuryAccount)}
+                  className={INPUT_CLASS}
+                >
+                  <option value="cash">Caisse</option>
+                  <option value="mobile_money">Mobile Money</option>
+                  <option value="bank">Banque</option>
+                </select>
+              </div>
             ) : category === 'other' ? (
-              <select
-                value={direction}
-                onChange={(e) => setDirection(e.target.value as 'inflow' | 'outflow')}
-                className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-              >
-                <option value="inflow">Entrée</option>
-                <option value="outflow">Sortie</option>
-              </select>
+              <div>
+                <label htmlFor="tr-dir" className={LABEL_CLASS}>
+                  Sens *
+                </label>
+                <select
+                  id="tr-dir"
+                  value={direction}
+                  onChange={(e) => setDirection(e.target.value as 'inflow' | 'outflow')}
+                  className={INPUT_CLASS}
+                >
+                  <option value="inflow">Entrée (+)</option>
+                  <option value="outflow">Sortie (−)</option>
+                </select>
+              </div>
             ) : (
-              <select
-                value={boutique}
-                onChange={(e) => setBoutique(e.target.value as '' | FinanceBoutique)}
-                className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-              >
-                <option value="">Boutique (optionnel)</option>
-                <option value="Électronique">Électronique</option>
-                <option value="Informatique">Informatique</option>
-                <option value="Électrotechnique">Électrotechnique</option>
-              </select>
+              <div>
+                <label htmlFor="tr-boutique" className={LABEL_CLASS}>
+                  Boutique (optionnel)
+                </label>
+                <select
+                  id="tr-boutique"
+                  value={boutique}
+                  onChange={(e) => setBoutique(e.target.value as '' | FinanceBoutique)}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">Toutes / générale</option>
+                  <option value="Électronique">Électronique</option>
+                  <option value="Informatique">Informatique</option>
+                  <option value="Électrotechnique">Électrotechnique</option>
+                </select>
+              </div>
             )}
-            <input
-              required
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Montant exact (FCFA)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Libellé"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              value={receiptRef}
-              onChange={(e) => setReceiptRef(e.target.value)}
-              placeholder="Réf. justificatif / reçu (opt.)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              type="url"
-              value={receiptUrl}
-              onChange={(e) => setReceiptUrl(e.target.value)}
-              placeholder="URL justificatif https://… (opt.)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <select
-              value={operationId}
-              onChange={(e) => setOperationId(e.target.value)}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37]"
-            >
-              <option value="">Opération liée (optionnel)</option>
-              {operations.map((op) => (
-                <option key={op.id} value={op.id}>
-                  {op.code} — {op.title}
-                </option>
-              ))}
-            </select>
-            <input
-              value={idempotencyKey}
-              onChange={(e) => setIdempotencyKey(e.target.value)}
-              placeholder="Clé idempotence unique (opt.)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Motif justificatif obligatoire"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white sm:col-span-2 lg:col-span-3"
-            />
+            <div>
+              <label htmlFor="tr-amount" className={LABEL_CLASS}>
+                Montant (FCFA) *
+              </label>
+              <input
+                id="tr-amount"
+                required
+                type="number"
+                min={0.01}
+                step="any"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="ex. 25000"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="tr-label" className={LABEL_CLASS}>
+                Libellé *
+              </label>
+              <input
+                id="tr-label"
+                required
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="ex. Loyer dépôt, dépôt banque…"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="tr-ref" className={LABEL_CLASS}>
+                Référence justificatif (optionnel)
+              </label>
+              <input
+                id="tr-ref"
+                value={receiptRef}
+                onChange={(e) => setReceiptRef(e.target.value)}
+                placeholder="ex. FACT-2026-09"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="tr-url" className={LABEL_CLASS}>
+                Lien justificatif (optionnel)
+              </label>
+              <input
+                id="tr-url"
+                type="url"
+                value={receiptUrl}
+                onChange={(e) => setReceiptUrl(e.target.value)}
+                placeholder="https://…"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="tr-op" className={LABEL_CLASS}>
+                Opération liée (optionnel)
+              </label>
+              <select
+                id="tr-op"
+                value={operationId}
+                onChange={(e) => setOperationId(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Aucune</option>
+                {operations.map((op) => (
+                  <option key={op.id} value={op.id}>
+                    {op.code} — {op.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="tr-key" className={LABEL_CLASS}>
+                Clé idempotence (optionnel)
+              </label>
+              <input
+                id="tr-key"
+                value={idempotencyKey}
+                onChange={(e) => setIdempotencyKey(e.target.value)}
+                placeholder="ex. TR-2026-001"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label htmlFor="tr-reason" className={LABEL_CLASS}>
+                Motif justificatif obligatoire *
+              </label>
+              <input
+                id="tr-reason"
+                required
+                minLength={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Justification comptable auditée (min. 3 caractères)"
+                className={INPUT_CLASS}
+              />
+            </div>
           </div>
+
+          {entryFeedback && (
+            <p
+              role="status"
+              className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                entryFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
+              }`}
+            >
+              {entryFeedback.type === 'success' ? (
+                <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
+              ) : (
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              )}
+              <span>{entryFeedback.text}</span>
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={busy}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
           >
-            Enregistrer
+            {busy ? 'Enregistrement…' : 'Enregistrer le mouvement'}
           </button>
         </form>
       )}
+
+      {/* Filter & Journal */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {(['all', 'cash', 'mobile_money', 'bank'] as const).map((acct) => (
@@ -487,6 +765,7 @@ export default function TreasuryPanel({
           Volume transferts internes : {fmtExactFcfa(balances?.internal_transfers_volume)}
         </span>
       </div>
+
       <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
@@ -495,8 +774,8 @@ export default function TreasuryPanel({
           </h3>
         </div>
         {entries.length === 0 ? (
-          <p className="px-6 py-10 text-center text-xs text-stone-500">
-            Aucun mouvement de trésorerie enregistré.
+          <p className="px-6 py-8 text-center text-xs text-stone-500">
+            Enregistrez une vente, une dépense ou un transfert interne ci-dessus pour alimenter le journal.
           </p>
         ) : (
           <ul className="divide-y divide-[#F0EDE6] text-xs">

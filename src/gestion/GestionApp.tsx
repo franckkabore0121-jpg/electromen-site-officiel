@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  Plus,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -41,6 +42,7 @@ import {
 } from './config'
 import {
   buildPaymentsFeed,
+  createGestionInvestment,
   fetchCurrentGestionProfile,
   fetchFinanceOverview,
   fetchGestionAuditLogs,
@@ -185,6 +187,21 @@ export default function GestionApp() {
   const [showIOSGuide, setShowIOSGuide] = useState(false)
   const [isDashFiltersOpen, setIsDashFiltersOpen] = useState(false)
   const [showSchemaDiagnostic, setShowSchemaDiagnostic] = useState(false)
+  const [newInvName, setNewInvName] = useState('')
+  const [newInvEmail, setNewInvEmail] = useState('')
+  const [newInvPhone, setNewInvPhone] = useState('')
+  const [newInvTitle, setNewInvTitle] = useState('')
+  const [newInvAmount, setNewInvAmount] = useState('')
+  const [newInvShares, setNewInvShares] = useState('')
+  const [newInvChannel, setNewInvChannel] = useState('Mobile Money')
+  const [newInvRef, setNewInvRef] = useState('')
+  const [newInvStatus, setNewInvStatus] = useState<'pending' | 'confirmed'>('pending')
+  const [newInvMessage, setNewInvMessage] = useState('')
+  const [newInvBusy, setNewInvBusy] = useState(false)
+  const [newInvFeedback, setNewInvFeedback] = useState<{
+    type: 'success' | 'error'
+    text: string
+  } | null>(null)
 
   const pwa = useGestionPWA()
   const activeRole = session?.user.role ?? 'gestion'
@@ -767,6 +784,65 @@ export default function GestionApp() {
     await loadAll()
   }
 
+  const handleCreateInvestment = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setNewInvFeedback(null)
+    if (!isSuperAdmin && !permissions.confirm_investments) {
+      const msg = 'Enregistrement d’investissement non autorisé pour ce rôle.'
+      setNewInvFeedback({ type: 'error', text: msg })
+      showToast('error', msg)
+      return
+    }
+    const parsedAmount = Number(newInvAmount.trim().replace(/\s+/g, '').replace(',', '.'))
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      const msg = 'Le montant investi (FCFA) doit être strictement positif.'
+      setNewInvFeedback({ type: 'error', text: msg })
+      return
+    }
+    const parsedShares = newInvShares.trim()
+      ? Number(newInvShares.trim().replace(/\s+/g, '').replace(',', '.'))
+      : null
+    if (parsedShares !== null && (!Number.isFinite(parsedShares) || parsedShares <= 0)) {
+      const msg = 'Le nombre de parts doit être strictement positif.'
+      setNewInvFeedback({ type: 'error', text: msg })
+      return
+    }
+    setNewInvBusy(true)
+    const result = await createGestionInvestment({
+      investorName: newInvName,
+      investorEmail: newInvEmail || undefined,
+      investorPhone: newInvPhone || undefined,
+      title: newInvTitle,
+      amountFcfa: parsedAmount,
+      sharesCount: parsedShares,
+      channel: newInvChannel,
+      reference: newInvRef || undefined,
+      status: newInvStatus,
+      message: newInvMessage || undefined,
+      actorEmail,
+    })
+    setNewInvBusy(false)
+    if (!result.ok) {
+      const msg = result.error || 'Impossible d’enregistrer l’investissement.'
+      setNewInvFeedback({ type: 'error', text: msg })
+      showToast('error', msg)
+      return
+    }
+    const okMsg = `Investissement « ${newInvTitle.trim()} » enregistré.`
+    setNewInvFeedback({ type: 'success', text: okMsg })
+    showToast('success', okMsg)
+    setNewInvName('')
+    setNewInvEmail('')
+    setNewInvPhone('')
+    setNewInvTitle('')
+    setNewInvAmount('')
+    setNewInvShares('')
+    setNewInvRef('')
+    setNewInvMessage('')
+    setNewInvStatus('pending')
+    await loadAll()
+  }
+
   const handleInstallClick = async () => {
     const outcome = await pwa.triggerInstall()
     if (outcome === 'ios') {
@@ -1104,7 +1180,7 @@ export default function GestionApp() {
                 <div className="flex min-w-0 items-center gap-2 text-stone-700">
                   <AlertTriangle size={14} className="shrink-0 text-amber-600" />
                   <span className="truncate font-medium">
-                    {missingTables.length} table(s) absente(s) (PGRST205) — lecture maintenue
+                    {missingTables.length} table(s) absente(s) (PGRST205)
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -1918,7 +1994,7 @@ export default function GestionApp() {
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-[11px] text-stone-400">Lecture seule</span>
+                                <span className="text-[11px] text-stone-400">Rôle non habilité</span>
                               )}
                             </td>
                           </tr>
@@ -1960,6 +2036,217 @@ export default function GestionApp() {
                 </button>
               )}
             </section>
+
+            {(isSuperAdmin || permissions.confirm_investments) && (
+              <form
+                onSubmit={(event) => void handleCreateInvestment(event)}
+                className="rounded-2xl border border-[#EAE7DF] bg-white p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+                    <Plus size={15} className="text-[#C89B2B]" />
+                    Enregistrer un investissement
+                  </h3>
+                  <span className="text-[11px] text-stone-500">
+                    Enregistrement direct dans <span className="font-mono">public.investments</span>
+                  </span>
+                </div>
+
+                {newInvFeedback && (
+                  <div
+                    role={newInvFeedback.type === 'error' ? 'alert' : 'status'}
+                    className={`mt-3 flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                      newInvFeedback.type === 'success'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border-rose-200 bg-rose-50 text-rose-900'
+                    }`}
+                  >
+                    <span className="font-medium">{newInvFeedback.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewInvFeedback(null)}
+                      className="text-[11px] font-semibold opacity-70 hover:opacity-100"
+                    >
+                      Fermer
+                    </button>
+                  </div>
+                )}
+
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label
+                      htmlFor="inv-create-name"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Nom de l’investisseur *
+                    </label>
+                    <input
+                      id="inv-create-name"
+                      required
+                      value={newInvName}
+                      onChange={(e) => setNewInvName(e.target.value)}
+                      placeholder="Nom complet"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-email"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      E-mail
+                    </label>
+                    <input
+                      id="inv-create-email"
+                      type="email"
+                      value={newInvEmail}
+                      onChange={(e) => setNewInvEmail(e.target.value)}
+                      placeholder="investisseur@domaine.com"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-phone"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Téléphone
+                    </label>
+                    <input
+                      id="inv-create-phone"
+                      value={newInvPhone}
+                      onChange={(e) => setNewInvPhone(e.target.value)}
+                      placeholder="+226 …"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-title"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Intitulé / Lot *
+                    </label>
+                    <input
+                      id="inv-create-title"
+                      required
+                      value={newInvTitle}
+                      onChange={(e) => setNewInvTitle(e.target.value)}
+                      placeholder="ex. Souscription Lot Q1"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-amount"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Montant (FCFA) *
+                    </label>
+                    <input
+                      id="inv-create-amount"
+                      required
+                      inputMode="decimal"
+                      value={newInvAmount}
+                      onChange={(e) => setNewInvAmount(e.target.value)}
+                      placeholder="ex. 500000"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 font-mono text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-shares"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Nombre de parts (opt.)
+                    </label>
+                    <input
+                      id="inv-create-shares"
+                      inputMode="decimal"
+                      value={newInvShares}
+                      onChange={(e) => setNewInvShares(e.target.value)}
+                      placeholder="ex. 5"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 font-mono text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-channel"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Canal / Compte *
+                    </label>
+                    <select
+                      id="inv-create-channel"
+                      value={newInvChannel}
+                      onChange={(e) => setNewInvChannel(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white"
+                    >
+                      <option value="Mobile Money">Mobile Money</option>
+                      <option value="Caisse">Caisse</option>
+                      <option value="Banque">Banque</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-status"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Statut initial *
+                    </label>
+                    <select
+                      id="inv-create-status"
+                      value={newInvStatus}
+                      onChange={(e) =>
+                        setNewInvStatus(e.target.value as 'pending' | 'confirmed')
+                      }
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs font-medium text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white"
+                    >
+                      <option value="pending">En attente</option>
+                      <option value="confirmed">Confirmé</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="inv-create-ref"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Référence reçu / virement
+                    </label>
+                    <input
+                      id="inv-create-ref"
+                      value={newInvRef}
+                      onChange={(e) => setNewInvRef(e.target.value)}
+                      placeholder="Auto si vide"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 font-mono text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <label
+                      htmlFor="inv-create-msg"
+                      className="mb-1 block text-[11px] font-semibold text-stone-700"
+                    >
+                      Note / commentaire
+                    </label>
+                    <input
+                      id="inv-create-msg"
+                      value={newInvMessage}
+                      onChange={(e) => setNewInvMessage(e.target.value)}
+                      placeholder="Précision ou justificatif associé"
+                      className="h-10 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/20"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={newInvBusy}
+                  className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+                >
+                  <Plus size={14} />
+                  {newInvBusy ? 'Enregistrement…' : 'Enregistrer l’investissement'}
+                </button>
+              </form>
+            )}
             <div className="flex flex-col gap-3 rounded-2xl border border-[#EAE7DF] bg-white p-4 sm:flex-row sm:items-center">
               <label className="relative flex-1">
                 <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
@@ -2119,6 +2406,7 @@ export default function GestionApp() {
           <LotsFinancePanel
             overview={financeOverview}
             sessionToken={session?.token ?? null}
+            actorEmail={actorEmail}
             canManageFinance={isSuperAdmin || permissions.confirm_investments}
             canManageDividends={isSuperAdmin || permissions.manage_dividends}
             activeSubView={financeSubView}
@@ -2133,6 +2421,7 @@ export default function GestionApp() {
           <StocksPanel
             overview={stocksOverview}
             sessionToken={session?.token ?? null}
+            actorEmail={actorEmail}
             canManage={isSuperAdmin || permissions.confirm_investments || permissions.manage_orders}
             onRefresh={loadAll}
             onNotify={showToast}
@@ -2146,6 +2435,7 @@ export default function GestionApp() {
             operations={financeOverview?.operations ?? []}
             stockBalances={stocksOverview?.balances ?? []}
             sessionToken={session?.token ?? null}
+            actorEmail={actorEmail}
             canManage={isSuperAdmin || permissions.confirm_investments || canAccessPayments}
             onRefresh={loadAll}
             onNotify={showToast}

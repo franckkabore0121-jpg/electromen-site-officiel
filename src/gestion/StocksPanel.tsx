@@ -1,48 +1,89 @@
-import { AlertTriangle, Boxes, Plus, RefreshCw, ShieldAlert } from 'lucide-react'
+import {
+  AlertCircle,
+  AlertTriangle,
+  Boxes,
+  CheckCircle2,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShoppingCart,
+} from 'lucide-react'
 import { useState } from 'react'
 import { formatDateTime } from './config'
 import { submitSale, submitStockMovement } from './dataService'
 import type { FinanceBoutique, StockMovementType, StocksOverviewResponse } from './types'
+
 const BOUTIQUES: readonly FinanceBoutique[] = [
   'Électronique',
   'Informatique',
   'Électrotechnique',
 ]
+
+type MovementFormChoice =
+  | StockMovementType
+  | 'adjustment_in'
+  | 'adjustment_out'
+
 const MOVEMENT_META: Record<StockMovementType, { label: string; badge: string }> = {
   in: { label: 'Entrée', badge: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
   out: { label: 'Sortie', badge: 'border-sky-200 bg-sky-50 text-sky-800' },
   reservation: { label: 'Réservation', badge: 'border-amber-200 bg-amber-50 text-amber-800' },
   return: { label: 'Retour', badge: 'border-stone-200 bg-stone-50 text-stone-700' },
-  damaged: { label: 'Endommagé', badge: 'border-rose-200 bg-rose-50 text-rose-800' },
+  damaged: { label: 'Perte / Endommagé', badge: 'border-rose-200 bg-rose-50 text-rose-800' },
 }
+
+const INPUT_CLASS =
+  'h-10 w-full rounded-xl border border-[#E6D5A3] bg-[#FCFCFB] px-3 text-xs text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#C89B2B] focus:bg-white'
+const LABEL_CLASS = 'mb-1 block text-[11px] font-semibold text-stone-600'
+
 function fmtQty(value: string | number | null | undefined): string {
   const num = Number(value ?? 0)
   if (!Number.isFinite(num)) return String(value ?? '0')
   return num.toLocaleString('fr-FR', { maximumFractionDigits: 4 })
 }
+
 interface StocksPanelProps {
   overview: StocksOverviewResponse | null
   sessionToken: string | null
+  actorEmail?: string
   canManage: boolean
   onRefresh: () => Promise<void>
   onNotify: (type: 'success' | 'error', text: string) => void
 }
+
 export default function StocksPanel({
   overview,
   sessionToken,
+  actorEmail = 'gestion-web@electromen',
   canManage,
   onRefresh,
   onNotify,
 }: StocksPanelProps) {
+  // Stock movement state
   const [boutique, setBoutique] = useState<FinanceBoutique>('Électronique')
   const [sku, setSku] = useState('')
   const [productName, setProductName] = useState('')
-  const [movementType, setMovementType] = useState<StockMovementType>('in')
+  const [movementChoice, setMovementChoice] = useState<MovementFormChoice>('in')
   const [quantity, setQuantity] = useState('')
   const [reference, setReference] = useState('')
   const [reason, setReason] = useState('')
-  const [filterBoutique, setFilterBoutique] = useState<'all' | FinanceBoutique>('all')
   const [busy, setBusy] = useState(false)
+  const [moveFeedback, setMoveFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  // Sale state (isolated from stock movement state)
+  const [saleBoutique, setSaleBoutique] = useState<FinanceBoutique>('Électronique')
+  const [saleSku, setSaleSku] = useState('')
+  const [saleProductName, setSaleProductName] = useState('')
+  const [saleQuantity, setSaleQuantity] = useState('')
+  const [saleUnitPrice, setSaleUnitPrice] = useState('')
+  const [saleMontant, setSaleMontant] = useState('')
+  const [saleMode, setSaleMode] = useState<'caisse' | 'mobile_money' | 'banque'>('caisse')
+  const [saleRef, setSaleRef] = useState('')
+  const [saleBusy, setSaleBusy] = useState(false)
+  const [saleFeedback, setSaleFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const [filterBoutique, setFilterBoutique] = useState<'all' | FinanceBoutique>('all')
+
   const movements = (overview?.movements ?? []).filter(
     (m) => filterBoutique === 'all' || m.boutique === filterBoutique,
   )
@@ -52,27 +93,100 @@ export default function StocksPanel({
   const rupturesCount = balances.filter((b) => Number(b.available) <= 0).length
   const totals = overview?.totals
   const missingTables = overview?.missingTables ?? []
-  const handleSubmit = async (e: React.FormEvent) => {
+
+  const matchedSaleBalance = (overview?.balances ?? []).find(
+    (b) =>
+      b.boutique === saleBoutique &&
+      saleSku.trim().length > 0 &&
+      b.sku.trim().toLowerCase() === saleSku.trim().toLowerCase(),
+  )
+
+  const handleSaleQtyChange = (nextQtyRaw: string) => {
+    setSaleQuantity(nextQtyRaw)
+    const q = Number(nextQtyRaw.replace(',', '.'))
+    const u = Number(saleUnitPrice.replace(',', '.'))
+    if (Number.isFinite(q) && q > 0 && Number.isFinite(u) && u > 0) {
+      setSaleMontant(String(Math.round(q * u * 100) / 100))
+    }
+  }
+
+  const handleSaleUnitPriceChange = (nextPriceRaw: string) => {
+    setSaleUnitPrice(nextPriceRaw)
+    const q = Number(saleQuantity.replace(',', '.'))
+    const u = Number(nextPriceRaw.replace(',', '.'))
+    if (Number.isFinite(q) && q > 0 && Number.isFinite(u) && u > 0) {
+      setSaleMontant(String(Math.round(q * u * 100) / 100))
+    }
+  }
+
+  const handleSubmitMovement = async (e: React.FormEvent) => {
     e.preventDefault()
+    setMoveFeedback(null)
+
+    const qtyNum = Number(quantity.replace(',', '.'))
+    if (!sku.trim() || !productName.trim()) {
+      const msg = 'SKU et nom du produit sont obligatoires.'
+      setMoveFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
+      return
+    }
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      const msg = 'La quantité doit être strictement supérieure à 0.'
+      setMoveFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
+      return
+    }
+    if (reason.trim().length < 3) {
+      const msg = 'Veuillez saisir un motif justificatif (min. 3 caractères).'
+      setMoveFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
+      return
+    }
+
+    const dbMovementType: StockMovementType =
+      movementChoice === 'adjustment_in'
+        ? 'in'
+        : movementChoice === 'adjustment_out'
+          ? 'out'
+          : movementChoice
+    const formattedReason =
+      movementChoice === 'adjustment_in'
+        ? `[Ajustement +] ${reason.trim()}`
+        : movementChoice === 'adjustment_out'
+          ? `[Ajustement −] ${reason.trim()}`
+          : reason.trim()
+
     setBusy(true)
     const res = await submitStockMovement(
       {
         boutique,
-        sku,
-        product_name: productName,
-        movement_type: movementType,
-        quantity,
+        sku: sku.trim(),
+        product_name: productName.trim(),
+        movement_type: dbMovementType,
+        quantity: qtyNum,
         reference: reference.trim() || null,
-        reason,
+        reason: formattedReason,
       },
       sessionToken,
+      actorEmail,
     )
     setBusy(false)
+
     if (!res.ok) {
-      onNotify('error', res.error || 'Mouvement de stock refusé.')
+      const msg = res.error || 'Mouvement de stock refusé.'
+      setMoveFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
-    onNotify('success', `Mouvement « ${MOVEMENT_META[movementType].label} » enregistré et audité.`)
+    const label =
+      movementChoice === 'adjustment_in'
+        ? 'Ajustement positif (+)'
+        : movementChoice === 'adjustment_out'
+          ? 'Ajustement négatif (−)'
+          : MOVEMENT_META[dbMovementType].label
+    const okMsg = `Mouvement « ${label} » enregistré dans la base et audité.`
+    setMoveFeedback({ type: 'success', text: okMsg })
+    onNotify('success', okMsg)
     setSku('')
     setProductName('')
     setQuantity('')
@@ -80,46 +194,41 @@ export default function StocksPanel({
     setReason('')
     await onRefresh()
   }
-  const [saleBoutique, setSaleBoutique] = useState<FinanceBoutique>('Électronique')
-  const [saleSku, setSaleSku] = useState('')
-  const [saleProductName, setSaleProductName] = useState('')
-  const [saleQuantity, setSaleQuantity] = useState('')
-  const [saleMode, setSaleMode] = useState<'caisse' | 'mobile_money' | 'banque'>('caisse')
-  const [saleRef, setSaleRef] = useState('')
-  const [saleMontant, setSaleMontant] = useState('')
-  const [saleBusy, setSaleBusy] = useState(false)
-  const matchedSaleBalance = (overview?.balances ?? []).find(
-    (b) =>
-      b.boutique === saleBoutique &&
-      saleSku.trim().length > 0 &&
-      b.sku.trim().toLowerCase() === saleSku.trim().toLowerCase(),
-  )
+
   const handleSubmitSale = async (e: React.FormEvent) => {
     e.preventDefault()
+    setSaleFeedback(null)
+
     const qty = Number(saleQuantity.replace(',', '.'))
     const montant = Number(saleMontant.replace(',', '.'))
     if (!saleSku.trim() || !saleProductName.trim() || !saleRef.trim()) {
-      onNotify('error', 'SKU, produit et référence client/reçu sont obligatoires.')
+      const msg = 'SKU, produit et nom/référence client ou reçu sont obligatoires.'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
     if (!Number.isFinite(qty) || qty <= 0) {
-      onNotify('error', 'Quantité invalide (doit être strictement positive).')
+      const msg = 'Quantité invalide (doit être strictement positive).'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
     if (!Number.isFinite(montant) || montant <= 0) {
-      onNotify('error', 'Montant invalide (doit être strictement positif).')
+      const msg = 'Montant total FCFA invalide (doit être strictement positif).'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
     if (matchedSaleBalance) {
       const available = Number(matchedSaleBalance.available)
       if (Number.isFinite(available) && qty > available) {
-        onNotify(
-          'error',
-          `Stock insuffisant pour ${matchedSaleBalance.sku} (${saleBoutique}) : disponible ${fmtQty(available)}, demandé ${fmtQty(qty)}.`,
-        )
+        const msg = `Stock insuffisant pour ${matchedSaleBalance.sku} (${saleBoutique}) : disponible ${fmtQty(available)}, demandé ${fmtQty(qty)}.`
+        setSaleFeedback({ type: 'error', text: msg })
+        onNotify('error', msg)
         return
       }
     }
+
     setSaleBusy(true)
     const res = await submitSale(
       {
@@ -133,20 +242,28 @@ export default function StocksPanel({
         mode: 'sale',
       },
       sessionToken,
+      actorEmail,
     )
     setSaleBusy(false)
+
     if (!res.ok) {
-      onNotify('error', res.error || 'Vente refusée.')
+      const msg = res.error || 'Vente refusée.'
+      setSaleFeedback({ type: 'error', text: msg })
+      onNotify('error', msg)
       return
     }
-    onNotify('success', 'Vente enregistrée, stock décrémenté et trésorerie mise à jour.')
+    const okMsg = 'Vente enregistrée, stock déduit automatiquement et trésorerie/CA créditée.'
+    setSaleFeedback({ type: 'success', text: okMsg })
+    onNotify('success', okMsg)
     setSaleSku('')
     setSaleProductName('')
     setSaleQuantity('')
+    setSaleUnitPrice('')
     setSaleRef('')
     setSaleMontant('')
     await onRefresh()
   }
+
   return (
     <div className="space-y-5">
       {overview?.error && (
@@ -157,7 +274,7 @@ export default function StocksPanel({
           <div className="flex items-start gap-2.5">
             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold text-[#1C1917]">Module Stocks indisponible</p>
+              <p className="font-semibold text-[#1C1917]">Erreur de synchronisation Stocks</p>
               <p className="mt-0.5 text-stone-600">{overview.error}</p>
             </div>
           </div>
@@ -171,6 +288,7 @@ export default function StocksPanel({
           </button>
         </div>
       )}
+
       {missingTables.length > 0 && (
         <div
           role="alert"
@@ -179,7 +297,7 @@ export default function StocksPanel({
           <div>
             <div className="flex items-center gap-2 font-semibold text-[#1C1917]">
               <ShieldAlert size={15} className="shrink-0 text-rose-600" />
-              <span>Table manquante (PGRST205 — aucune donnée fictive)</span>
+              <span>Table SQL manquante (exécutez la migration Stocks)</span>
             </div>
             <ul className="mt-1.5 space-y-0.5 font-mono text-[11px] text-stone-600">
               {missingTables.map((m) => (
@@ -199,6 +317,8 @@ export default function StocksPanel({
           </button>
         </div>
       )}
+
+      {/* KPI Summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
         {[
           { label: 'Entrées', value: fmtQty(totals?.total_in), tone: 'text-emerald-700' },
@@ -221,175 +341,349 @@ export default function StocksPanel({
           </div>
         ))}
       </div>
+
+      {/* Form 1: Enregistrer une vente */}
       {canManage && (
         <form
           onSubmit={(e) => void handleSubmitSale(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
-          <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={15} className="text-[#C89B2B]" />
-            Enregistrer une vente (sortie de stock contrôlée + CA)
-          </h3>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <select
-              value={saleBoutique}
-              onChange={(e) => setSaleBoutique(e.target.value as FinanceBoutique)}
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
-            >
-              {BOUTIQUES.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-            <input
-              required
-              value={saleSku}
-              onChange={(e) => setSaleSku(e.target.value)}
-              placeholder="SKU / référence"
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
-            />
-            <input
-              required
-              value={saleProductName}
-              onChange={(e) => setSaleProductName(e.target.value)}
-              placeholder="Produit"
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
-            />
-            <input
-              required
-              type="number"
-              min={0.0001}
-              step="any"
-              value={saleQuantity}
-              onChange={(e) => setSaleQuantity(e.target.value)}
-              placeholder="Quantité (> 0)"
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
-            />
-            <input
-              required
-              type="number"
-              min={1}
-              step="any"
-              value={saleMontant}
-              onChange={(e) => setSaleMontant(e.target.value)}
-              placeholder="Montant (FCFA)"
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
-            />
-            <select
-              value={saleMode}
-              onChange={(e) => setSaleMode(e.target.value as 'caisse' | 'mobile_money' | 'banque')}
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs"
-            >
-              <option value="caisse">Caisse</option>
-              <option value="mobile_money">Mobile Money</option>
-              <option value="banque">Banque</option>
-            </select>
-            <input
-              required
-              value={saleRef}
-              onChange={(e) => setSaleRef(e.target.value)}
-              placeholder="Référence client / reçu"
-              className="h-10 rounded-lg border border-[#F3D06B] bg-white px-3 text-xs sm:col-span-2"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
+                <ShoppingCart size={16} className="text-[#C89B2B]" />
+                Enregistrer une vente
+              </h3>
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                Sortie de stock contrôlée (blocage si stock insuffisant) et écriture automatique de trésorerie / CA.
+              </p>
+            </div>
+            {matchedSaleBalance && (
+              <span
+                className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                  Number(matchedSaleBalance.available) <= 0
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                }`}
+              >
+                Dispo : {fmtQty(matchedSaleBalance.available)}
+              </span>
+            )}
           </div>
-          {matchedSaleBalance && (
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="stock-sale-boutique" className={LABEL_CLASS}>
+                Catégorie / Boutique *
+              </label>
+              <select
+                id="stock-sale-boutique"
+                value={saleBoutique}
+                onChange={(e) => setSaleBoutique(e.target.value as FinanceBoutique)}
+                className={INPUT_CLASS}
+              >
+                {BOUTIQUES.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="stock-sale-sku" className={LABEL_CLASS}>
+                SKU / Référence *
+              </label>
+              <input
+                id="stock-sale-sku"
+                required
+                list="stock-balances-skus"
+                value={saleSku}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setSaleSku(val)
+                  const match = (overview?.balances ?? []).find(
+                    (b) => b.boutique === saleBoutique && b.sku.toLowerCase() === val.trim().toLowerCase(),
+                  )
+                  if (match && !saleProductName) setSaleProductName(match.product_name)
+                }}
+                placeholder="ex. EL-TV-55"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+              <datalist id="stock-balances-skus">
+                {(overview?.balances ?? []).map((b) => (
+                  <option key={`${b.boutique}-${b.sku}`} value={b.sku}>
+                    {b.product_name} ({fmtQty(b.available)} dispo)
+                  </option>
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label htmlFor="stock-sale-product" className={LABEL_CLASS}>
+                Produit *
+              </label>
+              <input
+                id="stock-sale-product"
+                required
+                value={saleProductName}
+                onChange={(e) => setSaleProductName(e.target.value)}
+                placeholder="Désignation du produit"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-sale-qty" className={LABEL_CLASS}>
+                Quantité (&gt; 0) *
+              </label>
+              <input
+                id="stock-sale-qty"
+                required
+                type="number"
+                min={0.0001}
+                step="any"
+                value={saleQuantity}
+                onChange={(e) => handleSaleQtyChange(e.target.value)}
+                placeholder="ex. 2"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-sale-unit" className={LABEL_CLASS}>
+                Prix unitaire (FCFA)
+              </label>
+              <input
+                id="stock-sale-unit"
+                type="number"
+                min={0}
+                step="any"
+                value={saleUnitPrice}
+                onChange={(e) => handleSaleUnitPriceChange(e.target.value)}
+                placeholder="Calcul auto du total"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-sale-total" className={LABEL_CLASS}>
+                Montant total (FCFA) *
+              </label>
+              <input
+                id="stock-sale-total"
+                required
+                type="number"
+                min={1}
+                step="any"
+                value={saleMontant}
+                onChange={(e) => setSaleMontant(e.target.value)}
+                placeholder="ex. 150000"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-sale-account" className={LABEL_CLASS}>
+                Compte d’encaissement *
+              </label>
+              <select
+                id="stock-sale-account"
+                value={saleMode}
+                onChange={(e) => setSaleMode(e.target.value as 'caisse' | 'mobile_money' | 'banque')}
+                className={INPUT_CLASS}
+              >
+                <option value="caisse">Caisse</option>
+                <option value="mobile_money">Mobile Money</option>
+                <option value="banque">Banque</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="stock-sale-ref" className={LABEL_CLASS}>
+                Nom / Référence client ou reçu *
+              </label>
+              <input
+                id="stock-sale-ref"
+                required
+                value={saleRef}
+                onChange={(e) => setSaleRef(e.target.value)}
+                placeholder="ex. RECU-2026-042"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          {saleFeedback && (
             <p
-              className={`mt-2 text-[11px] font-medium ${
-                Number(matchedSaleBalance.available) <= 0 ? 'text-rose-700' : 'text-stone-600'
+              role="status"
+              className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                saleFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
               }`}
             >
-              Stock disponible pour {matchedSaleBalance.sku} ({saleBoutique}) :{' '}
-              <span className="font-mono font-bold tabular-nums">
-                {fmtQty(matchedSaleBalance.available)}
-              </span>
+              {saleFeedback.type === 'success' ? (
+                <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
+              ) : (
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              )}
+              <span>{saleFeedback.text}</span>
             </p>
           )}
+
           <button
             type="submit"
             disabled={saleBusy}
-            className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-3.5 text-[11px] font-semibold text-white hover:bg-[#B28722] disabled:opacity-60"
+            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
           >
             <Boxes size={14} />
-            Enregistrer la vente
+            {saleBusy ? 'Enregistrement…' : 'Enregistrer la vente'}
           </button>
         </form>
       )}
+
+      {/* Form 2: Mouvement de stock */}
       {canManage && (
         <form
-          onSubmit={(e) => void handleSubmit(e)}
+          onSubmit={(e) => void handleSubmitMovement(e)}
           className="rounded-2xl border border-[#F3D06B] bg-white p-5"
         >
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#1C1917]">
-            <Plus size={15} className="text-[#C89B2B]" />
-            Enregistrer un mouvement de stock (historique justifié sans suppression)
+            <Plus size={16} className="text-[#C89B2B]" />
+            Mouvement de stock
           </h3>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <select
-              value={boutique}
-              onChange={(e) => setBoutique(e.target.value as FinanceBoutique)}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-            >
-              {BOUTIQUES.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-            <select
-              value={movementType}
-              onChange={(e) => setMovementType(e.target.value as StockMovementType)}
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs font-medium outline-none focus:border-[#D4AF37]"
-            >
-              <option value="in">Entrée</option>
-              <option value="out">Sortie</option>
-              <option value="reservation">Réservation</option>
-              <option value="return">Retour</option>
-              <option value="damaged">Endommagé / Perte</option>
-            </select>
-            <input
-              required
-              value={sku}
-              onChange={(e) => setSku(e.target.value)}
-              placeholder="SKU / Référence"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              value={productName}
-              onChange={(e) => setProductName(e.target.value)}
-              placeholder="Nom du produit"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              inputMode="decimal"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              placeholder="Quantité (> 0)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 font-mono text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-              placeholder="N° bon / commande (opt.)"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white"
-            />
-            <input
-              required
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Motif justificatif obligatoire"
-              className="h-10 rounded-xl border border-[#F3D06B] bg-[#FCFCFB] px-3 text-xs outline-none focus:border-[#D4AF37] focus:bg-white sm:col-span-2"
-            />
+          <p className="mt-0.5 text-[11px] text-stone-500">
+            Entrée, sortie, réservation, retour, perte/endommagé ou ajustement justifié (historique immuable audité).
+          </p>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="stock-move-boutique" className={LABEL_CLASS}>
+                Catégorie / Boutique *
+              </label>
+              <select
+                id="stock-move-boutique"
+                value={boutique}
+                onChange={(e) => setBoutique(e.target.value as FinanceBoutique)}
+                className={INPUT_CLASS}
+              >
+                {BOUTIQUES.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="stock-move-type" className={LABEL_CLASS}>
+                Type de mouvement *
+              </label>
+              <select
+                id="stock-move-type"
+                value={movementChoice}
+                onChange={(e) => setMovementChoice(e.target.value as MovementFormChoice)}
+                className={INPUT_CLASS}
+              >
+                <option value="in">Entrée</option>
+                <option value="out">Sortie</option>
+                <option value="reservation">Réservation</option>
+                <option value="return">Retour</option>
+                <option value="damaged">Perte / Endommagé</option>
+                <option value="adjustment_in">Ajustement justifié (+)</option>
+                <option value="adjustment_out">Ajustement justifié (−)</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="stock-move-sku" className={LABEL_CLASS}>
+                SKU / Référence *
+              </label>
+              <input
+                id="stock-move-sku"
+                required
+                value={sku}
+                onChange={(e) => setSku(e.target.value)}
+                placeholder="ex. INF-PC-01"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-move-product" className={LABEL_CLASS}>
+                Nom du produit *
+              </label>
+              <input
+                id="stock-move-product"
+                required
+                value={productName}
+                onChange={(e) => setProductName(e.target.value)}
+                placeholder="Désignation"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-move-qty" className={LABEL_CLASS}>
+                Quantité (&gt; 0) *
+              </label>
+              <input
+                id="stock-move-qty"
+                required
+                type="number"
+                min={0.0001}
+                step="any"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="ex. 10"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="stock-move-ref" className={LABEL_CLASS}>
+                N° bon / commande (optionnel)
+              </label>
+              <input
+                id="stock-move-ref"
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                placeholder="ex. BL-2026-18"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="stock-move-reason" className={LABEL_CLASS}>
+                Motif / Justificatif obligatoire *
+              </label>
+              <input
+                id="stock-move-reason"
+                required
+                minLength={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Ex. Réception fournisseur, inventaire physique, casse transport…"
+                className={INPUT_CLASS}
+              />
+            </div>
           </div>
+
+          {moveFeedback && (
+            <p
+              role="status"
+              className={`mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                moveFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
+              }`}
+            >
+              {moveFeedback.type === 'success' ? (
+                <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
+              ) : (
+                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              )}
+              <span>{moveFeedback.text}</span>
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={busy}
-            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
+            className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#C89B2B] px-4 text-xs font-semibold text-white transition hover:bg-[#B28722] disabled:opacity-60"
           >
-            Valider le mouvement
+            {busy ? 'Validation…' : 'Valider le mouvement'}
           </button>
         </form>
       )}
+
+      {/* Boutique filter */}
       <div className="flex flex-wrap gap-1.5">
         {(['all', ...BOUTIQUES] as const).map((b) => (
           <button
@@ -406,16 +700,18 @@ export default function StocksPanel({
           </button>
         ))}
       </div>
+
+      {/* Balances */}
       <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
             <Boxes size={14} className="text-[#C89B2B]" />
-            Soldes par référence
+            Soldes par référence ({balances.length})
           </h3>
         </div>
         {balances.length === 0 ? (
-          <p className="px-6 py-10 text-center text-xs text-stone-500">
-            Aucun solde de stock enregistré pour ce périmètre.
+          <p className="px-6 py-8 text-center text-xs text-stone-500">
+            Enregistrez une première entrée de stock ci-dessus pour voir apparaître les soldes.
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -470,6 +766,8 @@ export default function StocksPanel({
           </div>
         )}
       </section>
+
+      {/* History */}
       <section className="overflow-hidden rounded-2xl border border-[#F3D06B] bg-white">
         <div className="border-b border-[#F0EDE6] px-5 py-3">
           <h3 className="text-xs font-bold text-[#1C1917]">
@@ -477,8 +775,8 @@ export default function StocksPanel({
           </h3>
         </div>
         {movements.length === 0 ? (
-          <p className="px-6 py-10 text-center text-xs text-stone-500">
-            Aucun mouvement de stock enregistré.
+          <p className="px-6 py-8 text-center text-xs text-stone-500">
+            Les mouvements validés apparaîtront ici en temps réel.
           </p>
         ) : (
           <ul className="divide-y divide-[#F0EDE6] text-xs">
