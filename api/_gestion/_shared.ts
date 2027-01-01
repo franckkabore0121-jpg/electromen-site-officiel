@@ -163,7 +163,7 @@ export interface SessionPayload {
 const EPHEMERAL_SESSION_SECRET = randomBytes(32).toString('hex')
 
 export function isAuthRequired(): boolean {
-  return process.env.GESTION_AUTH_REQUIRED === 'true'
+  return process.env.GESTION_AUTH_REQUIRED !== 'false'
 }
 
 function getSessionSecret(): string {
@@ -498,32 +498,6 @@ export async function resolveGestionActor(
       }
     }
     return { authorized: true, actor: liveActor }
-  }
-
-  if (!isAuthRequired()) {
-    const testPermissions: GestionPermissions = { ...DEFAULT_GESTION_PERMISSIONS }
-    if (requiredPermission && !testPermissions[requiredPermission]) {
-      return {
-        authorized: false,
-        status: 403,
-        error:
-          requiredPermission === 'manage_products'
-            ? 'Action bloquée : un gestionnaire ne peut pas créer, publier ou modifier le catalogue produits sans autorisation explicite de l’administrateur principal.'
-            : `Permission manquante (${requiredPermission}).`,
-      }
-    }
-    return {
-      authorized: true,
-      actor: {
-        sub: 'gestion_test_mode',
-        email: 'gestion-test@electromen',
-        fullName: 'Gestionnaire (Mode test)',
-        role: 'gestion',
-        extraRoles: [],
-        permissions: testPermissions,
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      },
-    }
   }
 
   return {

@@ -1,5 +1,6 @@
 import {
   CheckCircle2,
+  Download,
   ExternalLink,
   Share,
   Smartphone,
@@ -7,24 +8,31 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import {
+  APP_RELEASE_VERSION,
+  DEFAULT_APK_DOWNLOAD_URL,
+  MOBILE_INSTALL_APP_URL,
+  validateApkDownloadUrl,
+} from '../lib/appConfig'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
-const ACTIVE_APP_URL = 'https://electro-men-six.vercel.app'
-
 interface MobileAppButtonProps {
   apkUrl?: string | null
 }
 
-export default function MobileAppButton(_props: MobileAppButtonProps) {
+export default function MobileAppButton({ apkUrl }: MobileAppButtonProps) {
   const [open, setOpen] = useState(false)
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [isInstalled, setIsInstalled] = useState(false)
   const [isIOS, setIsIOS] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  const resolvedApkUrl = validateApkDownloadUrl(apkUrl) ?? DEFAULT_APK_DOWNLOAD_URL
+  const hostedWebAppUrl = MOBILE_INSTALL_APP_URL
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -65,7 +73,7 @@ export default function MobileAppButton(_props: MobileAppButtonProps) {
         setFeedback('Installation légère lancée.')
       }
     } catch {
-      setFeedback('Ouvrez l’application ci-dessus puis acceptez l’installation proposée par le navigateur.')
+      setFeedback('Ouvrez l’application web (PWA) puis acceptez l’installation proposée par le navigateur.')
     }
   }
 
@@ -103,7 +111,7 @@ export default function MobileAppButton(_props: MobileAppButtonProps) {
                   Application ELECTRO-MEN
                 </h2>
                 <p className="mt-0.5 text-xs text-stone-500">
-                  Ouvrez l’application active et installez-la en version légère.
+                  Téléchargez l’APK Android ({APP_RELEASE_VERSION}) ou ouvrez l’application web (PWA).
                 </p>
               </div>
               <button
@@ -117,22 +125,34 @@ export default function MobileAppButton(_props: MobileAppButtonProps) {
             </div>
 
             <div className="space-y-3 p-5">
+              {/* Primary direct APK download */}
+              <a
+                href={resolvedApkUrl}
+                download="ELECTRO-MEN.apk"
+                rel="noopener noreferrer"
+                className="btn-gold-bright inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold"
+              >
+                <Download size={15} />
+                <span>Télécharger ELECTRO-MEN.apk ({APP_RELEASE_VERSION})</span>
+              </a>
+
+              {/* Secondary PWA hosted web app link */}
               <div className="flex flex-wrap gap-2">
                 <a
-                  href={ACTIVE_APP_URL}
+                  href={hostedWebAppUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-gold-bright inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold"
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-[#D4AF37] bg-[#FCF9F0] px-3.5 text-xs font-semibold text-[#8F6518] transition hover:bg-[#F5E9C4]"
                 >
                   <ExternalLink size={14} />
-                  <span>Ouvrir l’application</span>
+                  <span>Ouvrir l’application web (PWA)</span>
                 </a>
 
                 {deferredPrompt && !isInstalled && (
                   <button
                     type="button"
                     onClick={() => void handleInstallPrompt()}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37] bg-[#FCF9F0] px-3.5 text-xs font-semibold text-[#8F6518] transition hover:bg-[#F5E9C4]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-white px-3.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#C89B2B]"
                   >
                     <Smartphone size={14} />
                     <span>Installer</span>
@@ -140,6 +160,7 @@ export default function MobileAppButton(_props: MobileAppButtonProps) {
                 )}
               </div>
 
+              {/* Device-specific guidance */}
               <div className="space-y-2 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3.5 text-xs">
                 <div
                   className={`flex items-start gap-2.5 rounded-lg p-2 ${
@@ -152,7 +173,7 @@ export default function MobileAppButton(_props: MobileAppButtonProps) {
                       Android / PC — Installer l’application (PWA légère)
                     </p>
                     <p className="mt-0.5 text-[11.5px] leading-snug text-stone-600">
-                      Ouvrir et accepter l’installation proposée par le navigateur.
+                      Ouvrir l’application web et accepter l’installation proposée par le navigateur.
                     </p>
                   </div>
                 </div>
