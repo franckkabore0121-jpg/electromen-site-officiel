@@ -1,4 +1,4 @@
-import { KeyRound, Lock, ShieldCheck, UserCheck } from 'lucide-react'
+import { Lock, ShieldCheck, UserCheck } from 'lucide-react'
 import { useState } from 'react'
 import Logo from '../components/Logo'
 import { loginGestionAccount } from './dataService'
@@ -13,31 +13,34 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
   const [mode, setMode] = useState<GestionLoginMode>('manager')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [masterCode, setMasterCode] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const switchSection = (next: 'gestion' | 'admin') => {
     setSection(next)
     setError(null)
-    setMode(next === 'gestion' ? 'manager' : 'admin_primary')
-  }
-
-  const switchMode = (next: GestionLoginMode) => {
-    setMode(next)
-    setError(null)
+    setMode(next === 'gestion' ? 'manager' : 'admin_secondary')
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError(null)
-    setIsSubmitting(true)
 
+    const trimmedEmail = email.trim().toLowerCase()
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Veuillez saisir une adresse e-mail valide.')
+      return
+    }
+    if (!password) {
+      setError('Veuillez saisir votre mot de passe.')
+      return
+    }
+
+    setIsSubmitting(true)
     const result = await loginGestionAccount({
       mode,
-      email: mode === 'manager' || mode === 'admin_secondary' ? email : undefined,
-      password: mode !== 'master_code' ? password : undefined,
-      masterCode: mode === 'master_code' || mode === 'admin_primary' ? masterCode : undefined,
+      email: trimmedEmail,
+      password,
     })
 
     setIsSubmitting(false)
@@ -48,13 +51,8 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
     onAuthenticated(result.session)
   }
 
-  const needsEmail = mode === 'manager' || mode === 'admin_secondary'
-  const needsPassword = mode !== 'master_code'
-  const needsMasterCode = mode === 'master_code' || mode === 'admin_primary'
-
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F7F5] text-[#1C1917]">
-      {/* Pure White Header: logo + ELECTRO-MEN name only */}
       <header className="bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
           <Logo bare />
@@ -63,21 +61,20 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white shadow-[0_18px_48px_-28px_rgba(28,25,23,0.16)]">
+          <div className="h-[3px] w-full bg-gradient-to-r from-[#D4AF37] via-[#C89B2B] to-[#E6BE53]" />
           <div className="p-7">
             <div className="mb-5">
               <h1 className="text-lg font-bold tracking-tight text-[#1C1917]">
-                Connexion sécurisée
+                Connexion à l’espace Gestion
               </h1>
               <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                {mode === 'manager' && 'Connectez-vous avec votre e-mail et mot de passe de gestionnaire.'}
-                {mode === 'master_code' && 'Connexion directe par code maître uniquement.'}
-                {mode === 'admin_primary' && 'Administrateur principal : mot de passe et code maître requis.'}
-                {mode === 'admin_secondary' && 'Administrateur secondaire : e-mail et mot de passe requis.'}
+                {section === 'gestion'
+                  ? 'Connectez-vous avec l’e-mail et le mot de passe créés par l’administrateur.'
+                  : 'Connectez-vous avec vos identifiants administrateur (e-mail + mot de passe).'}
               </p>
             </div>
 
-            {/* Main context switcher: Gestionnaire vs Admin du site */}
-            <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-1">
+            <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-1">
               <button
                 type="button"
                 onClick={() => switchSection('gestion')}
@@ -100,116 +97,40 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
                 }`}
               >
                 <ShieldCheck size={14} />
-                <span>Admin du site</span>
+                <span>Administrateur</span>
               </button>
             </div>
 
-            {/* Sub-mode pills */}
-            <div className="mb-5 flex flex-wrap gap-1.5">
-              {section === 'gestion' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('manager')}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                      mode === 'manager'
-                        ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
-                    }`}
-                  >
-                    E-mail + mot de passe
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('master_code')}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                      mode === 'master_code'
-                        ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
-                    }`}
-                  >
-                    Code maître seul
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('admin_primary')}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                      mode === 'admin_primary'
-                        ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
-                    }`}
-                  >
-                    Principal (MdP + Code maître)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchMode('admin_secondary')}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                      mode === 'admin_secondary'
-                        ? 'border-[#D4AF37] bg-[#FCF9F0] text-[#7A6126]'
-                        : 'border-[#EAE7DF] bg-white text-stone-600 hover:bg-stone-50'
-                    }`}
-                  >
-                    Secondaire (E-mail + MdP)
-                  </button>
-                </>
-              )}
-            </div>
-
             <form onSubmit={handleSubmit} className="space-y-4">
-              {needsEmail && (
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
-                    Adresse e-mail
-                  </span>
-                  <input
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="nom@electromen.bf"
-                    className="h-11 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
-                  />
-                </label>
-              )}
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
+                  Adresse e-mail
+                </span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="nom@electromen.bf"
+                  className="h-11 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
+                />
+              </label>
 
-              {needsPassword && (
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
-                    Mot de passe
-                  </span>
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="••••••••"
-                    className="h-11 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
-                  />
-                </label>
-              )}
-
-              {needsMasterCode && (
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
-                    Code maître
-                  </span>
-                  <input
-                    type="password"
-                    required
-                    autoComplete="off"
-                    value={masterCode}
-                    onChange={(event) => setMasterCode(event.target.value)}
-                    placeholder="Saisir le code maître"
-                    className="h-11 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
-                  />
-                </label>
-              )}
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
+                  Mot de passe
+                </span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="••••••••"
+                  className="h-11 w-full rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] px-3.5 text-sm text-[#1C1917] outline-none transition placeholder:text-stone-400 focus:border-[#D4AF37] focus:bg-white focus:ring-2 focus:ring-[#D4AF37]/25"
+                />
+              </label>
 
               {error && (
                 <p
@@ -225,7 +146,7 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
                 disabled={isSubmitting}
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#F3D06B] via-[#D4AF37] to-[#C89B2B] px-4 text-sm font-bold text-[#1A1407] shadow-[0_8px_20px_-10px_rgba(200,155,43,0.7)] transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
               >
-                {mode === 'master_code' ? <KeyRound size={15} /> : <Lock size={15} />}
+                <Lock size={15} />
                 <span>{isSubmitting ? 'Vérification…' : 'Se connecter'}</span>
               </button>
             </form>
@@ -233,7 +154,6 @@ export default function GestionLoginView({ onAuthenticated }: GestionLoginViewPr
         </div>
       </main>
 
-      {/* Pure White Footer: logo + ELECTRO-MEN name only */}
       <footer className="bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-center px-4 py-4 sm:px-6">
           <Logo bare />

@@ -36,6 +36,7 @@ import { supabase } from '../lib/supabase'
 import {
   DEFAULT_GESTION_PERMISSIONS,
   GESTION_AUTH_REQUIRED,
+  GESTION_SESSION_STORAGE_KEY,
   formatDateTime,
   formatFcfa,
   getStatusMeta,
@@ -140,7 +141,7 @@ const PAYMENT_CATEGORY_LABELS: Record<PaymentCategory, string> = {
 
 export default function GestionApp() {
   const [session, setSession] = useState<GestionSession | null>(null)
-  const [authRequired, setAuthRequired] = useState<boolean>(GESTION_AUTH_REQUIRED)
+  const [authRequired] = useState<boolean>(GESTION_AUTH_REQUIRED)
   const [authChecked, setAuthChecked] = useState(false)
   const [activeTab, setActiveTab] = useState<GestionTab>('dashboard')
   const [financeSubView, setFinanceSubView] = useState<FinanceSubView>('operations')
@@ -231,8 +232,15 @@ export default function GestionApp() {
       if (isSuperAdmin) return true
       switch (item.id) {
         case 'finance':
+          return permissions.view_investments || permissions.confirm_investments
         case 'stocks':
-          return permissions.view_investments || permissions.confirm_investments || permissions.view_orders
+          return (
+            permissions.view_investments ||
+            permissions.confirm_investments ||
+            permissions.view_orders ||
+            permissions.manage_orders ||
+            permissions.manage_products
+          )
         case 'treasury':
           return canAccessPayments || permissions.confirm_investments
         case 'orders':
@@ -246,13 +254,19 @@ export default function GestionApp() {
         case 'products':
           return permissions.manage_products
         case 'roles':
-          // Visible in read-only mode so managers can inspect roles assigned by admin.
-          return true
+          return activeRole === 'admin_secondary'
+        case 'logs':
+          return (
+            permissions.view_investments ||
+            permissions.confirm_investments ||
+            canAccessPayments ||
+            activeRole === 'admin_secondary'
+          )
         default:
           return true
       }
     })
-  }, [canAccessPayments, isSuperAdmin, permissions])
+  }, [activeRole, canAccessPayments, isSuperAdmin, permissions])
 
   useEffect(() => {
     if (!navItems.some((item) => item.id === activeTab)) {
@@ -357,32 +371,64 @@ export default function GestionApp() {
     }
   }, [session?.token, showToast])
 
-  // Honor GESTION_AUTH_REQUIRED configured on the server and reuse any existing Supabase Auth admin/manager session directly (no second password wall).
+  // Restore & verify active session on load (auth is strictly locked on /gestion).
   useEffect(() => {
     let active = true
     const init = async () => {
-      const serverFlag = await fetchGestionAuthStatus()
+      await fetchGestionAuthStatus()
       if (!active) return
-      if (typeof serverFlag === 'boolean') {
-        setAuthRequired(serverFlag)
+
+      let restored = false
+      if (typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(GESTION_SESSION_STORAGE_KEY)
+          if (raw) {
+            const parsed = JSON.parse(raw) as GestionSession
+            if (parsed?.token && parsed?.user?.email) {
+              const profile = await fetchCurrentGestionProfile(parsed.token)
+              if (active && profile.ok && profile.user.id !== 'gestion_test_mode') {
+                const refreshed: GestionSession = { token: parsed.token, user: profile.user }
+                setSession(refreshed)
+                window.localStorage.setItem(GESTION_SESSION_STORAGE_KEY, JSON.stringify(refreshed))
+                restored = true
+              } else if (!profile.ok && profile.status === 401) {
+                window.localStorage.removeItem(GESTION_SESSION_STORAGE_KEY)
+              } else if (active && parsed.user.id !== 'gestion_test_mode') {
+                setSession(parsed)
+                restored = true
+              }
+            }
+          }
+        } catch {
+          try {
+            window.localStorage.removeItem(GESTION_SESSION_STORAGE_KEY)
+          } catch {
+            // ignore storage errors
+          }
+        }
       }
-      if (supabase) {
+
+      if (!restored && supabase) {
         try {
           const { data } = await supabase.auth.getSession()
           const accessToken = data.session?.access_token
           if (accessToken && active) {
             const profile = await fetchCurrentGestionProfile(accessToken)
             if (active && profile.ok && profile.user.id !== 'gestion_test_mode') {
-              setSession({
-                token: accessToken,
-                user: profile.user,
-              })
+              const ssoSession: GestionSession = { token: accessToken, user: profile.user }
+              setSession(ssoSession)
+              try {
+                window.localStorage.setItem(GESTION_SESSION_STORAGE_KEY, JSON.stringify(ssoSession))
+              } catch {
+                // ignore storage errors
+              }
             }
           }
         } catch {
-          // Ignore silent SSO check failures; standard login remains available if required.
+          // Require explicit email + password login below.
         }
       }
+
       if (active) setAuthChecked(true)
     }
     void init()
@@ -393,9 +439,9 @@ export default function GestionApp() {
 
   useEffect(() => {
     if (!authChecked) return
-    if (authRequired && !session) return
+    if (!session) return
     void loadAll()
-  }, [authChecked, authRequired, loadAll, session])
+  }, [authChecked, loadAll, session])
 
   useEffect(() => {
     const handleOnline = () => {
@@ -889,8 +935,19 @@ export default function GestionApp() {
     )
   }
 
-  if (authRequired && !session) {
-    return <GestionLoginView onAuthenticated={setSession} />
+  if (!session) {
+    return (
+      <GestionLoginView
+        onAuthenticated={(nextSession) => {
+          setSession(nextSession)
+          try {
+            window.localStorage.setItem(GESTION_SESSION_STORAGE_KEY, JSON.stringify(nextSession))
+          } catch {
+            // ignore storage errors
+          }
+        }}
+      />
+    )
   }
 
   const activeDashFilterCount =
@@ -1054,6 +1111,12 @@ export default function GestionApp() {
                 <button
                   type="button"
                   onClick={() => {
+                    try {
+                      window.localStorage.removeItem(GESTION_SESSION_STORAGE_KEY)
+                    } catch {
+                      // ignore storage errors
+                    }
+                    if (supabase) void supabase.auth.signOut().catch(() => undefined)
                     setSession(null)
                     showToast('success', 'Session fermée.')
                   }}
@@ -1765,7 +1828,7 @@ export default function GestionApp() {
         )}
 
         {/* ORDERS */}
-        {activeTab === 'orders' && (
+        {activeTab === 'orders' && (isSuperAdmin || permissions.view_orders || permissions.manage_orders) && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex h-9 items-center rounded-lg border border-[#C89B2B] bg-[#FAF7EE] px-3.5 text-xs font-semibold text-[#8F6518]">
@@ -1952,7 +2015,7 @@ export default function GestionApp() {
         )}
 
         {/* PAYMENTS (clients, formations, investisseurs, dividendes) */}
-        {activeTab === 'payments' && (
+        {activeTab === 'payments' && canAccessPayments && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-1.5">
               {navItems.some((item) => item.id === 'orders') && (
@@ -2131,7 +2194,7 @@ export default function GestionApp() {
         )}
 
         {/* INVESTMENTS & CLOSE */}
-        {activeTab === 'investments' && (
+        {activeTab === 'investments' && (isSuperAdmin || permissions.view_investments || permissions.confirm_investments) && (
           <div className="space-y-4">
             <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3.5 text-xs text-stone-700">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -2545,7 +2608,7 @@ export default function GestionApp() {
         )}
 
         {/* LOTS & FINANCE (exclusively in /gestion — NEVER in Admin) */}
-        {activeTab === 'finance' && (
+        {activeTab === 'finance' && (isSuperAdmin || permissions.view_investments || permissions.confirm_investments) && (
           <LotsFinancePanel
             overview={financeOverview}
             sessionToken={session?.token ?? null}
@@ -2560,7 +2623,7 @@ export default function GestionApp() {
         )}
 
         {/* STOCKS */}
-        {activeTab === 'stocks' && (
+        {activeTab === 'stocks' && (isSuperAdmin || permissions.view_investments || permissions.confirm_investments || permissions.view_orders || permissions.manage_orders || permissions.manage_products) && (
           <StocksPanel
             overview={stocksOverview}
             lots={financeOverview?.lots ?? []}
@@ -2574,7 +2637,7 @@ export default function GestionApp() {
         )}
 
         {/* TREASURY & EXPENSES */}
-        {activeTab === 'treasury' && (
+        {activeTab === 'treasury' && (isSuperAdmin || canAccessPayments || permissions.confirm_investments) && (
           <TreasuryPanel
             overview={treasuryOverview}
             operations={financeOverview?.operations ?? []}
@@ -2604,7 +2667,7 @@ export default function GestionApp() {
         )}
 
         {/* SÉCURITÉ & GESTION (accès Gestion, admin secondaire et gestionnaires) */}
-        {activeTab === 'roles' && (
+        {activeTab === 'roles' && (isSuperAdmin || activeRole === 'admin_secondary') && (
           <RolesPanel
             sessionToken={session?.token ?? null}
             currentUser={session?.user ?? null}
@@ -2617,7 +2680,7 @@ export default function GestionApp() {
         )}
 
         {/* INVESTORS DIRECTORY */}
-        {activeTab === 'investors' && (
+        {activeTab === 'investors' && (isSuperAdmin || permissions.view_investors) && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
               <label className="relative block">
@@ -2694,7 +2757,7 @@ export default function GestionApp() {
         )}
 
         {/* DEDICATED GESTION & FINANCEMENT AUDIT JOURNAL (public.audit_logs — excludes global auth/account audits) */}
-        {activeTab === 'logs' && (
+        {activeTab === 'logs' && (isSuperAdmin || permissions.view_investments || permissions.confirm_investments || canAccessPayments || activeRole === 'admin_secondary') && (
           <div className="space-y-4">
             <div className="rounded-2xl border border-[#EAE7DF] bg-white p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">

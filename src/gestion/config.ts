@@ -1,23 +1,24 @@
 import type { GestionPermissions } from './types'
 
 /**
- * Valeur de repli locale si l'endpoint serveur /api/gestion/auth/status
- * n'est pas joignable. En production, GESTION_AUTH_REQUIRED côté serveur
- * (Vercel) prime toujours sans exposer aucun secret au client.
+ * Authentification verrouillée par défaut à l'ouverture de /gestion.
+ * L'accès exige une connexion e-mail + mot de passe valide vérifiée.
  */
-export const GESTION_AUTH_REQUIRED = false
+export const GESTION_AUTH_REQUIRED = true
+
+export const GESTION_SESSION_STORAGE_KEY = 'electromen_gestion_session_v1'
 
 export const DEFAULT_GESTION_PERMISSIONS: GestionPermissions = {
-  view_investments: true,
-  confirm_investments: true,
-  view_investors: true,
-  view_orders: true,
-  manage_orders: true,
-  view_payments: true,
-  confirm_training_payments: true,
-  confirm_client_payments: true,
-  confirm_investor_payments: true,
-  manage_dividends: true,
+  view_investments: false,
+  confirm_investments: false,
+  view_investors: false,
+  view_orders: false,
+  manage_orders: false,
+  view_payments: false,
+  confirm_training_payments: false,
+  confirm_client_payments: false,
+  confirm_investor_payments: false,
+  manage_dividends: false,
   // Strictement désactivé par défaut : seul l'administrateur principal peut l'activer.
   manage_products: false,
 }

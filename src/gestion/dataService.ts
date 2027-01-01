@@ -2040,10 +2040,14 @@ export async function loginGestionAccount(input: {
   password?: string
   masterCode?: string
 }): Promise<{ ok: true; session: GestionSession } | { ok: false; error: string }> {
+  const normalizedEmail = (input.email ?? '').trim().toLowerCase()
+  const rawPassword = input.password ?? ''
+
+  let apiUnreachable = false
   try {
     const body: Record<string, string> = { mode: input.mode }
-    if (input.email) body.email = input.email.trim().toLowerCase()
-    if (input.password) body.password = input.password
+    if (normalizedEmail) body.email = normalizedEmail
+    if (rawPassword) body.password = rawPassword
     if (input.masterCode) body.master_code = input.masterCode.trim()
 
     const res = await fetch('/api/gestion/auth/login', {
@@ -2052,24 +2056,63 @@ export async function loginGestionAccount(input: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    const payload = (await res.json().catch(() => null)) as
-      | (GestionSession & { error?: string })
-      | null
-    if (!res.ok || !payload?.token) {
-      return {
-        ok: false,
-        error: payload?.error || 'Identifiants invalides ou serveur non configuré.',
+    const isJson = (res.headers.get('content-type') ?? '').includes('application/json')
+    if (isJson) {
+      const payload = (await res.json().catch(() => null)) as
+        | (GestionSession & { error?: string })
+        | null
+      if (res.ok && payload?.token && payload?.user) {
+        return {
+          ok: true,
+          session: { token: payload.token, user: payload.user },
+        }
       }
-    }
-    return {
-      ok: true,
-      session: { token: payload.token, user: payload.user },
+      if (res.status === 401 || res.status === 403 || res.status === 400) {
+        return {
+          ok: false,
+          error: payload?.error || 'Identifiants invalides ou compte désactivé.',
+        }
+      }
+      apiUnreachable = res.status === 404 || res.status >= 500
+    } else {
+      apiUnreachable = true
     }
   } catch {
+    apiUnreachable = true
+  }
+
+  // Fallback Supabase Auth (e-mail + mot de passe) si la route serverless n'est pas disponible
+  if (apiUnreachable && supabase && normalizedEmail && rawPassword) {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password: rawPassword,
+    })
+    if (error || !data.session?.access_token) {
+      return {
+        ok: false,
+        error: 'E-mail ou mot de passe invalide.',
+      }
+    }
+    const profile = await fetchCurrentGestionProfile(data.session.access_token)
+    if (profile.ok && profile.user.id !== 'gestion_test_mode') {
+      return {
+        ok: true,
+        session: {
+          token: data.session.access_token,
+          user: profile.user,
+        },
+      }
+    }
+    await supabase.auth.signOut().catch(() => undefined)
     return {
       ok: false,
-      error: 'Service de connexion /api/gestion/auth/login non joignable.',
+      error: 'Ce compte n’a pas encore d’accès actif dans Sécurité & Gestionnaires.',
     }
+  }
+
+  return {
+    ok: false,
+    error: 'Service de connexion non joignable. Réessayez dans un instant.',
   }
 }
 
@@ -2288,6 +2331,20 @@ export async function fetchGestionCatalogProducts(): Promise<GestionCatalogProdu
       rawStock !== null && rawStock !== undefined && rawStock !== '' && Number.isFinite(Number(rawStock))
         ? Number(rawStock)
         : null
+
+    const specs: Record<string, string> = {}
+    const rawSpecs = row.specs ?? row.specifications ?? row.characteristics ?? row.attributes
+    if (isRecord(rawSpecs)) {
+      for (const [k, v] of Object.entries(rawSpecs)) {
+        if (v !== null && v !== undefined && String(v).trim() !== '') {
+          specs[k] = typeof v === 'object' ? JSON.stringify(v) : String(v).trim()
+        }
+      }
+    }
+    const rawImage = row.image_url ?? row.image ?? row.photo_url ?? row.thumbnail_url
+    const imageUrl =
+      typeof rawImage === 'string' && rawImage.trim().length > 0 ? rawImage.trim() : null
+
     return [
       {
         id: id || sku,
@@ -2296,6 +2353,12 @@ export async function fetchGestionCatalogProducts(): Promise<GestionCatalogProdu
         category: readStr(row, 'category', 'boutique', 'family') || 'Électronique',
         price_fcfa: parsedPrice,
         stock: parsedStock,
+        description: readStr(row, 'description', 'summary', 'details') || null,
+        brand: readStr(row, 'brand', 'marque', 'manufacturer') || null,
+        warranty: readStr(row, 'warranty', 'garantie') || null,
+        image_url: imageUrl,
+        unit: readStr(row, 'unit', 'unite') || null,
+        specs: Object.keys(specs).length > 0 ? specs : undefined,
       },
     ]
   })

@@ -335,6 +335,12 @@ export interface GestionCatalogProduct {
   category: string
   price_fcfa: number | null
   stock: number | null
+  description?: string | null
+  brand?: string | null
+  warranty?: string | null
+  image_url?: string | null
+  unit?: string | null
+  specs?: Record<string, string>
 }
 
 export interface GestionOrderRecord {

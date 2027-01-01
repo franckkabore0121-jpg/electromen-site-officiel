@@ -3,10 +3,12 @@ import {
   AlertTriangle,
   Boxes,
   CheckCircle2,
+  Package,
   Plus,
   RefreshCw,
   ShieldAlert,
   ShoppingCart,
+  Store,
   X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -16,6 +18,7 @@ import type {
   FinanceBoutique,
   FinanceLot,
   GestionCatalogProduct,
+  StockBalanceRow,
   StockMovementType,
   StocksOverviewResponse,
 } from './types'
@@ -53,11 +56,23 @@ function fmtQty(value: string | number | null | undefined): string {
 
 function fmtFcfaOrDash(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return '—'
+  return `${Math.round(value).toLocaleString('fr-FR')} FCFA`
+}
+
+function fmtFcfaShort(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '—'
   return `${Math.round(value).toLocaleString('fr-FR')} F`
 }
 
 function normKey(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function normalizeBoutiqueName(raw: string | null | undefined): FinanceBoutique {
+  const key = normKey(raw)
+  if (key.includes('info') || key.includes('pc') || key.includes('ordi')) return 'Informatique'
+  if (key.includes('tech') || key.includes('solair') || key.includes('onduleur')) return 'Électrotechnique'
+  return 'Électronique'
 }
 
 function parseRealNum(value: unknown): number | null {
@@ -66,13 +81,38 @@ function parseRealNum(value: unknown): number | null {
   return Number.isFinite(num) && num >= 0 ? num : null
 }
 
+interface StockCardItem {
+  key: string
+  sku: string
+  productName: string
+  boutique: FinanceBoutique
+  available: number | null
+  qtyIn: string | null
+  qtyOut: string | null
+  qtyReserved: string | null
+  qtyReturned: string | null
+  qtyDamaged: string | null
+  realCost: number | null
+  salePrice: number | null
+  expectedProfit: number | null
+  priceSource: string | null
+  catalog: GestionCatalogProduct | null
+  balance: StockBalanceRow | null
+}
+
 function resolveProductEconomics(
   sku: string,
   productName: string,
   boutique: string,
   lots: FinanceLot[],
   catalogProducts: GestionCatalogProduct[],
-): { realCost: number | null; salePrice: number | null; expectedProfit: number | null; source: string | null } {
+): {
+  realCost: number | null
+  salePrice: number | null
+  expectedProfit: number | null
+  source: string | null
+  matchedCatalog: GestionCatalogProduct | null
+} {
   const skuKey = normKey(sku)
   const nameKey = normKey(productName)
 
@@ -91,7 +131,8 @@ function resolveProductEconomics(
 
   const matchedCatalog =
     catalogProducts.find((p) => skuKey && normKey(p.sku) === skuKey) ??
-    catalogProducts.find((p) => nameKey && normKey(p.name) === nameKey)
+    catalogProducts.find((p) => nameKey && normKey(p.name) === nameKey) ??
+    null
 
   const realCost = matchedLot
     ? parseRealNum(matchedLot.unit_landed_cost_fcfa) ?? parseRealNum(matchedLot.unit_purchase_fcfa)
@@ -112,7 +153,7 @@ function resolveProductEconomics(
       ? 'Catalogue'
       : null
 
-  return { realCost, salePrice, expectedProfit, source }
+  return { realCost, salePrice, expectedProfit, source, matchedCatalog }
 }
 
 interface StocksPanelProps {
@@ -138,6 +179,7 @@ export default function StocksPanel({
 }: StocksPanelProps) {
   // All forms CLOSED by default
   const [openForm, setOpenForm] = useState<OpenStockForm>('none')
+  const [selectedCard, setSelectedCard] = useState<StockCardItem | null>(null)
 
   // Stock movement state
   const [boutique, setBoutique] = useState<FinanceBoutique>('Électronique')
@@ -167,19 +209,82 @@ export default function StocksPanel({
   const movements = (overview?.movements ?? []).filter(
     (m) => filterBoutique === 'all' || m.boutique === filterBoutique,
   )
-  const balances = (overview?.balances ?? []).filter(
-    (b) => filterBoutique === 'all' || b.boutique === filterBoutique,
-  )
-  const enrichedBalances = useMemo(
-    () =>
-      balances.map((b) => ({
-        row: b,
-        econ: resolveProductEconomics(b.sku, b.product_name, b.boutique, lots, catalogProducts),
-      })),
-    [balances, lots, catalogProducts],
+
+  // Build unified card items from real stock balances + unlinked real catalog products
+  const allCardItems = useMemo<StockCardItem[]>(() => {
+    const seenSkus = new Set<string>()
+    const items: StockCardItem[] = []
+
+    for (const b of overview?.balances ?? []) {
+      const bq = normalizeBoutiqueName(b.boutique)
+      const econ = resolveProductEconomics(b.sku, b.product_name, bq, lots, catalogProducts)
+      const availNum = Number(b.available)
+      seenSkus.add(`${bq}::${normKey(b.sku)}`)
+      items.push({
+        key: `bal-${bq}-${b.sku}`,
+        sku: b.sku,
+        productName: b.product_name,
+        boutique: bq,
+        available: Number.isFinite(availNum) ? availNum : null,
+        qtyIn: b.qty_in,
+        qtyOut: b.qty_out,
+        qtyReserved: b.qty_reserved,
+        qtyReturned: b.qty_returned,
+        qtyDamaged: b.qty_damaged,
+        realCost: econ.realCost,
+        salePrice: econ.salePrice,
+        expectedProfit: econ.expectedProfit,
+        priceSource: econ.source,
+        catalog: econ.matchedCatalog,
+        balance: b,
+      })
+    }
+
+    for (const p of catalogProducts) {
+      const bq = normalizeBoutiqueName(p.category)
+      const dedupeKey = `${bq}::${normKey(p.sku)}`
+      if (seenSkus.has(dedupeKey)) continue
+      seenSkus.add(dedupeKey)
+      const econ = resolveProductEconomics(p.sku, p.name, bq, lots, catalogProducts)
+      items.push({
+        key: `cat-${p.id}`,
+        sku: p.sku,
+        productName: p.name,
+        boutique: bq,
+        available: p.stock,
+        qtyIn: null,
+        qtyOut: null,
+        qtyReserved: null,
+        qtyReturned: null,
+        qtyDamaged: null,
+        realCost: econ.realCost,
+        salePrice: p.price_fcfa ?? econ.salePrice,
+        expectedProfit: econ.expectedProfit,
+        priceSource: econ.source ?? 'Catalogue',
+        catalog: p,
+        balance: null,
+      })
+    }
+
+    return items
+  }, [overview?.balances, lots, catalogProducts])
+
+  const filteredItems = useMemo(
+    () => allCardItems.filter((item) => filterBoutique === 'all' || item.boutique === filterBoutique),
+    [allCardItems, filterBoutique],
   )
 
-  const rupturesCount = balances.filter((b) => Number(b.available) <= 0).length
+  const groupedByBoutique = useMemo(() => {
+    const targetBoutiques = filterBoutique === 'all' ? BOUTIQUES : [filterBoutique]
+    return targetBoutiques
+      .map((bq) => ({
+        boutique: bq,
+        items: filteredItems.filter((item) => item.boutique === bq),
+      }))
+      .filter((group) => filterBoutique !== 'all' || group.items.length > 0)
+  }, [filteredItems, filterBoutique])
+
+  const rupturesCount = filteredItems.filter((i) => i.available !== null && i.available <= 0).length
   const totals = overview?.totals
   const missingTables = overview?.missingTables ?? []
 
@@ -197,6 +302,27 @@ export default function StocksPanel({
         : null,
     [saleSku, saleProductName, saleBoutique, lots, catalogProducts],
   )
+
+  const openPrefilledSale = (card: StockCardItem) => {
+    setSaleBoutique(card.boutique)
+    setSaleSku(card.sku)
+    setSaleProductName(card.productName)
+    setSaleUnitPrice(card.salePrice !== null ? String(card.salePrice) : '')
+    setSaleQuantity('1')
+    setSaleMontant(card.salePrice !== null ? String(card.salePrice) : '')
+    setSaleFeedback(null)
+    setSelectedCard(null)
+    setOpenForm('sale')
+  }
+
+  const openPrefilledMovement = (card: StockCardItem) => {
+    setBoutique(card.boutique)
+    setSku(card.sku)
+    setProductName(card.productName)
+    setMoveFeedback(null)
+    setSelectedCard(null)
+    setOpenForm('movement')
+  }
 
   const handleSaleQtyChange = (nextQtyRaw: string) => {
     setSaleQuantity(nextQtyRaw)
@@ -418,24 +544,22 @@ export default function StocksPanel({
       )}
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(() => {
           const hasData = overview !== null && overview.ok && !overview.error && missingTables.length === 0
           return [
-            { label: 'Références', value: hasData ? String(balances.length) : '—', tone: 'text-[#1C1917]' },
+            { label: 'Produits suivis', value: hasData || catalogProducts.length > 0 ? String(filteredItems.length) : '—', tone: 'text-[#1C1917]' },
             { label: 'Disponible net', value: hasData ? fmtQty(totals?.net_available) : '—', tone: 'text-[#8F6518]' },
-            { label: 'Entrées', value: hasData ? fmtQty(totals?.total_in) : '—', tone: 'text-emerald-700' },
-            { label: 'Sorties', value: hasData ? fmtQty(totals?.total_out) : '—', tone: 'text-sky-700' },
-            { label: 'Réservations', value: hasData ? fmtQty(totals?.total_reserved) : '—', tone: 'text-amber-700' },
+            { label: 'Boutiques actives', value: String(groupedByBoutique.length || 0), tone: 'text-[#1C1917]' },
             {
               label: 'Ruptures',
-              value: hasData ? String(rupturesCount) : '—',
+              value: hasData || catalogProducts.length > 0 ? String(rupturesCount) : '—',
               tone: rupturesCount > 0 ? 'text-rose-700' : 'text-emerald-700',
             },
           ].map((kpi) => (
             <div key={kpi.label} className="rounded-2xl border border-[#EAE7DF] bg-white p-3.5">
               <p className="text-[11px] font-medium text-stone-500">{kpi.label}</p>
-              <p className={`mt-1 font-mono text-lg font-bold tabular-nums ${hasData ? kpi.tone : 'text-stone-400'}`}>
+              <p className={`mt-1 font-mono text-lg font-bold tabular-nums ${kpi.tone}`}>
                 {kpi.value}
               </p>
             </div>
@@ -443,11 +567,11 @@ export default function StocksPanel({
         })()}
       </div>
 
-      {/* Action bar — forms stay closed until clicked */}
+      {/* Action bar — forms CLOSED by default */}
       {canManage && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EAE7DF] bg-white px-4 py-3">
           <p className="text-xs font-medium text-stone-600">
-            Actions rapides (formulaires repliés par défaut)
+            Touchez une carte produit pour voir son détail complet.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -486,7 +610,7 @@ export default function StocksPanel({
         </div>
       )}
 
-      {/* Persistent feedback banners outside closed forms */}
+      {/* Persistent feedback outside closed forms */}
       {saleFeedback && openForm !== 'sale' && (
         <div
           role="status"
@@ -568,13 +692,13 @@ export default function StocksPanel({
               <span>
                 Coût réel unit. :{' '}
                 <strong className="font-mono text-[#1C1917]">
-                  {fmtFcfaOrDash(matchedSaleEcon.realCost)}
+                  {fmtFcfaShort(matchedSaleEcon.realCost)}
                 </strong>
               </span>
               <span>
                 Prix vente réf. :{' '}
                 <strong className="font-mono text-[#1C1917]">
-                  {fmtFcfaOrDash(matchedSaleEcon.salePrice)}
+                  {fmtFcfaShort(matchedSaleEcon.salePrice)}
                 </strong>
               </span>
               <span>
@@ -588,7 +712,7 @@ export default function StocksPanel({
                         : 'text-stone-500'
                   }`}
                 >
-                  {fmtFcfaOrDash(matchedSaleEcon.expectedProfit)}
+                  {fmtFcfaShort(matchedSaleEcon.expectedProfit)}
                 </strong>
               </span>
             </div>
@@ -622,18 +746,18 @@ export default function StocksPanel({
                 onChange={(e) => {
                   const val = e.target.value
                   setSaleSku(val)
-                  const match = (overview?.balances ?? []).find(
+                  const match = allCardItems.find(
                     (b) => b.boutique === saleBoutique && b.sku.toLowerCase() === val.trim().toLowerCase(),
                   )
-                  if (match && !saleProductName) setSaleProductName(match.product_name)
+                  if (match && !saleProductName) setSaleProductName(match.productName)
                 }}
                 placeholder="ex. EL-TV-55"
                 className={`${INPUT_CLASS} font-mono`}
               />
               <datalist id="stock-balances-skus">
-                {(overview?.balances ?? []).map((b) => (
-                  <option key={`${b.boutique}-${b.sku}`} value={b.sku}>
-                    {b.product_name} ({fmtQty(b.available)} dispo)
+                {allCardItems.map((b) => (
+                  <option key={b.key} value={b.sku}>
+                    {b.productName} ({b.available !== null ? `${fmtQty(b.available)} dispo` : 'catalogue'})
                   </option>
                 ))}
               </datalist>
@@ -936,7 +1060,7 @@ export default function StocksPanel({
         </form>
       )}
 
-      {/* Boutique filter */}
+      {/* Boutique filter pills */}
       <div className="flex flex-wrap gap-1.5">
         {(['all', ...BOUTIQUES] as const).map((b) => (
           <button
@@ -954,76 +1078,113 @@ export default function StocksPanel({
         ))}
       </div>
 
-      {/* Compact Stock Products Table (distinct from lots/measurements) */}
-      <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EDE6] px-5 py-3">
-          <h3 className="flex items-center gap-2 text-xs font-bold text-[#1C1917]">
-            <Boxes size={14} className="text-[#C89B2B]" />
-            Produits en stock ({enrichedBalances.length})
-          </h3>
-          <span className="text-[11px] text-stone-500">
-            Coût réel, prix de vente, bénéfice unitaire attendu et stock disponible
-          </span>
+      {/* Boutique-separated compact white/gold product cards */}
+      {groupedByBoutique.length === 0 ? (
+        <section className="rounded-2xl border border-dashed border-[#EAE7DF] bg-white px-6 py-10 text-center text-xs text-stone-500">
+          Aucun produit enregistré pour cette sélection. Cliquez sur « Mouvement de stock » pour ajouter une entrée.
+        </section>
+      ) : (
+        <div className="space-y-5">
+          {groupedByBoutique.map((group) => (
+            <section
+              key={group.boutique}
+              className="rounded-2xl border border-[#EAE7DF] bg-white/80 p-4 sm:p-5"
+            >
+              <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EDE6] pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex size-8 items-center justify-center rounded-xl border border-[#E6D5A3] bg-[#FCF9F0] text-[#8F6518]">
+                    <Store size={15} />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#1C1917]">{group.boutique}</h3>
+                    <p className="text-[11px] text-stone-500">
+                      {group.items.length} produit{group.items.length > 1 ? 's' : ''}
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full border border-[#E6D5A3] bg-[#FCF9F0] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#8F6518]">
+                  Cliquer pour détail
+                </span>
+              </div>
+
+              {group.items.length === 0 ? (
+                <p className="py-4 text-center text-xs text-stone-500">
+                  Aucun produit dans cette boutique.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {group.items.map((item) => {
+                    const isOut = item.available !== null && item.available <= 0
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setSelectedCard(item)}
+                        className="group flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#D4AF37] hover:shadow-[0_10px_26px_-18px_rgba(200,155,43,0.55)] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/40"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="truncate font-mono text-[10px] font-semibold tracking-wide text-[#8F6518]">
+                              {item.sku}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                                item.available === null
+                                  ? 'border-stone-200 bg-stone-50 text-stone-500'
+                                  : isOut
+                                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                              }`}
+                            >
+                              {item.available === null
+                                ? 'N/D'
+                                : isOut
+                                  ? 'Rupture'
+                                  : `${fmtQty(item.available)} dispo`}
+                            </span>
+                          </div>
+
+                          <p className="mt-2 line-clamp-2 text-[13px] font-bold leading-snug text-[#1C1917] group-hover:text-[#8F6518]">
+                            {item.productName}
+                          </p>
+                          {item.catalog?.brand && (
+                            <p className="mt-0.5 truncate text-[11px] text-stone-500">
+                              {item.catalog.brand}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="mt-3.5 grid grid-cols-2 gap-2 border-t border-[#F0EDE6] pt-2.5">
+                          <div>
+                            <p className="text-[10px] text-stone-500">Prix vente</p>
+                            <p className="font-mono text-xs font-bold tabular-nums text-[#1C1917]">
+                              {fmtFcfaShort(item.salePrice)}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[10px] text-stone-500">Bénéfice unit.</p>
+                            <p
+                              className={`font-mono text-xs font-bold tabular-nums ${
+                                item.expectedProfit === null
+                                  ? 'text-stone-400'
+                                  : item.expectedProfit >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-700'
+                              }`}
+                            >
+                              {fmtFcfaShort(item.expectedProfit)}
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          ))}
         </div>
-        {enrichedBalances.length === 0 ? (
-          <p className="px-6 py-8 text-center text-xs text-stone-500">
-            Aucun produit en stock. Cliquez sur « Mouvement de stock » pour enregistrer une première entrée.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-xs">
-              <thead className="border-b border-[#F0EDE6] bg-[#FCFCFB] text-[10.5px] uppercase tracking-[0.06em] text-stone-500">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">Produit / SKU</th>
-                  <th className="px-4 py-2.5 font-semibold">Boutique</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Coût réel</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Prix vente</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Bénéfice unit. attendu</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Stock dispo</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F0EDE6]">
-                {enrichedBalances.map(({ row: b, econ }) => (
-                  <tr key={`${b.boutique}-${b.sku}`} className="hover:bg-[#FCFCFB]">
-                    <td className="px-4 py-2.5">
-                      <p className="font-semibold text-[#1C1917]">{b.product_name}</p>
-                      <p className="font-mono text-[10.5px] text-stone-500">
-                        {b.sku} · E:{fmtQty(b.qty_in)} S:{fmtQty(b.qty_out)} R:{fmtQty(b.qty_reserved)} End:{fmtQty(b.qty_damaged)}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5 text-stone-600">{b.boutique}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-stone-700">
-                      {fmtFcfaOrDash(econ.realCost)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#1C1917]">
-                      {fmtFcfaOrDash(econ.salePrice)}
-                    </td>
-                    <td
-                      className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${
-                        econ.expectedProfit === null
-                          ? 'text-stone-400'
-                          : econ.expectedProfit >= 0
-                            ? 'text-emerald-700'
-                            : 'text-rose-700'
-                      }`}
-                    >
-                      {fmtFcfaOrDash(econ.expectedProfit)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums text-[#8F6518]">
-                      <span>{fmtQty(b.available)}</span>
-                      {Number(b.available) <= 0 && (
-                        <span className="ml-1.5 inline-flex rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
-                          Rupture
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      )}
 
       {/* History */}
       <section className="overflow-hidden rounded-2xl border border-[#EAE7DF] bg-white">
@@ -1077,6 +1238,215 @@ export default function StocksPanel({
           </ul>
         )}
       </section>
+
+      {/* Product Detail Modal */}
+      {selectedCard && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#1C1917]/45 p-3 backdrop-blur-xs sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stock-detail-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedCard(null)
+          }}
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#EAE7DF] bg-white shadow-2xl">
+            <div className="h-[3px] w-full bg-gradient-to-r from-[#D4AF37] via-[#C89B2B] to-[#E6BE53]" />
+
+            <div className="flex items-start justify-between gap-3 border-b border-[#F0EDE6] px-5 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md border border-[#E6D5A3] bg-[#FCF9F0] px-2 py-0.5 text-[10px] font-semibold text-[#8F6518]">
+                    {selectedCard.boutique}
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-stone-500">
+                    {selectedCard.sku}
+                  </span>
+                </div>
+                <h2 id="stock-detail-title" className="mt-1.5 text-base font-bold text-[#1C1917]">
+                  {selectedCard.productName}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCard(null)}
+                aria-label="Fermer"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-[#EAE7DF] text-stone-500 hover:bg-stone-50 hover:text-[#1C1917]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5 text-xs">
+              {selectedCard.catalog?.image_url && (
+                <div className="overflow-hidden rounded-xl border border-[#EAE7DF] bg-[#FCFCFB]">
+                  <img
+                    src={selectedCard.catalog.image_url}
+                    alt={selectedCard.productName}
+                    className="h-44 w-full object-contain p-2"
+                  />
+                </div>
+              )}
+
+              {/* Financial breakdown */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+                  <p className="text-[10px] font-medium text-stone-500">Coût réel / achat</p>
+                  <p className="mt-1 font-mono text-[12.5px] font-bold text-[#1C1917]">
+                    {fmtFcfaOrDash(selectedCard.realCost)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+                  <p className="text-[10px] font-medium text-stone-500">Prix de vente</p>
+                  <p className="mt-1 font-mono text-[12.5px] font-bold text-[#1C1917]">
+                    {fmtFcfaOrDash(selectedCard.salePrice)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#E6D5A3] bg-[#FCF9F0] p-3">
+                  <p className="text-[10px] font-medium text-[#8F6518]">Bénéfice unitaire</p>
+                  <p
+                    className={`mt-1 font-mono text-[12.5px] font-bold ${
+                      selectedCard.expectedProfit === null
+                        ? 'text-stone-400'
+                        : selectedCard.expectedProfit >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                    }`}
+                  >
+                    {fmtFcfaOrDash(selectedCard.expectedProfit)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3">
+                  <p className="text-[10px] font-medium text-stone-500">Stock disponible</p>
+                  <p
+                    className={`mt-1 font-mono text-[12.5px] font-bold ${
+                      selectedCard.available === null
+                        ? 'text-stone-400'
+                        : selectedCard.available <= 0
+                          ? 'text-rose-700'
+                          : 'text-[#8F6518]'
+                    }`}
+                  >
+                    {selectedCard.available !== null ? fmtQty(selectedCard.available) : '—'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Stock movement totals when tracked */}
+              {selectedCard.balance && (
+                <div className="rounded-xl border border-[#EAE7DF] bg-white p-3">
+                  <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wide text-stone-500">
+                    Mouvements cumulés
+                  </p>
+                  <div className="grid grid-cols-5 gap-2 text-center font-mono text-[11px]">
+                    <div>
+                      <p className="text-[10px] text-stone-400">Entrées</p>
+                      <p className="font-bold text-emerald-700">{fmtQty(selectedCard.qtyIn)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-stone-400">Sorties</p>
+                      <p className="font-bold text-sky-700">{fmtQty(selectedCard.qtyOut)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-stone-400">Réservés</p>
+                      <p className="font-bold text-amber-700">{fmtQty(selectedCard.qtyReserved)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-stone-400">Retours</p>
+                      <p className="font-bold text-stone-700">{fmtQty(selectedCard.qtyReturned)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-stone-400">Endom.</p>
+                      <p className="font-bold text-rose-700">{fmtQty(selectedCard.qtyDamaged)}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Full characteristics */}
+              <div className="rounded-xl border border-[#EAE7DF] bg-[#FCFCFB] p-3.5">
+                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-[#1C1917]">
+                  <Package size={13} className="text-[#C89B2B]" />
+                  Caractéristiques complètes
+                </p>
+                {selectedCard.catalog ? (
+                  <div className="space-y-2 text-[11.5px] text-stone-700">
+                    {selectedCard.catalog.description && (
+                      <p className="leading-relaxed text-stone-600">
+                        {selectedCard.catalog.description}
+                      </p>
+                    )}
+                    <dl className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {selectedCard.catalog.brand && (
+                        <div className="flex justify-between gap-2 rounded-lg border border-[#EAE7DF] bg-white px-2.5 py-1.5">
+                          <dt className="text-stone-500">Marque</dt>
+                          <dd className="font-semibold text-[#1C1917]">{selectedCard.catalog.brand}</dd>
+                        </div>
+                      )}
+                      {selectedCard.catalog.warranty && (
+                        <div className="flex justify-between gap-2 rounded-lg border border-[#EAE7DF] bg-white px-2.5 py-1.5">
+                          <dt className="text-stone-500">Garantie</dt>
+                          <dd className="font-semibold text-[#1C1917]">{selectedCard.catalog.warranty}</dd>
+                        </div>
+                      )}
+                      {selectedCard.catalog.unit && (
+                        <div className="flex justify-between gap-2 rounded-lg border border-[#EAE7DF] bg-white px-2.5 py-1.5">
+                          <dt className="text-stone-500">Unité</dt>
+                          <dd className="font-semibold text-[#1C1917]">{selectedCard.catalog.unit}</dd>
+                        </div>
+                      )}
+                      {selectedCard.catalog.specs &&
+                        Object.entries(selectedCard.catalog.specs).map(([k, v]) => (
+                          <div
+                            key={k}
+                            className="flex justify-between gap-2 rounded-lg border border-[#EAE7DF] bg-white px-2.5 py-1.5"
+                          >
+                            <dt className="text-stone-500">{k}</dt>
+                            <dd className="font-semibold text-[#1C1917]">{v}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                    {!selectedCard.catalog.description &&
+                      !selectedCard.catalog.brand &&
+                      !selectedCard.catalog.warranty &&
+                      !selectedCard.catalog.unit &&
+                      !selectedCard.catalog.specs && (
+                        <p className="text-stone-500">
+                          Aucune caractéristique détaillée renseignée dans le catalogue pour ce produit.
+                        </p>
+                      )}
+                  </div>
+                ) : (
+                  <p className="text-[11.5px] text-stone-500">
+                    Produit suivi uniquement en stock (non encore relié à une fiche catalogue détaillée).
+                  </p>
+                )}
+              </div>
+
+              {canManage && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openPrefilledSale(selectedCard)}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C89B2B] px-3.5 text-xs font-semibold text-white hover:bg-[#B28722]"
+                  >
+                    <ShoppingCart size={13} />
+                    Enregistrer une vente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openPrefilledMovement(selectedCard)}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#EAE7DF] bg-white px-3.5 text-xs font-semibold text-[#1C1917] hover:border-[#C89B2B]"
+                  >
+                    <Plus size={13} />
+                    Mouvement stock
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
